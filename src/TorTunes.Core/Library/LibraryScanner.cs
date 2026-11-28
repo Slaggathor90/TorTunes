@@ -1,0 +1,148 @@
+using System.Collections.Concurrent;
+using TorTunes.Core.Audio;
+using TorTunes.Core.Data;
+using TorTunes.Core.Models;
+
+namespace TorTunes.Core.Library;
+
+public sealed record ScanProgress(int Processed, int Total, string? CurrentFile);
+
+public sealed record ScanResult(int Added, int Updated, int Removed, int Unchanged, IReadOnlyList<(string Path, string Error)> Errors);
+
+/// <summary>Scans library roots and keeps the tracks table in step with the disk. Never writes to audio files.</summary>
+public sealed class LibraryScanner(LibraryDb db)
+{
+    private readonly TrackRepository _tracks = new(db);
+    private readonly RootRepository _roots = new(db);
+
+    public event EventHandler? LibraryChanged;
+
+    public async Task<ScanResult> ScanAllAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool force = false)
+    {
+        int added = 0, updated = 0, removed = 0, unchanged = 0;
+        var errors = new List<(string, string)>();
+        foreach (var root in _roots.GetAll())
+        {
+            var r = await ScanRootAsync(root, progress, ct, force);
+            added += r.Added; updated += r.Updated; removed += r.Removed; unchanged += r.Unchanged;
+            errors.AddRange(r.Errors);
+        }
+        return new ScanResult(added, updated, removed, unchanged, errors);
+    }
+
+    public Task<ScanResult> ScanRootAsync(LibraryRoot root, IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool force = false) =>
+        Task.Run(() => ScanRoot(root, progress, ct, force), ct);
+
+    private ScanResult ScanRoot(LibraryRoot root, IProgress<ScanProgress>? progress, CancellationToken ct, bool force)
+    {
+        var known = _tracks.GetByRoot(root.Id).ToDictionary(t => PathUtil.Key(t.Path));
+        var onDisk = Directory.Exists(root.Path)
+            ? Directory.EnumerateFiles(root.Path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System })
+                .Where(TagReader.IsSupported)
+                .ToList()
+            : [];
+
+        var seen = new HashSet<string>();
+        var toRead = new List<string>();
+        int unchanged = 0;
+        foreach (var path in onDisk)
+        {
+            var key = PathUtil.Key(path);
+            if (!seen.Add(key)) continue;
+            if (!force && known.TryGetValue(key, out var existing))
+            {
+                var fi = new FileInfo(path);
+                if (fi.Length == existing.Size && fi.LastWriteTimeUtc.Ticks == existing.MtimeTicks)
+                {
+                    unchanged++;
+                    continue;
+                }
+            }
+            toRead.Add(path);
+        }
+
+        var results = new ConcurrentBag<Track>();
+        var errors = new ConcurrentBag<(string, string)>();
+        int processed = 0;
+        progress?.Report(new ScanProgress(0, toRead.Count, null));
+        Parallel.ForEach(toRead, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, path =>
+        {
+            try
+            {
+                var t = TagReader.Read(path);
+                t.RootId = root.Id;
+                t.RelPath = PathUtil.Relative(root.Path, path);
+                results.Add(t);
+            }
+            catch (Exception ex)
+            {
+                errors.Add((path, ex.Message));
+            }
+            var n = Interlocked.Increment(ref processed);
+            if (n % 25 == 0 || n == toRead.Count) progress?.Report(new ScanProgress(n, toRead.Count, path));
+        });
+
+        int added = results.Count(t => !known.ContainsKey(PathUtil.Key(t.Path)));
+        int updated = results.Count - added;
+        _tracks.Upsert(results);
+
+        var gone = known.Keys.Where(k => !seen.Contains(k)).Select(k => known[k].Path).ToList();
+        _tracks.DeleteByPaths(gone);
+
+        if (results.Count > 0 || gone.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
+        return new ScanResult(added, updated, gone.Count, unchanged, errors.ToList());
+    }
+
+    /// <summary>Re-reads specific files (used by the watcher and after tag edits).</summary>
+    public void RefreshFiles(IEnumerable<string> paths)
+    {
+        var roots = _roots.GetAll();
+        var upserts = new List<Track>();
+        var deletes = new List<string>();
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var root = roots.FirstOrDefault(r => PathUtil.IsSameOrInside(path, r.Path));
+            if (root == null) continue;
+            if (Directory.Exists(path))
+            {
+                // A folder appeared or was renamed: pick up everything inside.
+                foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(TagReader.IsSupported))
+                    TryRead(f, root, upserts);
+                continue;
+            }
+            if (!File.Exists(path))
+            {
+                deletes.Add(path);
+                continue;
+            }
+            if (TagReader.IsSupported(path)) TryRead(path, root, upserts);
+        }
+
+        foreach (var d in deletes)
+        {
+            _tracks.DeleteByPaths([d]);
+            _tracks.DeleteUnderFolder(d); // a deleted/renamed folder
+        }
+        _tracks.Upsert(upserts);
+        if (upserts.Count > 0 || deletes.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void TryRead(string path, LibraryRoot root, List<Track> into)
+    {
+        try
+        {
+            var t = TagReader.Read(path);
+            t.RootId = root.Id;
+            t.RelPath = PathUtil.Relative(root.Path, path);
+            into.Add(t);
+        }
+        catch (IOException)
+        {
+            // File still being written; the watcher will fire again.
+        }
+        catch (Exception)
+        {
+            // Unreadable file: skip.
+        }
+    }
+}

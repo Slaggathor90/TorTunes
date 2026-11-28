@@ -1,0 +1,111 @@
+using Dapper;
+using Microsoft.Data.Sqlite;
+using TorTunes.Core.Models;
+
+namespace TorTunes.Core.Data;
+
+public sealed class TrackRepository(LibraryDb db)
+{
+    private const string Columns = """
+        id, root_id, path, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth, sample_rate, bitrate,
+        title, artist, album_artist, album, year, genre, track_no, track_total, disc_no, disc_total,
+        composer, comment, audio_hash, tag_hash, has_cover, cover_hash
+        """;
+
+    public IReadOnlyList<Track> GetAll()
+    {
+        using var c = db.Open();
+        return c.Query<Track>($"SELECT {Columns} FROM tracks").AsList();
+    }
+
+    public IReadOnlyList<Track> GetByRoot(long rootId)
+    {
+        using var c = db.Open();
+        return c.Query<Track>($"SELECT {Columns} FROM tracks WHERE root_id = @rootId", new { rootId }).AsList();
+    }
+
+    public Track? GetById(long id)
+    {
+        using var c = db.Open();
+        return c.QuerySingleOrDefault<Track>($"SELECT {Columns} FROM tracks WHERE id = @id", new { id });
+    }
+
+    public Track? GetByPath(string path)
+    {
+        using var c = db.Open();
+        return c.QuerySingleOrDefault<Track>($"SELECT {Columns} FROM tracks WHERE path_key = @key", new { key = PathUtil.Key(path) });
+    }
+
+    public IReadOnlyList<Track> GetByIds(IEnumerable<long> ids)
+    {
+        using var c = db.Open();
+        return c.Query<Track>($"SELECT {Columns} FROM tracks WHERE id IN @ids", new { ids = ids.ToArray() }).AsList();
+    }
+
+    public int Count()
+    {
+        using var c = db.Open();
+        return c.ExecuteScalar<int>("SELECT COUNT(*) FROM tracks");
+    }
+
+    /// <summary>
+    /// Inserts or updates by normalized path. Never creates a second row for the same file.
+    /// Sets <see cref="Track.Id"/> on the passed objects.
+    /// </summary>
+    public void Upsert(IEnumerable<Track> tracks)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        foreach (var t in tracks)
+            t.Id = UpsertOne(c, tx, t);
+        tx.Commit();
+    }
+
+    private static long UpsertOne(SqliteConnection c, SqliteTransaction tx, Track t)
+    {
+        t.Path = PathUtil.Normalize(t.Path);
+        return c.ExecuteScalar<long>("""
+            INSERT INTO tracks (root_id, path, path_key, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth,
+                sample_rate, bitrate, title, artist, album_artist, album, year, genre, track_no, track_total, disc_no,
+                disc_total, composer, comment, audio_hash, tag_hash, has_cover, cover_hash)
+            VALUES (@RootId, @Path, @PathKey, @RelPath, @MtimeTicks, @Size, @DurationMs, @Codec, @BitDepth,
+                @SampleRate, @Bitrate, @Title, @Artist, @AlbumArtist, @Album, @Year, @Genre, @TrackNo, @TrackTotal, @DiscNo,
+                @DiscTotal, @Composer, @Comment, @AudioHash, @TagHash, @HasCover, @CoverHash)
+            ON CONFLICT(path_key) DO UPDATE SET
+                root_id = excluded.root_id, path = excluded.path, rel_path = excluded.rel_path,
+                mtime_ticks = excluded.mtime_ticks, size = excluded.size, duration_ms = excluded.duration_ms,
+                codec = excluded.codec, bit_depth = excluded.bit_depth, sample_rate = excluded.sample_rate,
+                bitrate = excluded.bitrate, title = excluded.title, artist = excluded.artist,
+                album_artist = excluded.album_artist, album = excluded.album, year = excluded.year,
+                genre = excluded.genre, track_no = excluded.track_no, track_total = excluded.track_total,
+                disc_no = excluded.disc_no, disc_total = excluded.disc_total, composer = excluded.composer,
+                comment = excluded.comment, audio_hash = excluded.audio_hash, tag_hash = excluded.tag_hash,
+                has_cover = excluded.has_cover, cover_hash = excluded.cover_hash
+            RETURNING id
+            """, new
+        {
+            t.RootId, t.Path, PathKey = PathUtil.Key(t.Path), t.RelPath, t.MtimeTicks, t.Size, t.DurationMs,
+            Codec = (int)t.Codec, t.BitDepth, t.SampleRate, t.Bitrate, t.Title, t.Artist, t.AlbumArtist, t.Album,
+            t.Year, t.Genre, t.TrackNo, t.TrackTotal, t.DiscNo, t.DiscTotal, t.Composer, t.Comment, t.AudioHash,
+            t.TagHash, t.HasCover, t.CoverHash,
+        }, tx);
+    }
+
+    public void DeleteByPaths(IEnumerable<string> paths)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        foreach (var p in paths)
+            c.Execute("DELETE FROM tracks WHERE path_key = @key", new { key = PathUtil.Key(p) }, tx);
+        tx.Commit();
+    }
+
+    /// <summary>Removes every track whose path is the given folder or inside it.</summary>
+    public int DeleteUnderFolder(string folder)
+    {
+        var key = PathUtil.Key(folder);
+        using var c = db.Open();
+        return c.Execute("DELETE FROM tracks WHERE path_key = @key OR substr(path_key, 1, @len) = @prefix",
+            new { key, prefix = key.TrimEnd('\\') + "\\", len = key.TrimEnd('\\').Length + 1 });
+    }
+}

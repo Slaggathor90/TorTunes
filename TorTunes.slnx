@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TorTunes.Cli/TorTunes.Cli.csproj" />
+    <Project Path="src/TorTunes.Core/TorTunes.Core.csproj" />
+    <Project Path="src/TorTunes.Playback/TorTunes.Playback.csproj" />
+    <Project Path="src/TorTunes.Sync/TorTunes.Sync.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TorTunes.Core.Tests/TorTunes.Core.Tests.csproj" />
+    <Project Path="tests/TorTunes.Playback.Tests/TorTunes.Playback.Tests.csproj" />
+    <Project Path="tests/TorTunes.Sync.Tests/TorTunes.Sync.Tests.csproj" />
+  </Folder>
+</Solution>

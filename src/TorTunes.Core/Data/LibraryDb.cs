@@ -1,0 +1,126 @@
+using Dapper;
+using Microsoft.Data.Sqlite;
+
+namespace TorTunes.Core.Data;
+
+/// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
+public sealed class LibraryDb
+{
+    private const int SchemaVersion = 1;
+
+    public string FilePath { get; }
+    private readonly string _connectionString;
+
+    static LibraryDb()
+    {
+        DefaultTypeMap.MatchNamesWithUnderscores = true;
+    }
+
+    public LibraryDb(string filePath)
+    {
+        FilePath = filePath;
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = filePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = true,
+        }.ToString();
+        Migrate();
+    }
+
+    /// <summary>Default location: %LOCALAPPDATA%\TorTunes\library.db</summary>
+    public static string DefaultPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes", "library.db");
+
+    public SqliteConnection Open()
+    {
+        var c = new SqliteConnection(_connectionString);
+        c.Open();
+        c.Execute("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+        return c;
+    }
+
+    private void Migrate()
+    {
+        using var c = Open();
+        c.Execute("PRAGMA journal_mode = WAL;");
+        var version = c.ExecuteScalar<long>("PRAGMA user_version;");
+        if (version < 1)
+        {
+            using var tx = c.BeginTransaction();
+            c.Execute("""
+                CREATE TABLE IF NOT EXISTS roots (
+                    id        INTEGER PRIMARY KEY,
+                    path      TEXT NOT NULL,
+                    path_key  TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS tracks (
+                    id           INTEGER PRIMARY KEY,
+                    root_id      INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+                    path         TEXT NOT NULL,
+                    path_key     TEXT NOT NULL UNIQUE,
+                    rel_path     TEXT NOT NULL,
+                    mtime_ticks  INTEGER NOT NULL,
+                    size         INTEGER NOT NULL,
+                    duration_ms  INTEGER NOT NULL DEFAULT 0,
+                    codec        INTEGER NOT NULL DEFAULT 0,
+                    bit_depth    INTEGER NOT NULL DEFAULT 0,
+                    sample_rate  INTEGER NOT NULL DEFAULT 0,
+                    bitrate      INTEGER NOT NULL DEFAULT 0,
+                    title        TEXT NOT NULL DEFAULT '',
+                    artist       TEXT NOT NULL DEFAULT '',
+                    album_artist TEXT NOT NULL DEFAULT '',
+                    album        TEXT NOT NULL DEFAULT '',
+                    year         INTEGER NOT NULL DEFAULT 0,
+                    genre        TEXT NOT NULL DEFAULT '',
+                    track_no     INTEGER NOT NULL DEFAULT 0,
+                    track_total  INTEGER NOT NULL DEFAULT 0,
+                    disc_no      INTEGER NOT NULL DEFAULT 0,
+                    disc_total   INTEGER NOT NULL DEFAULT 0,
+                    composer     TEXT NOT NULL DEFAULT '',
+                    comment      TEXT NOT NULL DEFAULT '',
+                    audio_hash   TEXT NOT NULL DEFAULT '',
+                    tag_hash     TEXT NOT NULL DEFAULT '',
+                    has_cover    INTEGER NOT NULL DEFAULT 0,
+                    cover_hash   TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS ix_tracks_root  ON tracks(root_id);
+                CREATE INDEX IF NOT EXISTS ix_tracks_album ON tracks(album_artist, album);
+
+                CREATE TABLE IF NOT EXISTS playlists (
+                    id    INTEGER PRIMARY KEY,
+                    name  TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS playlist_items (
+                    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                    position    INTEGER NOT NULL,
+                    track_id    INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                    PRIMARY KEY (playlist_id, position)
+                );
+
+                CREATE TABLE IF NOT EXISTS settings (
+                    key   TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                """, transaction: tx);
+            c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
+            tx.Commit();
+        }
+    }
+
+    public string? GetSetting(string key)
+    {
+        using var c = Open();
+        return c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key = @key", new { key });
+    }
+
+    public void SetSetting(string key, string value)
+    {
+        using var c = Open();
+        c.Execute("INSERT INTO settings(key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            new { key, value });
+    }
+}
