@@ -54,6 +54,10 @@ public sealed class AudioEngine : IDisposable
     private Slot? _audible;   // being heard now
     private Track? _rateSwitchNext; // exclusive mode: next track needs the device reopened
     private bool _endedRaised;
+    private readonly SyncProcedure _deviceFailProc;
+    private readonly DeviceWatcher? _devices;
+    private int _recovering;
+    private bool _disposed;
     private float _volume = 1f;
 
     private sealed class Slot(int source, int resampler, Track track, int nativeRate, TimeSpan duration)
@@ -101,17 +105,84 @@ public sealed class AudioEngine : IDisposable
             Bass.CurrentDevice = device == -1 ? Bass.CurrentDevice : 0;
             if (!_pluginsLoaded)
             {
-                foreach (var plugin in new[] { "bassflac.dll", "bassopus.dll" })
-                {
-                    var path = Path.Combine(AppContext.BaseDirectory, plugin);
-                    if (File.Exists(path)) Bass.PluginLoad(path);
-                }
+                LoadPlugins();
                 _pluginsLoaded = true;
             }
         }
 
+        _deviceFailProc = (_, _, _, _) => ScheduleRecovery();
         CreateStream(mode == OutputMode.Shared ? DeviceRate() : 44100);
         _timer = new Timer(_ => Tick(), null, 100, 100);
+
+        // Shared output follows Windows' default device (e.g. switching to a headset) instead of going silent.
+        if (mode == OutputMode.Shared && OperatingSystem.IsWindows())
+        {
+            _devices = new DeviceWatcher();
+            _devices.DefaultDeviceChanged += ScheduleRecovery;
+        }
+    }
+
+    private static void LoadPlugins()
+    {
+        foreach (var plugin in new[] { "bassflac.dll", "bassopus.dll" })
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, plugin);
+            if (File.Exists(path)) Bass.PluginLoad(path);
+        }
+    }
+
+    /// <summary>Raised (thread pool) after playback moved to a new output device by itself.</summary>
+    public event Action? OutputDeviceChanged;
+
+    private void ScheduleRecovery()
+    {
+        if (_mode != OutputMode.Shared || _disposed) return;
+        ThreadPool.QueueUserWorkItem(_ => RecoverOutput());
+    }
+
+    /// <summary>
+    /// The output device changed or stopped working: reopen BASS on the current default device and carry on
+    /// with the same track from the same place (paused stays paused).
+    /// </summary>
+    private void RecoverOutput()
+    {
+        if (Interlocked.Exchange(ref _recovering, 1) == 1) return;
+        try
+        {
+            Track? track;
+            TimeSpan position;
+            bool playing, paused;
+            lock (_control)
+            {
+                if (_disposed) return;
+                track = CurrentTrack;
+                position = Position;
+                playing = IsPlaying;
+                paused = IsPaused;
+                StopOutput(reset: true);
+                lock (_lock) ClearLocked();
+                IsPlaying = false;
+                IsPaused = false;
+                lock (InitLock)
+                {
+                    Bass.Free();
+                    _stream = 0;
+                    if (!Bass.Init(-1, 48000) && Bass.LastError != Errors.Already) return;
+                    LoadPlugins();
+                }
+                CreateStream(DeviceRate());
+            }
+            if (playing && track != null) Play(track, position, paused);
+            Raise(() => OutputDeviceChanged?.Invoke());
+        }
+        catch (Exception)
+        {
+            // Nothing sensible to do from a background thread; the next Play will try again.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _recovering, 0);
+        }
     }
 
     public int WasapiDevice { get; }
@@ -130,13 +201,16 @@ public sealed class AudioEngine : IDisposable
         {
             Bass.ChannelSetAttribute(_stream, ChannelAttribute.Buffer, 0.3);
             Bass.ChannelSetAttribute(_stream, ChannelAttribute.Volume, _volume);
+            Bass.ChannelSetSync(_stream, (SyncFlags)14 /* BASS_SYNC_DEV_FAIL */, 0, _deviceFailProc); // e.g. the device was unplugged
         }
     }
 
     // ================= public control =================
 
     /// <summary>Starts <paramref name="track"/> from <paramref name="startAt"/>, replacing whatever was playing.</summary>
-    public void Play(Track track, TimeSpan startAt = default)
+    public void Play(Track track, TimeSpan startAt = default) => Play(track, startAt, paused: false);
+
+    private void Play(Track track, TimeSpan startAt, bool paused)
     {
         lock (_control)
         {
@@ -161,9 +235,10 @@ public sealed class AudioEngine : IDisposable
                 _audible = slot;
                 _endedRaised = false;
                 IsPlaying = true;
-                IsPaused = false;
+                IsPaused = paused;
             }
-            StartOutput(restart: true);
+            if (!paused) StartOutput(restart: true);
+            else if (_mode == OutputMode.Shared) ResetSharedPosition();
         }
         PrepareNext();
         Raise(() => TrackStarted?.Invoke(track));
@@ -552,6 +627,8 @@ public sealed class AudioEngine : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        if (OperatingSystem.IsWindows()) _devices?.Dispose();
         _timer.Dispose();
         lock (_control)
         {
