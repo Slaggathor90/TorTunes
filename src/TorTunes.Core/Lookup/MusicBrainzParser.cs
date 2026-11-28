@@ -140,7 +140,7 @@ public static class MusicBrainzParser
 
     private static string Labels(JsonElement r) => string.Join(", ",
         Arr(r, "label-info").Select(li => li.TryGetProperty("label", out var l) ? Str(l, "name") : "")
-            .Where(s => s.Length > 0).Distinct());
+            .Where(s => s.Length > 0 && s != "[no label]").Distinct());
 
     /// <summary>Artist credit as printed: names plus join phrases ("A feat. B").</summary>
     private static string Credit(JsonElement owner)

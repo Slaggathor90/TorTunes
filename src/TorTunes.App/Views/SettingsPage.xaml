@@ -85,6 +85,22 @@
                 </StackPanel>
             </Border>
 
+            <!-- Online lookup -->
+            <TextBlock Text="Online lookup" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Look Up Online finds track info on MusicBrainz and covers on the Cover Art Archive. Both are free and need no account. To identify songs by how they sound (for files with no useful tags), TorTunes uses AcoustID, which needs a free key." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBox x:Name="AcoustIdBox" Header="AcoustID application key" MinWidth="280" PlaceholderText="Paste your key here"
+                                 TextChanged="AcoustId_Changed" />
+                        <HyperlinkButton Content="Get a free key" VerticalAlignment="Bottom" NavigateUri="https://acoustid.org/new-application" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="On acoustid.org, sign in and register an application (name it TorTunes, version 1.0). Copy its API key here. Identifying by sound sends an audio fingerprint of each song to AcoustID; looking up sends the artist and album names to MusicBrainz. Nothing else leaves your PC." />
+                </StackPanel>
+            </Border>
+
             <!-- Sync -->
             <TextBlock Text="Sync" Style="{StaticResource Section}" />
             <Border Style="{StaticResource Card}">

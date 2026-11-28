@@ -40,6 +40,7 @@ public sealed partial class SettingsPage : Page
         MaxPxBox.IsEnabled = QualityBox.IsEnabled = s.ResizeCoverOnEmbed;
         FolderCoverToggle.IsOn = s.WriteFolderCover;
         PreviewToggle.IsOn = s.SyncPreview;
+        AcoustIdBox.Text = s.AcoustIdKey;
 
         var ffmpeg = FfmpegLocator.Find();
         FfmpegText.Text = ffmpeg != null ? $"✓ ffmpeg: {ffmpeg}" : "✗ ffmpeg not found. Conversions won't work. Install it with: winget install Gyan.FFmpeg";
@@ -133,6 +134,11 @@ public sealed partial class SettingsPage : Page
     private void Preview_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_loading) App.Settings.SyncPreview = PreviewToggle.IsOn;
+    }
+
+    private void AcoustId_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (!_loading) App.Settings.AcoustIdKey = AcoustIdBox.Text;
     }
 
     // ---------- tools ----------

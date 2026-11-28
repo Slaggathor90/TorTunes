@@ -52,6 +52,13 @@ public sealed class AppSettings(LibraryDb db)
         set => db.SetSetting("cover_quality", value.ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Online lookup: the free AcoustID application key (identify songs by sound). Empty = not set up.</summary>
+    public string AcoustIdKey
+    {
+        get => db.GetSetting("acoustid_key") ?? "";
+        set => db.SetSetting("acoustid_key", value.Trim());
+    }
+
     /// <summary>Sync: show the preview before syncing.</summary>
     public bool SyncPreview
     {

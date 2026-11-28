@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         AddShortcut(VirtualKey.Space, VirtualKeyModifiers.None, () => App.Player.PlayPauseCommand.Execute(null), skipWhenTyping: true);
         AddShortcut(VirtualKey.Z, VirtualKeyModifiers.Control, () => _ = TagActions.UndoAsync(), skipWhenTyping: true);
         AddShortcut(VirtualKey.I, VirtualKeyModifiers.Control, EditSelection, skipWhenTyping: false);
+        AddShortcut(VirtualKey.L, VirtualKeyModifiers.Control, LookUpSelection, skipWhenTyping: false);
         AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control, () => SearchBox.Focus(FocusState.Keyboard), skipWhenTyping: false);
         AddShortcut(VirtualKey.Right, VirtualKeyModifiers.Control, () => App.Player.NextCommand.Execute(null), skipWhenTyping: true);
         AddShortcut(VirtualKey.Left, VirtualKeyModifiers.Control, () => App.Player.PreviousCommand.Execute(null), skipWhenTyping: true);
@@ -55,6 +56,7 @@ public sealed partial class MainWindow : Window
 
         TrackMenu.Extensions.Add(tracks => TrackMenu.Item(tracks.Count == 1 ? "Get Info" : $"Get Info ({tracks.Count} songs)", "",
             () => _ = TagActions.EditAsync(Content.XamlRoot, tracks)));
+        TrackMenu.Extensions.Add(tracks => TrackMenu.Item("Look Up Online…", "", () => _ = TagActions.LookUpAsync(Content.XamlRoot, tracks)));
         TrackMenu.Extensions.Add(PlaylistActions.Menu);
         TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ReferenceEquals(ContentFrame.Content, page)
             ? TrackMenu.Item("Remove from Playlist", "", () => page.Remove(tracks))
@@ -170,6 +172,12 @@ public sealed partial class MainWindow : Window
     {
         if (ContentFrame.Content is ITrackSelectionSource { SelectedTracks.Count: > 0 } src)
             _ = TagActions.EditAsync(Content.XamlRoot, src.SelectedTracks);
+    }
+
+    private void LookUpSelection()
+    {
+        if (ContentFrame.Content is ITrackSelectionSource { SelectedTracks.Count: > 0 } src)
+            _ = TagActions.LookUpAsync(Content.XamlRoot, src.SelectedTracks);
     }
 
     // ---------- notices ----------

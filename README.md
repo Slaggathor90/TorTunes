@@ -7,6 +7,12 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
 - **Library**: watch one or more music folders (FLAC, ALAC/AAC M4A, MP3, WAV, AIFF, Ogg, Opus). Live updates when files change, no duplicates, and nested folders are rejected. If a folder is missing (say the drive is unplugged), its songs are kept.
 - **Player**: Albums grid with covers that expand in place, Artists, Songs, Playlists. Live search, a queue (Play Next / Add to Queue, drag to reorder), shuffle, repeat, and **sample-exact gapless playback**. Output is shared by default, with optional WASAPI exclusive mode.
 - **Tag editor**: edit one or many songs ("Multiple values" fields are left alone unless you type in them). Drop an image onto an album, the editor or a song selection to set the cover, with optional resizing and `cover.jpg`. Writes are atomic, and **Ctrl+Z** undoes the last edit.
+- **Look Up Online** (right-click an album or songs, or **Ctrl+L**): finds the album on MusicBrainz by name, or by how the songs sound with AcoustID, and lists every matching release (edition) with country, year, label and track count.
+  - Pick a release to see its cover, album fields and track list next to your files. Every album field has a tick box, and a red **!** means writing it would change what your files say now.
+  - Every track row can be edited before writing: track number, disc, artist and title. Untick rows you want left alone.
+  - Red on the right means a file doesn't match its track (a different title, or a length more than 5 seconds off). Select the file and move it up or down with the arrows.
+  - Nothing is written until **Apply**. It saves like the tag editor (atomic, one **Ctrl+Z** undoes it) and also stores the label and MusicBrainz IDs, so the next lookup finds the exact release straight away.
+  - Identifying by sound needs a free AcoustID key: *Settings → Online lookup*. The fingerprints are made with the bundled ffmpeg, so no extra tool is needed.
 - **Sync presets**: destination (cards are recognised by serial number, so a changed drive letter doesn't matter), a selection tree, and a conversion profile.
   - Lossy files are always copied as they are.
   - Lossless files above the limits become FLAC at the highest same-family rate under the limit (for example 24/96 → 16/48), using soxr resampling and triangular dither. Nothing is ever upsampled.

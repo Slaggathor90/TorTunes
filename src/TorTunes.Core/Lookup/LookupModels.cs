@@ -77,7 +77,11 @@ public sealed record ReleaseTrack
     public string Composer { get; init; } = "";
 }
 
-public sealed class LookupException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class LookupException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Retrying other songs won't help (bad key, no internet): stop the whole lookup.</summary>
+    public bool Fatal { get; init; }
+}
 
 public static class LookupText
 {

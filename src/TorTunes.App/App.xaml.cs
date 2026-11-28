@@ -12,6 +12,9 @@ public partial class App : Application
     public static SyncService Sync { get; private set; } = null!;
     public static MainWindow MainWindow { get; internal set; } = null!;
 
+    /// <summary>One shared client so the one-request-per-second MusicBrainz limit holds across the whole app.</summary>
+    public static Core.Lookup.MusicBrainzClient MusicBrainz { get; } = new();
+
     public static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes");
 

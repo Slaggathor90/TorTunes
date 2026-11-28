@@ -13,15 +13,20 @@ public static class TagActions
         JpegQuality: App.Settings.CoverJpegQuality,
         WriteFolderCover: writeFolderCover ?? App.Settings.WriteFolderCover);
 
-    public static async Task<bool> ApplyAsync(IReadOnlyList<Track> tracks, TagChanges changes, CoverOptions? coverOptions = null)
+    public static Task<bool> ApplyAsync(IReadOnlyList<Track> tracks, TagChanges changes, CoverOptions? coverOptions = null) =>
+        changes.IsEmpty ? Task.FromResult(false) : ApplyEachAsync(tracks.Select(t => (t, changes)).ToList(), coverOptions);
+
+    /// <summary>Saves a different set of changes per song (online lookup), as one undoable batch.</summary>
+    public static async Task<bool> ApplyEachAsync(IReadOnlyList<(Track Track, TagChanges Changes)> edits, CoverOptions? coverOptions = null)
     {
-        if (tracks.Count == 0 || changes.IsEmpty) return false;
+        if (edits.Count == 0) return false;
+        var tracks = edits.Select(e => e.Track).ToList();
         var win = App.MainWindow;
         win.ShowBusy($"Saving {tracks.Count} {(tracks.Count == 1 ? "song" : "songs")}…");
         try
         {
             var progress = new Progress<int>(n => win.ShowBusy($"Saving {n} of {tracks.Count}…"));
-            var r = await App.Library.Tags.ApplyAsync(tracks, changes, coverOptions ?? CoverOptionsFromSettings(), progress);
+            var r = await App.Library.Tags.ApplyEachAsync(edits, coverOptions ?? CoverOptionsFromSettings(), progress);
             await App.Library.ReloadAsync();
             if (r.Errors.Count > 0)
             {
@@ -61,6 +66,21 @@ public static class TagActions
         finally
         {
             win.HideBusy();
+        }
+    }
+
+    /// <summary>Opens Look Up Online for these songs (normally one album).</summary>
+    public static async Task LookUpAsync(XamlRoot root, IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0) return;
+        try
+        {
+            await new Views.LookupDialog(tracks) { XamlRoot = root }.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            App.MainWindow.ShowError(ex.Message, "Look Up Online failed");
         }
     }
 

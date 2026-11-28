@@ -81,7 +81,7 @@ public sealed class AcoustIdClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            throw new LookupException("Couldn't reach AcoustID. Check your internet connection.", ex);
+            throw new LookupException("Couldn't reach AcoustID. Check your internet connection.", ex) { Fatal = true };
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
@@ -110,7 +110,7 @@ public static class AcoustIdParser
                 var message = Str(err, "message");
                 throw new LookupException(code == 4 // invalid API key
                     ? "AcoustID didn't accept the API key. Check it in Settings → Online lookup."
-                    : $"AcoustID error: {(message.Length > 0 ? message : "unknown")}.");
+                    : $"AcoustID error: {(message.Length > 0 ? message : "unknown")}.") { Fatal = code == 4 };
             }
 
             var matches = new List<AcoustIdMatch>();
