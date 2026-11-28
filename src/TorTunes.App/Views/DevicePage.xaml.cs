@@ -333,6 +333,7 @@ public sealed partial class DevicePage : Page
         if (_session is not { } s) return;
         ProgressTitle.Text = s.Title;
         CurrentFileText.Text = s.Status;
+        TimeLeftText.Text = s.TimeLeft;
         OverallProgress.Maximum = s.Total;
         OverallProgress.Value = s.Done;
         CancelButton.Visibility = s.IsRunning ? Visibility.Visible : Visibility.Collapsed;

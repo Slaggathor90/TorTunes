@@ -31,6 +31,8 @@ public sealed partial class SyncSession : ObservableObject
 
     [ObservableProperty] public partial string Title { get; set; }
     [ObservableProperty] public partial string Status { get; set; } = "Starting…";
+    /// <summary>"About 12 min left · 18 MB/s" once the sync has been writing for a few seconds; empty before and after.</summary>
+    [ObservableProperty] public partial string TimeLeft { get; set; } = "";
     [ObservableProperty] public partial int Done { get; set; }
     [ObservableProperty] public partial int Total { get; set; } = 1;
     [ObservableProperty] public partial bool IsRunning { get; set; } = true;
@@ -51,6 +53,8 @@ public sealed partial class SyncSession : ObservableObject
         Total = Math.Max(1, p.Total);
         Done = p.Done;
         Status = p.CurrentFile == null ? $"{p.Done} of {p.Total}" : $"{p.Done} of {p.Total} · {p.CurrentFile}";
+        if (p.Remaining is { } left && IsRunning)
+            TimeLeft = p.BytesPerSecond > 0 ? $"{SyncEta.Describe(left)} · {Format.Bytes((long)p.BytesPerSecond)}/s" : SyncEta.Describe(left);
         if (p.Event is not { } ev) return;
         var key = new SyncPlanItemKey(ev.Item.DestPath);
         if (!_byItem.TryGetValue(key, out var row))
@@ -72,6 +76,7 @@ public sealed partial class SyncSession : ObservableObject
     internal void Finish(SyncResult? result, string? error)
     {
         IsRunning = false;
+        TimeLeft = "";
         Result = result;
         LogPath = result?.LogPath;
         if (result != null)

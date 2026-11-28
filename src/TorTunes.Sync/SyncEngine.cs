@@ -11,7 +11,9 @@ public enum FileStatus { Started, Done, Failed, Skipped }
 /// <summary>One line in the live progress list (SPEC §8).</summary>
 public sealed record SyncFileEvent(PlanItem Item, FileStatus Status, string Activity, string? Error = null, long ActualSize = 0);
 
-public sealed record SyncProgress(int Done, int Total, long BytesWritten, string? CurrentFile, SyncFileEvent? Event);
+/// <summary>Remaining: estimated time left (null until there's enough to go on). BytesPerSecond: average write speed.</summary>
+public sealed record SyncProgress(int Done, int Total, long BytesWritten, string? CurrentFile, SyncFileEvent? Event,
+    TimeSpan? Remaining = null, double BytesPerSecond = 0);
 
 public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Moved, int Repaired, int Deleted, int Failed,
     bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0)
@@ -92,8 +94,10 @@ public sealed class SyncEngine
         long bytes = 0;
         var todo = plan.Items.Where(i => i.Action != PlanAction.Unchanged).ToList();
         int total = todo.Count, done = 0;
+        SyncEta? eta = null; // time left, once files are being written
         void Report(SyncFileEvent? e, string? current = null) =>
-            progress?.Report(new SyncProgress(e?.Status is FileStatus.Done or FileStatus.Failed ? done + 1 : done, total, bytes, current, e));
+            progress?.Report(new SyncProgress(e?.Status is FileStatus.Done or FileStatus.Failed ? done + 1 : done, total, bytes, current, e,
+                eta?.Remaining, eta?.BytesPerSecond ?? 0));
         bool cancelled = false;
 
         try
@@ -154,6 +158,8 @@ public sealed class SyncEngine
 
             // 3. Everything that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
             var writes = todo.Where(i => i.WritesFile).ToList();
+            eta = new SyncEta(writes.Sum(i => i.EstimatedSize));
+            eta.Start();
             if (!cancelled && writes.Count > 0)
             {
                 var channel = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(Math.Max(2, MaxParallelConversions * 2)) { SingleReader = true });
@@ -195,6 +201,7 @@ public sealed class SyncEngine
                         if (job.Error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Error).Throw();
                         var size = WriteToDestination(job, target, manifest, preset);
                         bytes += size;
+                        eta.FileDone(item.EstimatedSize, size);
                         switch (item.Action)
                         {
                             case PlanAction.Add: added++; break;
@@ -209,6 +216,7 @@ public sealed class SyncEngine
                     {
                         failed++;
                         Log($"! {item.DestPath}: {ex.Message}");
+                        eta.FileSkipped(item.EstimatedSize);
                         log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
                         Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
                     }

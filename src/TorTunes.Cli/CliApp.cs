@@ -116,7 +116,8 @@ public static class CliApp
             var e = p.Event;
             var mark = e.Status switch { FileStatus.Started => "  ", FileStatus.Done => "✓ ", FileStatus.Failed => "✗ ", _ => "  " };
             if (e.Status == FileStatus.Started && !verbose) return;
-            Console.WriteLine($"{mark}[{p.Done}/{p.Total}] {e.Activity}: {e.Item.DestPath}{(e.Error != null ? " — " + e.Error : "")}");
+            var left = p.Remaining is { } r && e.Status != FileStatus.Started ? $"  ({SyncEta.Describe(r).ToLowerInvariant()})" : "";
+            Console.WriteLine($"{mark}[{p.Done}/{p.Total}] {e.Activity}: {e.Item.DestPath}{(e.Error != null ? " — " + e.Error : "")}{left}");
         });
         var result = await engine.RunAsync(plan, progress, cts.Token);
         Console.WriteLine(result.Summary);
