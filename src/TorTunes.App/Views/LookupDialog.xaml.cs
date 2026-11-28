@@ -50,6 +50,7 @@ public sealed partial class LookupDialog : ContentDialog
         ArtistSearch.Text = MostCommon(_files.Select(t => t.GroupArtist));
         AlbumSearch.Text = MostCommon(_files.Select(t => t.Album));
         FolderCoverCheck.IsChecked = App.Settings.WriteFolderCover;
+        FeatCheck.IsChecked = App.Settings.FeaturedInTitle;
         Title = _files.Count == 1 ? "Look Up Online: 1 song" : $"Look Up Online: {_files.Count} songs";
 
         // Album fields: how to read the new value, and how to read what each file says now (for the red "!").
@@ -407,7 +408,7 @@ public sealed partial class LookupDialog : ContentDialog
             _slots = TrackAligner.Align(d.Tracks, files);
             foreach (var r in _rows) r.PropertyChanged -= Row_PropertyChanged;
             _rows.Clear();
-            foreach (var s in _slots) AddRow(new TrackRow(s.Track, FileAt(s), multiDisc));
+            foreach (var s in _slots) AddRow(new TrackRow(s.Track, FileAt(s), multiDisc, Feat));
         }
         finally
         {
@@ -440,6 +441,7 @@ public sealed partial class LookupDialog : ContentDialog
         ArtPlaceholder.Visibility = Visibility.Collapsed;
         ArtRing.IsActive = true;
         ArtCheck.IsEnabled = false;
+        CoverOnlyButton.IsEnabled = false;
         ArtCheck.IsChecked = false;
         try
         {
@@ -458,6 +460,7 @@ public sealed partial class LookupDialog : ContentDialog
             ArtImage.Source = bmp;
             ArtCheck.IsEnabled = true;
             ArtCheck.IsChecked = true;
+            CoverOnlyButton.IsEnabled = true;
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -551,14 +554,14 @@ public sealed partial class LookupDialog : ContentDialog
             var file = FileAt(_slots[k]);
             if (k >= _rows.Count)
             {
-                AddRow(new TrackRow(_slots[k].Track, file, multiDisc));
+                AddRow(new TrackRow(_slots[k].Track, file, multiDisc, Feat));
             }
             else if (_rows[k].ReleaseTrack == null && !ReferenceEquals(_rows[k].File, file) && !_rows[k].Edited)
             {
                 // A row with no track shows the file's own tags; give it a fresh start for its new file.
                 _rows[k].PropertyChanged -= Row_PropertyChanged;
                 _rows.RemoveAt(k);
-                AddRow(new TrackRow(null, file, multiDisc), k);
+                AddRow(new TrackRow(null, file, multiDisc, Feat), k);
             }
             else if (!ReferenceEquals(_rows[k].File, file))
             {
@@ -621,9 +624,7 @@ public sealed partial class LookupDialog : ContentDialog
             DetailText.Text = "";
             try
             {
-                // The 1200 px version is plenty when covers are resized anyway; otherwise take the original.
-                int size = App.Settings.ResizeCoverOnEmbed && App.Settings.CoverMaxPx <= 1200 ? 1200 : 0;
-                cover = await App.MusicBrainz.GetFrontCoverAsync(release.Id, release.ReleaseGroupId, size, _life.Token);
+                cover = await App.MusicBrainz.GetFrontCoverAsync(release.Id, release.ReleaseGroupId, TagActions.CoverDownloadSize, _life.Token);
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
@@ -640,6 +641,46 @@ public sealed partial class LookupDialog : ContentDialog
         Hide();
         await TagActions.ApplyEachAsync(edits, options);
     }
+
+    /// <summary>Writes only the found artwork to every song in the dialog; no other tag is touched.</summary>
+    private async void CoverOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (_release is not { } release) return;
+        CoverOnlyButton.IsEnabled = ApplyButton.IsEnabled = false;
+        ApplyInfo.Text = "Downloading the cover…";
+        DetailText.Text = "";
+        byte[]? cover;
+        try
+        {
+            cover = await App.MusicBrainz.GetFrontCoverAsync(release.Id, release.ReleaseGroupId, TagActions.CoverDownloadSize, _life.Token);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            cover = null;
+            DetailText.Text = "Couldn't download the cover: " + ex.Message;
+        }
+        if (cover == null)
+        {
+            if (DetailText.Text.Length == 0) DetailText.Text = "The Cover Art Archive has no cover for this release.";
+            CoverOnlyButton.IsEnabled = true;
+            UpdateApplyInfo();
+            return;
+        }
+        var options = TagActions.CoverOptionsFromSettings(FolderCoverCheck.IsChecked == true);
+        Hide();
+        await TagActions.ApplyAsync(_files, new TagChanges { Cover = cover }, options);
+    }
+
+    private void FeatCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var on = FeatCheck.IsChecked == true;
+        App.Settings.FeaturedInTitle = on;
+        foreach (var r in _rows) r.SetFeaturing(on);
+    }
+
+    private bool Feat => FeatCheck.IsChecked == true;
 
     private static bool IsNumberOrEmpty(string s) => s.Trim().Length == 0 || int.TryParse(s.Trim(), out var n) && n >= 0;
 

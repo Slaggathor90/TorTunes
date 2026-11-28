@@ -16,6 +16,7 @@ public class LookupTests
         var first = list[0];
         Assert.Equal("6ecc1689-b60a-4eb3-9a21-d9e162b55e25", first.Id);
         Assert.Equal("Silent Alarm", first.Title);
+        Assert.Equal("f3f82b80-b2c5-3151-be53-5cb5803860e0", first.ReleaseGroupId);
         Assert.Equal("Bloc Party", first.ArtistCredit);
         Assert.Equal("Album Official", first.Type);
         Assert.Equal("XE", first.Country);

@@ -12,7 +12,11 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
   - Every track row can be edited before writing: track number, disc, artist and title. Untick rows you want left alone.
   - Red on the right means a file doesn't match its track (a different title, or a length more than 5 seconds off). Select the file and move it up or down with the arrows.
   - Nothing is written until **Apply**. It saves like the tag editor (atomic, one **Ctrl+Z** undoes it) and also stores the label and MusicBrainz IDs, so the next lookup finds the exact release straight away.
+  - **Move "feat." artists to the title** (on by default): artist "A feat. B" becomes artist "A" and title "Song (feat. B)" on every row at once. Rows you've typed in are left as you wrote them.
+  - **Apply cover only** writes just the release's artwork and leaves every other tag alone.
   - Identifying by sound needs a free AcoustID key: *Settings → Online lookup*. The fingerprints are made with the bundled ffmpeg, so no extra tool is needed.
+- **Find Cover Art** (right-click): shows the covers the Cover Art Archive has for each edition of the album (the same artwork is shown once). Pick one and only the artwork is written.
+- **Move Featured Artists to Title** (right-click, shown when some selected songs say "feat." in the artist): fixes all of them in one undoable step. The tag editor offers the same as a tick box.
 - **Sync presets**: destination (cards are recognised by serial number, so a changed drive letter doesn't matter), a selection tree, and a conversion profile.
   - Lossy files are always copied as they are.
   - Lossless files above the limits become FLAC at the highest same-family rate under the limit (for example 24/96 → 16/48), using soxr resampling and triangular dither. Nothing is ever upsampled.

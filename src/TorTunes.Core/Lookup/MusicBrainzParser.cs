@@ -18,6 +18,7 @@ public static class MusicBrainzParser
                 Id = Str(r, "id"),
                 Title = Str(r, "title"),
                 Disambiguation = Str(r, "disambiguation"),
+                ReleaseGroupId = r.TryGetProperty("release-group", out var rg) ? Str(rg, "id") : "",
                 ArtistCredit = Credit(r),
                 Type = TypeText(r),
                 Country = Str(r, "country"),

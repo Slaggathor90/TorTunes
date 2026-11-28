@@ -13,6 +13,9 @@ public static class TagActions
         JpegQuality: App.Settings.CoverJpegQuality,
         WriteFolderCover: writeFolderCover ?? App.Settings.WriteFolderCover);
 
+    /// <summary>Cover Art Archive size to download: 1200 px is plenty when covers get resized anyway, else the original.</summary>
+    public static int CoverDownloadSize => App.Settings.ResizeCoverOnEmbed && App.Settings.CoverMaxPx <= 1200 ? 1200 : 0;
+
     public static Task<bool> ApplyAsync(IReadOnlyList<Track> tracks, TagChanges changes, CoverOptions? coverOptions = null) =>
         changes.IsEmpty ? Task.FromResult(false) : ApplyEachAsync(tracks.Select(t => (t, changes)).ToList(), coverOptions);
 
@@ -84,12 +87,60 @@ public static class TagActions
         }
     }
 
+    /// <summary>Right-click "Find Cover Art": pick a cover found online and write only the artwork.</summary>
+    public static async Task FindCoverAsync(XamlRoot root, IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0) return;
+        try
+        {
+            var dlg = new Views.CoverSearchDialog(tracks) { XamlRoot = root };
+            await dlg.ShowAsync();
+            if (dlg.Cover is { } cover)
+                await ApplyAsync(tracks, new TagChanges { Cover = cover }, CoverOptionsFromSettings(dlg.WriteFolderCover));
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            App.MainWindow.ShowError(ex.Message, "Find Cover Art failed");
+        }
+    }
+
     public static async Task EditAsync(XamlRoot root, IReadOnlyList<Track> tracks)
     {
         if (tracks.Count == 0) return;
         var dlg = new Views.TagEditorDialog(tracks) { XamlRoot = root };
         if (await dlg.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary) return;
         var changes = dlg.GetChanges();
-        await ApplyAsync(tracks, changes, CoverOptionsFromSettings(dlg.WriteFolderCover));
+        var options = CoverOptionsFromSettings(dlg.WriteFolderCover);
+        if (dlg.MoveFeatured) await ApplyEachAsync(WithFeaturedMoved(tracks, changes), options);
+        else await ApplyAsync(tracks, changes, options);
+    }
+
+    /// <summary>
+    /// Per-song changes: the shared edits plus, for each song whose artist says "feat. X", the artist cut to the main
+    /// artist and "(feat. X)" added to the title. Songs left with nothing to change are skipped.
+    /// </summary>
+    public static List<(Track Track, TagChanges Changes)> WithFeaturedMoved(IReadOnlyList<Track> tracks, TagChanges? shared = null)
+    {
+        var list = new List<(Track, TagChanges)>();
+        foreach (var t in tracks)
+        {
+            var c = shared?.Clone() ?? new TagChanges();
+            var artist = c.Artist ?? t.Artist;
+            var title = c.Title ?? t.Title;
+            var (a, ti) = Featuring.MoveToTitle(artist, title);
+            if (a != artist) c.Artist = a;
+            if (ti != title) c.Title = ti;
+            if (!c.IsEmpty) list.Add((t, c));
+        }
+        return list;
+    }
+
+    /// <summary>Right-click "Move Featured Artists to Title": fixes every selected song in one undoable step.</summary>
+    public static async Task MoveFeaturedAsync(IReadOnlyList<Track> tracks)
+    {
+        var edits = WithFeaturedMoved(tracks);
+        if (edits.Count == 0) return;
+        await ApplyEachAsync(edits);
     }
 }

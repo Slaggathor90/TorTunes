@@ -14,6 +14,7 @@ public sealed record ReleaseCandidate
     public string Id { get; init; } = "";
     public string Title { get; init; } = "";
     public string Disambiguation { get; init; } = "";
+    public string ReleaseGroupId { get; init; } = "";
     public string ArtistCredit { get; init; } = "";
     /// <summary>"Album Official", "Single Official", "Album Bootleg"…</summary>
     public string Type { get; init; } = "";

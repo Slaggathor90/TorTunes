@@ -245,6 +245,8 @@
             <StackPanel Grid.Column="2" Spacing="10">
                 <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
                         IsEnabled="False" Click="Apply_Click" />
+                <Button x:Name="CoverOnlyButton" Content="Apply cover only" HorizontalAlignment="Stretch" IsEnabled="False" Click="CoverOnly_Click"
+                        ToolTipService.ToolTip="Write just this artwork to all the songs and leave every other tag as it is" />
                 <CheckBox x:Name="FolderCoverCheck" Content="Also save cover.jpg in the album folder" FontSize="12" />
                 <TextBlock x:Name="ApplyInfo" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="DetailText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
@@ -253,9 +255,11 @@
 
         <!-- ===== Legend + move arrows ===== -->
         <Grid Grid.Row="4">
-            <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,180,0"
+            <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,440,0"
                        Text="Click any track number, artist or title to change it before writing. Red on the right means your file doesn't match that track: select it and move it with the arrows." />
             <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                <CheckBox x:Name="FeatCheck" Content="Move &quot;feat.&quot; artists to the title" FontSize="12" MinWidth="0" Margin="0,0,20,0"
+                          Click="FeatCheck_Click" ToolTipService.ToolTip="Artist &quot;A feat. B&quot; becomes artist &quot;A&quot; and title &quot;Song (feat. B)&quot;" />
                 <TextBlock Text="Move file" VerticalAlignment="Center" FontSize="12" Margin="0,0,4,0" />
                 <Button x:Name="UpButton" Click="Up_Click" ToolTipService.ToolTip="Move the selected file up one track" Padding="8,5">
                     <FontIcon Glyph="&#xE74A;" FontSize="14" />

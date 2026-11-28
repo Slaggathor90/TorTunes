@@ -57,6 +57,11 @@ public sealed partial class MainWindow : Window
         TrackMenu.Extensions.Add(tracks => TrackMenu.Item(tracks.Count == 1 ? "Get Info" : $"Get Info ({tracks.Count} songs)", "",
             () => _ = TagActions.EditAsync(Content.XamlRoot, tracks)));
         TrackMenu.Extensions.Add(tracks => TrackMenu.Item("Look Up Online…", "", () => _ = TagActions.LookUpAsync(Content.XamlRoot, tracks)));
+        TrackMenu.Extensions.Add(tracks => TrackMenu.Item("Find Cover Art…", "", () => _ = TagActions.FindCoverAsync(Content.XamlRoot, tracks)));
+        TrackMenu.Extensions.Add(tracks => tracks.Count(t => Core.Tags.Featuring.HasFeatured(t.Artist)) is var n and > 0
+            ? TrackMenu.Item(n == 1 ? "Move Featured Artist to Title" : $"Move Featured Artists to Title ({n} songs)", "",
+                () => _ = TagActions.MoveFeaturedAsync(tracks))
+            : null);
         TrackMenu.Extensions.Add(PlaylistActions.Menu);
         TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ReferenceEquals(ContentFrame.Content, page)
             ? TrackMenu.Item("Remove from Playlist", "", () => page.Remove(tracks))

@@ -45,4 +45,27 @@ public static class ImageTools
         if (data.Length > 3 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F') return "image/gif";
         return "image/jpeg";
     }
+
+    /// <summary>
+    /// A 64-bit "what it looks like" fingerprint (difference hash): the same picture re-saved, resized or slightly
+    /// recompressed gives (nearly) the same value. Null when the data isn't a readable image.
+    /// </summary>
+    public static ulong? LookFingerprint(byte[] data)
+    {
+        using var codec = SKCodec.Create(new SKMemoryStream(data));
+        if (codec == null) return null;
+        using var src = SKBitmap.Decode(codec);
+        if (src == null) return null;
+        using var small = src.Resize(new SKImageInfo(9, 8, SKColorType.Gray8), new SKSamplingOptions(SKFilterMode.Linear));
+        if (small == null) return null;
+        ulong hash = 0;
+        int bit = 0;
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++, bit++)
+                if (small.GetPixel(x, y).Red < small.GetPixel(x + 1, y).Red) hash |= 1UL << bit;
+        return hash;
+    }
+
+    /// <summary>True when two fingerprints are of what looks like the same picture.</summary>
+    public static bool LooksAlike(ulong a, ulong b, int tolerance = 6) => (int)ulong.PopCount(a ^ b) <= tolerance;
 }
