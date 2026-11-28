@@ -11,9 +11,10 @@ public sealed partial class SettingsPage : Page
 {
     /// <summary>
     /// Tor's f-bombs in the build chats, counted from the transcripts. Running total:
-    /// 2026-11-28: 3 ("fucking errors and fucking windows can go suck a fucking dick") + 1 ("build the whole fucking thing").
+    /// 2026-11-28: 3 ("fucking errors and fucking windows can go suck a fucking dick") + 1 ("build the whole fucking thing")
+    /// + 3 said out loud + 2 in another chat (Tor's count) = 7.
     /// </summary>
-    private const int FBombs = 4;
+    private const int FBombs = 7;
 
     private bool _loading;
 
