@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Media;
 using TorTunes.App.Services;
 using TorTunes.Core.Lookup;
 using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
 
 namespace TorTunes.App.Views;
 
@@ -42,7 +43,7 @@ public sealed partial class TrackRow : ObservableObject
     private static Brush Normal => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
     private static Brush Warn => (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
 
-    public TrackRow(ReleaseTrack? track, Track? file, bool showDisc)
+    public TrackRow(ReleaseTrack? track, Track? file, bool showDisc, bool featuredInTitle)
     {
         ReleaseTrack = track;
         ShowDisc = showDisc ? Visibility.Visible : Visibility.Collapsed;
@@ -50,22 +51,41 @@ public sealed partial class TrackRow : ObservableObject
         {
             Number = track.Number.ToString("00");
             Disc = track.Disc.ToString();
-            Artist = track.Artist;
-            Title = track.Title;
+            _baseArtist = track.Artist;
+            _baseTitle = track.Title;
         }
         else if (file != null)
         {
             // A file with no track on the release: start from its own tags so a quick fix is easy.
             Number = file.TrackNo > 0 ? file.TrackNo.ToString("00") : "";
             Disc = file.DiscNo > 0 ? file.DiscNo.ToString() : "";
-            Artist = file.Artist;
-            Title = file.Title;
+            _baseArtist = file.Artist;
+            _baseTitle = file.Title;
         }
+        SetFeaturing(featuredInTitle);
         SetFile(file);
         _ready = true;
     }
 
     private readonly bool _ready;
+    private readonly string _baseArtist = "", _baseTitle = "";
+    private bool _quiet, _textEdited;
+
+    /// <summary>
+    /// Shows the artist and title with "feat." artists moved into the title, or as MusicBrainz has them.
+    /// Rows whose artist or title you've typed in are left as you wrote them.
+    /// </summary>
+    public void SetFeaturing(bool on)
+    {
+        if (_textEdited) return;
+        var (a, t) = on ? Featuring.MoveToTitle(_baseArtist, _baseTitle) : (_baseArtist, _baseTitle);
+        _quiet = true;
+        try { Artist = a; Title = t; }
+        finally { _quiet = false; }
+    }
+
+    /// <summary>True when this row's artist credits a featured artist (before any moving).</summary>
+    public bool HasFeatured => Featuring.HasFeatured(_baseArtist);
 
     public ReleaseTrack? ReleaseTrack { get; }
     public Track? File { get; private set; }
@@ -82,12 +102,12 @@ public sealed partial class TrackRow : ObservableObject
 
     partial void OnNumberChanged(string value) => Touch();
     partial void OnDiscChanged(string value) => Touch();
-    partial void OnArtistChanged(string value) => Touch();
-    partial void OnTitleChanged(string value) { Touch(); Notify(); }
+    partial void OnArtistChanged(string value) { if (_ready && !_quiet) _textEdited = true; Touch(); }
+    partial void OnTitleChanged(string value) { if (_ready && !_quiet) _textEdited = true; Touch(); Notify(); }
 
     private void Touch()
     {
-        if (!_ready) return;
+        if (!_ready || _quiet) return;
         Edited = true;
         if (File != null) Include = true; // typing in a row means "write this one"
     }

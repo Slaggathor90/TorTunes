@@ -35,6 +35,8 @@ public sealed class TagChanges
     /// <summary>Remove all embedded art.</summary>
     public bool RemoveCover { get; set; }
 
+    public TagChanges Clone() => (TagChanges)MemberwiseClone();
+
     public bool IsEmpty =>
         Title == null && Artist == null && AlbumArtist == null && Album == null && Year == null && Genre == null &&
         TrackNo == null && TrackTotal == null && DiscNo == null && DiscTotal == null && Composer == null &&

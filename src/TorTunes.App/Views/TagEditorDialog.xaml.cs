@@ -32,6 +32,9 @@ public sealed partial class TagEditorDialog : ContentDialog
 
     public bool WriteFolderCover => FolderCoverCheck.IsChecked == true;
 
+    /// <summary>Also move "feat." credits from each song's artist into its title when saving.</summary>
+    public bool MoveFeatured => FeatCheck.Visibility == Visibility.Visible && FeatCheck.IsChecked == true;
+
     public TagEditorDialog(IReadOnlyList<Track> tracks)
     {
         InitializeComponent();
@@ -51,6 +54,17 @@ public sealed partial class TagEditorDialog : ContentDialog
         Add("DiscTotal", DiscTotalBox, t => Num(t.DiscTotal), number: true);
         Add("Composer", ComposerBox, t => t.Composer);
         Add("Comment", CommentBox, t => t.Comment);
+
+        // Only offered when some of these songs credit a featured artist in the Artist tag.
+        var featured = tracks.Count(t => Featuring.HasFeatured(t.Artist));
+        if (featured > 0)
+        {
+            FeatCheck.Content = tracks.Count == 1
+                ? "Move the \"feat.\" artist to the title"
+                : $"Move \"feat.\" artists to the title ({featured} of {tracks.Count} songs)";
+            FeatCheck.IsChecked = App.Settings.FeaturedInTitle;
+            FeatCheck.Visibility = Visibility.Visible;
+        }
 
         PrimaryButtonClick += (dialog, args) =>
         {

@@ -55,6 +55,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBox x:Name="TitleBox" Header="Title" Grid.ColumnSpan="2" />
             <TextBox x:Name="ArtistBox" Header="Artist" Grid.Row="1" />
@@ -87,6 +88,8 @@
             </Grid>
             <TextBox x:Name="ComposerBox" Header="Composer" Grid.Row="5" Grid.ColumnSpan="2" />
             <TextBox x:Name="CommentBox" Header="Comment" Grid.Row="6" Grid.ColumnSpan="2" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="90" />
+            <CheckBox x:Name="FeatCheck" Grid.Row="7" Grid.ColumnSpan="2" Visibility="Collapsed"
+                      ToolTipService.ToolTip="Artist &quot;A feat. B&quot; becomes artist &quot;A&quot; and title &quot;Song (feat. B)&quot;" />
         </Grid>
     </Grid>
 </ContentDialog>

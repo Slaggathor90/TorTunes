@@ -72,4 +72,11 @@ public sealed class AppSettings(LibraryDb db)
         get => db.GetSetting("albums_view") == "list";
         set => db.SetSetting("albums_view", value ? "list" : "grid");
     }
+
+    /// <summary>Online lookup: move "feat." artists from the Artist into the title ("Song (feat. X)"). On by default.</summary>
+    public bool FeaturedInTitle
+    {
+        get => db.GetSetting("featured_in_title") != "0";
+        set => db.SetSetting("featured_in_title", value ? "1" : "0");
+    }
 }
