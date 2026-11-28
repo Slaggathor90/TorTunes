@@ -13,8 +13,9 @@ public sealed partial class SettingsPage : Page
     /// Tor's f-bombs in the build chats, counted from the transcripts. Running total:
     /// 2026-11-28: 3 ("fucking errors and fucking windows can go suck a fucking dick") + 1 ("build the whole fucking thing")
     /// + 3 said out loud + 2 in another chat (Tor's count) = 7.
+    /// + 1 ("so the file names and folder structure doesn't get fucked") = 8.
     /// </summary>
-    private const int FBombs = 7;
+    private const int FBombs = 8;
 
     private bool _loading;
 

@@ -1,5 +1,7 @@
 using TorTunes.Core;
+using TorTunes.Core.Audio;
 using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
 using TorTunes.Sync.Models;
 
 namespace TorTunes.Sync.Import;
@@ -60,6 +62,9 @@ public sealed class LibraryImporter(Converter? converter)
                         CopyFile(item.Source.Path, tmp);
                     }
 
+                    // The tag clean-up goes into the copy, before it gets its name. The original is never written.
+                    if (item.Changes is { IsEmpty: false } changes) TagWriter.Apply(tmp, changes);
+
                     // Someone may have created a file with that name since planning: never overwrite, pick a free name.
                     if (File.Exists(final))
                     {
@@ -69,6 +74,7 @@ public sealed class LibraryImporter(Converter? converter)
                     }
                     File.Move(tmp, final, overwrite: false);
                     tmp = null;
+                    if (plan.WriteFolderCover && item.Changes?.Cover is { } art) WriteFolderCover(Path.GetDirectoryName(final)!, art);
                     eta.FileDone(item.EstimatedSize, new FileInfo(final).Length);
                     imported.Add(new ImportedFile(item, PathUtil.Normalize(final)));
                 }
@@ -101,79 +107,11 @@ public sealed class LibraryImporter(Converter? converter)
             .Where(f => !libraryRoots.Any(r => PathUtil.IsSameOrInside(f.Item.Source.Path, r)))
             .Where(f => f.Item.Decision?.Action == FileAction.Convert
                 ? new FileInfo(f.Path).Length > 0
-                : new FileInfo(f.Path).Length == new FileInfo(f.Item.Source.Path).Length)
+                : f.Item.Changes == null
+                    ? new FileInfo(f.Path).Length == new FileInfo(f.Item.Source.Path).Length
+                    : SameAudio(f.Item.Source, f.Path))
             .Select(f => f.Item.Source.Path)
             .ToList();
-
-    /// <summary>
-    /// After tags were cleaned up: renames the imported files (and only those) so their names match the new tags,
-    /// e.g. "Unknown Artist/Track 1.flac" → "Karnivool/2026 In Verses/01 Ghost.flac". Folders the import created that
-    /// end up empty are removed; a cover.jpg/folder.jpg left alone in one moves with its songs.
-    /// Returns the (from, to) renames that happened.
-    /// </summary>
-    public static List<(string From, string To)> MatchNamesToTags(IReadOnlyList<Track> imported, string libraryRoot, IReadOnlyCollection<string> createdFolders)
-    {
-        var moves = new List<(string From, string To)>();
-        var multiDisc = ImportPlanner.MultiDiscAlbums(imported);
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var t in imported)
-        {
-            if (!File.Exists(t.Path) || !PathUtil.IsSameOrInside(t.Path, libraryRoot)) continue;
-            var ext = Path.GetExtension(t.Path).ToLowerInvariant();
-            var wanted = ImportPlanner.RelPathFor(t, ext, multiDisc.Contains(Core.Library.Grouping.AlbumKey(t)));
-            if (PathUtil.Key(ImportPlanner.Full(libraryRoot, wanted)) == PathUtil.Key(t.Path))
-            {
-                taken.Add(wanted);
-                continue;
-            }
-            // A file of this import that hasn't moved yet doesn't block the name forever, but don't overwrite it now.
-            var rel = ImportPlanner.Unique(wanted, libraryRoot, taken, File.Exists);
-            var to = ImportPlanner.Full(libraryRoot, rel);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                File.Move(t.Path, to, overwrite: false);
-                moves.Add((t.Path, PathUtil.Normalize(to)));
-            }
-            catch (IOException) { /* in use or vanished: keep the old name */ }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        // Folder art left behind in a folder the import created: follow the songs if they all went to one place.
-        var created = createdFolders.Select(PathUtil.Key).ToHashSet();
-        foreach (var group in moves.GroupBy(m => Path.GetDirectoryName(m.From)!, StringComparer.OrdinalIgnoreCase))
-        {
-            var oldDir = group.Key;
-            if (!created.Contains(PathUtil.Key(oldDir)) || !Directory.Exists(oldDir)) continue;
-            var newDirs = group.Select(m => Path.GetDirectoryName(m.To)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var leftovers = Directory.GetFiles(oldDir);
-            if (newDirs.Count != 1 || leftovers.Length == 0 || Directory.GetDirectories(oldDir).Length > 0) continue;
-            if (!leftovers.All(f => Path.GetFileName(f).ToLowerInvariant() is "cover.jpg" or "folder.jpg" or "cover.png" or "folder.png")) continue;
-            foreach (var f in leftovers)
-            {
-                var dest = Path.Combine(newDirs[0], Path.GetFileName(f));
-                if (!File.Exists(dest)) try { File.Move(f, dest); } catch (IOException) { }
-            }
-        }
-
-        RemoveEmptyFolders(createdFolders);
-        return moves;
-    }
-
-    /// <summary>Deletes folders from the list that are empty, deepest first. Nothing else.</summary>
-    public static void RemoveEmptyFolders(IEnumerable<string> folders)
-    {
-        foreach (var dir in folders.OrderByDescending(d => d.Length))
-        {
-            try
-            {
-                if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-    }
 
     /// <summary>Creates a folder (and parents) inside the library, remembering each one that didn't exist yet.</summary>
     private static void CreateFolder(string dir, string root, List<string> created)
@@ -187,6 +125,22 @@ public sealed class LibraryImporter(Converter? converter)
             Directory.CreateDirectory(d);
             created.Add(PathUtil.Normalize(d));
         }
+    }
+
+    /// <summary>A copy whose tags were edited: the audio itself must still match the original.</summary>
+    private static bool SameAudio(Track source, string copy)
+    {
+        try { return source.AudioHash.Length > 0 && AudioHasher.Compute(copy) == source.AudioHash; }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>cover.jpg next to the songs, unless the folder already has one.</summary>
+    private static void WriteFolderCover(string dir, byte[] art)
+    {
+        var p = Path.Combine(dir, "cover.jpg");
+        if (File.Exists(p)) return;
+        try { File.WriteAllBytes(p, ImageTools.FitJpeg(art, 100_000, 92)); }
+        catch (Exception) { /* the songs matter, the folder picture is a bonus */ }
     }
 
     private static void CopyFile(string from, string to)

@@ -43,6 +43,8 @@ public sealed class Track
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileNameWithoutExtension(Path) : Title;
 
+    public Track Clone() => (Track)MemberwiseClone();
+
     public TimeSpan Duration => TimeSpan.FromMilliseconds(DurationMs);
 
     public string FormatLabel => Codec switch

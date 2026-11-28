@@ -37,6 +37,27 @@ public sealed class TagChanges
 
     public TagChanges Clone() => (TagChanges)MemberwiseClone();
 
+    /// <summary>A copy of the song as it will look once these changes are written (for naming files before writing).</summary>
+    public Models.Track ApplyTo(Models.Track t)
+    {
+        var c = t.Clone();
+        if (Title != null) c.Title = Title;
+        if (Artist != null) c.Artist = Artist;
+        if (AlbumArtist != null) c.AlbumArtist = AlbumArtist;
+        if (Album != null) c.Album = Album;
+        if (Year != null) c.Year = Math.Max(0, Year.Value);
+        if (Genre != null) c.Genre = Genre;
+        if (TrackNo != null) c.TrackNo = Math.Max(0, TrackNo.Value);
+        if (TrackTotal != null) c.TrackTotal = Math.Max(0, TrackTotal.Value);
+        if (DiscNo != null) c.DiscNo = Math.Max(0, DiscNo.Value);
+        if (DiscTotal != null) c.DiscTotal = Math.Max(0, DiscTotal.Value);
+        if (Composer != null) c.Composer = Composer;
+        if (Comment != null) c.Comment = Comment;
+        if (Cover != null) c.HasCover = true;
+        else if (RemoveCover) c.HasCover = false;
+        return c;
+    }
+
     public bool IsEmpty =>
         Title == null && Artist == null && AlbumArtist == null && Album == null && Year == null && Genre == null &&
         TrackNo == null && TrackTotal == null && DiscNo == null && DiscTotal == null && Composer == null &&

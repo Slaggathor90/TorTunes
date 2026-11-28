@@ -29,6 +29,14 @@ public sealed partial class LookupDialog : ContentDialog
 
     /// <summary>Completes when the dialog is closed and anything it saves is saved: true if tags were written.</summary>
     public Task<bool> Finished => _finished.Task;
+
+    /// <summary>
+    /// Import mode: Apply doesn't write anything, it hands the edits back in <see cref="Collected"/> (the import writes them
+    /// into the new copies, never the originals).
+    /// </summary>
+    public bool CollectOnly { get; set; }
+    public List<(Track Track, TagChanges Changes)> Collected { get; } = [];
+    public bool CollectedFolderCover { get; private set; }
     private TagReader.Extras[] _extras;
     private List<HashSet<string>>? _soundMatches; // per file: recordings AcoustID recognised
     private List<AlignSlot> _slots = [];
@@ -644,6 +652,7 @@ public sealed partial class LookupDialog : ContentDialog
 
         var edits = rows.Select(r => (r.File!, BuildChanges(release, r, cover))).ToList();
         var options = TagActions.CoverOptionsFromSettings(FolderCoverCheck.IsChecked == true);
+        if (Collect(edits, options)) return;
         _saving = true;
         Hide();
         _finished.TrySetResult(await TagActions.ApplyEachAsync(edits, options));
@@ -676,9 +685,21 @@ public sealed partial class LookupDialog : ContentDialog
             return;
         }
         var options = TagActions.CoverOptionsFromSettings(FolderCoverCheck.IsChecked == true);
+        if (Collect(_files.Select(t => (t, new TagChanges { Cover = cover })).ToList(), options)) return;
         _saving = true;
         Hide();
         _finished.TrySetResult(await TagActions.ApplyAsync(_files, new TagChanges { Cover = cover }, options));
+    }
+
+    private bool Collect(List<(Track, TagChanges)> edits, CoverOptions options)
+    {
+        if (!CollectOnly) return false;
+        Collected.AddRange(edits);
+        CollectedFolderCover = options.WriteFolderCover;
+        _saving = true;
+        Hide();
+        _finished.TrySetResult(edits.Count > 0);
+        return true;
     }
 
     private void FeatCheck_Click(object sender, RoutedEventArgs e)

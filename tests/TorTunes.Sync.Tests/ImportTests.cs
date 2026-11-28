@@ -1,6 +1,7 @@
 using TorTunes.Core;
 using TorTunes.Core.Audio;
 using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
 using TorTunes.Core.Tests;
 using TorTunes.Sync.Import;
 using TorTunes.Sync.Models;
@@ -241,44 +242,72 @@ public class ImportTests : IDisposable
         Assert.Contains(mp3.Path, deletable);
     }
 
+    // ---------- tags cleaned up before copying ----------
+
     [Fact]
-    public async Task After_cleanup_files_are_renamed_to_match_the_new_tags()
+    public void Names_come_from_the_cleaned_up_tags()
     {
-        var (_, lib, flac, wav, _) = MakeSources();
-        var plan = ImportPlanner.Plan([flac, wav], lib, ImportMode.Copy, ImportQuality.Original, [], [lib]);
-        var r = await new LibraryImporter(null).RunAsync(plan);
-        var oldDir = Path.Combine(lib, "Karnivool", "2026 In Verses");
-        File.WriteAllText(Path.Combine(oldDir, "cover.jpg"), "art");
-
-        // The cleanup fixed the album name and year.
-        var tracks = r.Imported.Select(f => TagReader.Read(f.Path)).ToList();
-        foreach (var t in tracks) { t.Album = "In Verses (Deluxe)"; t.Year = 2025; }
-
-        var moves = LibraryImporter.MatchNamesToTags(tracks, lib, r.CreatedFolders);
-
-        Assert.Equal(2, moves.Count);
-        var newDir = Path.Combine(lib, "Karnivool", "2025 In Verses (Deluxe)");
-        Assert.True(File.Exists(Path.Combine(newDir, "01 Ghost.flac")));
-        Assert.True(File.Exists(Path.Combine(newDir, "02 Second.wav")));
-        Assert.True(File.Exists(Path.Combine(newDir, "cover.jpg")));
-        Assert.False(Directory.Exists(oldDir));
-        Assert.True(Directory.Exists(Path.Combine(lib, "Karnivool")));
+        var src = T(title: "track01", artist: "Unknown", album: "", year: 0, track: 0);
+        var edits = new Dictionary<string, TagChanges>
+        {
+            [PathUtil.Key(src.Path)] = new() { Title = "Ghost", Artist = "Karnivool", AlbumArtist = "Karnivool", Album = "In Verses", Year = 2026, TrackNo = 1 },
+        };
+        var plan = ImportPlanner.Plan([src], @"C:\Music", ImportMode.Copy, ImportQuality.Original, [], [@"C:\Music"], _ => false, edits);
+        Assert.Equal("Karnivool/2026 In Verses/01 Ghost.flac", plan.Items[0].DestRelPath);
+        Assert.NotNull(plan.Items[0].Changes);
+        Assert.Equal("track01", src.Title); // the source track itself isn't changed
     }
 
     [Fact]
-    public async Task Renaming_leaves_folders_that_existed_before_the_import()
+    public void Cleaned_up_disc_numbers_decide_multi_disc_naming()
+    {
+        var a = T(path: @"C:\In\1.flac");
+        var b = T(title: "Two", path: @"C:\In\2.flac");
+        var edits = new Dictionary<string, TagChanges>
+        {
+            [PathUtil.Key(a.Path)] = new() { DiscNo = 1, DiscTotal = 2 },
+            [PathUtil.Key(b.Path)] = new() { DiscNo = 2, DiscTotal = 2 },
+        };
+        var plan = ImportPlanner.Plan([a, b], @"C:\Music", ImportMode.Copy, ImportQuality.Original, [], [@"C:\Music"], _ => false, edits);
+        Assert.Equal("Karnivool/2026 In Verses/2-01 Two.flac", plan.Items[1].DestRelPath);
+    }
+
+    [Theory]
+    [InlineData(ImportMode.Copy)]
+    [InlineData(ImportMode.Convert)]
+    public async Task Cleaned_up_tags_go_into_the_copies_and_never_the_originals(ImportMode mode)
+    {
+        var (_, lib, flac, wav, _) = MakeSources();
+        var before = new[] { flac.Path, wav.Path }.ToDictionary(p => p, File.ReadAllBytes);
+        var newCover = TestAudio.MakePng(_dir.Path, 200, "orange");
+        var edits = new Dictionary<string, TagChanges>
+        {
+            [PathUtil.Key(flac.Path)] = new() { Title = "Ghost (feat. Someone)", Album = "Sound Awake", Year = 2009, Cover = newCover },
+            [PathUtil.Key(wav.Path)] = new() { Album = "Sound Awake", Year = 2009, Cover = newCover },
+        };
+        var plan = ImportPlanner.Plan([flac, wav], lib, mode, ImportQuality.Original, [], [lib], edits: edits, writeFolderCover: true);
+
+        var r = await new LibraryImporter(new Converter(TestAudio.Ffmpeg)).RunAsync(plan);
+
+        Assert.Empty(r.Failed);
+        var dir = Path.Combine(lib, "Karnivool", "2009 Sound Awake");
+        var ghost = TagReader.Read(Path.Combine(dir, "01 Ghost (feat. Someone).flac"));
+        Assert.Equal(("Ghost (feat. Someone)", "Sound Awake", 2009, "Karnivool"), (ghost.Title, ghost.Album, ghost.Year, ghost.Artist));
+        Assert.Equal(Convert.ToHexStringLower(System.IO.Hashing.XxHash128.Hash(newCover)), ghost.CoverHash);
+        Assert.True(File.Exists(Path.Combine(dir, mode == ImportMode.Convert ? "02 Second.flac" : "02 Second.wav")));
+        Assert.True(File.Exists(Path.Combine(dir, "cover.jpg")));
+        Assert.False(Directory.Exists(Path.Combine(lib, "Karnivool", "2026 In Verses")));
+        foreach (var (p, bytes) in before) Assert.Equal(bytes, File.ReadAllBytes(p)); // originals untouched
+    }
+
+    [Fact]
+    public async Task Edited_copies_still_count_as_safe_to_delete_the_original()
     {
         var (_, lib, flac, _, _) = MakeSources();
-        var existing = Path.Combine(lib, "Karnivool", "2026 In Verses");
-        Directory.CreateDirectory(existing);
-        var plan = ImportPlanner.Plan([flac], lib, ImportMode.Copy, ImportQuality.Original, [], [lib]);
+        var edits = new Dictionary<string, TagChanges> { [PathUtil.Key(flac.Path)] = new() { Title = "A much longer title than before" } };
+        var plan = ImportPlanner.Plan([flac], lib, ImportMode.Copy, ImportQuality.Original, [], [lib], edits: edits);
         var r = await new LibraryImporter(null).RunAsync(plan);
-        var t = TagReader.Read(r.Imported[0].Path);
-        t.Album = "Sound Awake";
-
-        LibraryImporter.MatchNamesToTags([t], lib, r.CreatedFolders);
-
-        Assert.True(Directory.Exists(existing)); // empty, but not ours to delete
+        Assert.Contains(flac.Path, LibraryImporter.DeletableOriginals(r, [lib]));
     }
 
     private sealed class SyncProgressCatcher(Action<ImportProgress> onReport) : IProgress<ImportProgress>

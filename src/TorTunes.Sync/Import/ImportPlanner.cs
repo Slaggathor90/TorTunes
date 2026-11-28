@@ -2,6 +2,7 @@ using TorTunes.Core;
 using TorTunes.Core.Audio;
 using TorTunes.Core.Library;
 using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
 using TorTunes.Sync.Models;
 
 namespace TorTunes.Sync.Import;
@@ -30,6 +31,8 @@ public sealed class ImportItem
     /// <summary>Where it goes, relative to the library folder, '/' separators.</summary>
     public string DestRelPath { get; set; } = "";
     public FileDecision? Decision { get; init; }
+    /// <summary>Tag clean-up to write into the copy (never into the original). Null: keep the tags as they are.</summary>
+    public TagChanges? Changes { get; init; }
     public long EstimatedSize { get; init; }
     /// <summary>Set when the file won't be imported (already in the library, duplicate in the import).</summary>
     public string? SkipReason { get; init; }
@@ -41,6 +44,8 @@ public sealed class ImportPlan
     public required string LibraryRoot { get; init; }
     public required ImportMode Mode { get; init; }
     public required IReadOnlyList<ImportItem> Items { get; init; }
+    /// <summary>Also save the cleaned-up cover as cover.jpg in each new album folder.</summary>
+    public bool WriteFolderCover { get; init; }
     public IEnumerable<ImportItem> ToImport => Items.Where(i => !i.Skipped);
     public int SkippedCount => Items.Count(i => i.Skipped);
     public long EstimatedBytes => ToImport.Sum(i => i.EstimatedSize);
@@ -86,16 +91,20 @@ public static class ImportPlanner
     /// <param name="library">Every song already in the library (for "already there" checks).</param>
     /// <param name="libraryRoots">All library folders: files already inside one are already in the library.</param>
     /// <param name="exists">Whether a file already exists at a full path (the disk, or a fake in tests).</param>
+    /// <param name="edits">Tag clean-up per source file (by <see cref="PathUtil.Key"/>): names come from the edited tags.</param>
     public static ImportPlan Plan(IReadOnlyList<Track> sources, string libraryRoot, ImportMode mode, ImportQuality quality,
-        IReadOnlyList<Track> library, IReadOnlyList<string> libraryRoots, Func<string, bool>? exists = null)
+        IReadOnlyList<Track> library, IReadOnlyList<string> libraryRoots, Func<string, bool>? exists = null,
+        IReadOnlyDictionary<string, TagChanges>? edits = null, bool writeFolderCover = false)
     {
         exists ??= File.Exists;
+        TagChanges? EditOf(Track t) => edits != null && edits.TryGetValue(PathUtil.Key(t.Path), out var c) && !c.IsEmpty ? c : null;
+        Track Named(Track t) => EditOf(t)?.ApplyTo(t) ?? t;
         var profile = Profile(quality);
         var libraryAudio = library.Where(t => t.AudioHash.Length > 0)
             .GroupBy(t => t.AudioHash).ToDictionary(g => g.Key, g => g.First());
         var seenAudio = new Dictionary<string, Track>();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var multiDisc = MultiDiscAlbums(sources);
+        var multiDisc = MultiDiscAlbums(sources.Select(Named));
         var items = new List<ImportItem>();
 
         foreach (var t in sources)
@@ -117,16 +126,18 @@ public static class ImportPlanner
             var decision = mode == ImportMode.Convert
                 ? ConversionRules.Decide(t, profile)
                 : new FileDecision(FileAction.Copy, t.Codec, t.BitDepth, t.SampleRate, Path.GetExtension(t.Path).ToLowerInvariant(), "Copied as-is");
-            var rel = Unique(RelPathFor(t, decision.OutExtension, multiDisc.Contains(Grouping.AlbumKey(t))), libraryRoot, taken, exists);
+            var named = Named(t);
+            var rel = Unique(RelPathFor(named, decision.OutExtension, multiDisc.Contains(Grouping.AlbumKey(named))), libraryRoot, taken, exists);
             items.Add(new ImportItem
             {
                 Source = t,
                 DestRelPath = rel,
                 Decision = decision,
+                Changes = EditOf(t),
                 EstimatedSize = decision.Action == FileAction.Copy ? t.Size : SyncPlanner.Estimate(t, decision),
             });
         }
-        return new ImportPlan { LibraryRoot = libraryRoot, Mode = mode, Items = items };
+        return new ImportPlan { LibraryRoot = libraryRoot, Mode = mode, Items = items, WriteFolderCover = writeFolderCover };
     }
 
     public static string RelPathFor(Track t, string extension, bool multiDisc) =>
