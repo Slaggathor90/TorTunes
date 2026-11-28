@@ -6,7 +6,7 @@ using TorTunes.Core.Models;
 
 namespace TorTunes.App.Views;
 
-public sealed partial class SongsPage : Page
+public sealed partial class SongsPage : Page, ITrackSelectionSource
 {
     private string _sortKey = "Artist";
     private bool _sortDesc;
@@ -16,7 +16,7 @@ public sealed partial class SongsPage : Page
     public SongsPage()
     {
         InitializeComponent();
-        List.ContextFlyout = TrackMenu.Build(() => SelectedTracks, PlayFromSelection);
+        TrackMenu.Attach(List, () => SelectedTracks, PlayFromSelection);
     }
 
     /// <summary>"Play" on a selection: one song plays the list from there; several play just those.</summary>
@@ -95,4 +95,46 @@ public sealed partial class SongsPage : Page
     }
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e) => await FolderActions.AddLibraryFolderAsync(XamlRoot);
+
+    private void List_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter && SelectedTracks.Count > 0)
+        {
+            PlayFromSelection(SelectedTracks);
+            e.Handled = true;
+        }
+    }
+
+    // ---------- drop an image onto selected songs (or the song under the pointer) ----------
+
+    private void List_DragOver(object sender, DragEventArgs e)
+    {
+        if (!CoverDrop.CanAccept(e.DataView)) return;
+        var targets = DropTargets(e);
+        if (targets.Count == 0) return;
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = targets.Count == 1 ? $"Set cover for \"{targets[0].DisplayTitle}\"" : $"Set cover for {targets.Count} songs";
+    }
+
+    private async void List_Drop(object sender, DragEventArgs e)
+    {
+        var targets = DropTargets(e);
+        if (targets.Count == 0) return;
+        var def = e.GetDeferral();
+        try
+        {
+            var bytes = await CoverDrop.ReadImageAsync(e.DataView);
+            if (bytes != null) await CoverDrop.ApplyAsync(XamlRoot, targets, bytes);
+        }
+        finally { def.Complete(); }
+    }
+
+    /// <summary>Dropping onto a selected row affects the whole selection; onto any other row, just that song.</summary>
+    private IReadOnlyList<Track> DropTargets(DragEventArgs e)
+    {
+        var hit = (e.OriginalSource as FrameworkElement)?.DataContext as Track;
+        var sel = SelectedTracks;
+        if (hit == null) return sel;
+        return sel.Contains(hit) ? sel : [hit];
+    }
 }

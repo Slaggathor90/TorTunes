@@ -11,7 +11,14 @@ public static class TagReader
         ".flac", ".m4a", ".mp4", ".aac", ".alac", ".mp3", ".wav", ".aif", ".aiff", ".aifc", ".ogg", ".oga", ".opus",
     };
 
-    public static bool IsSupported(string path) => SupportedExtensions.Contains(Path.GetExtension(path));
+    public static bool IsSupported(string path)
+    {
+        if (!SupportedExtensions.Contains(Path.GetExtension(path))) return false;
+        var name = Path.GetFileName(path);
+        if (name.StartsWith("._", StringComparison.Ordinal)) return false; // macOS resource-fork files, not audio
+        if (name.StartsWith('.') && name.Contains(".tortunes-", StringComparison.Ordinal)) return false; // our own temp files
+        return true;
+    }
 
     /// <summary>Reads file info, tags and hashes into a new <see cref="Track"/> (Id/RootId/RelPath not set).</summary>
     public static Track Read(string path)

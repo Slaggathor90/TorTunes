@@ -17,6 +17,15 @@ public class PathUtilTests
     }
 
     [Theory]
+    [InlineData(@"C:\m\song.flac", true)]
+    [InlineData(@"C:\m\song.FLAC", true)]
+    [InlineData(@"C:\m\._song.flac", false)]
+    [InlineData(@"C:\m\.song.flac.tortunes-abc.tmp.flac", false)]
+    [InlineData(@"C:\m\cover.jpg", false)]
+    public void Supported_files(string path, bool expected) =>
+        Assert.Equal(expected, Audio.TagReader.IsSupported(path));
+
+    [Theory]
     [InlineData(@"C:\Music\Rock", @"C:\Music", true)]
     [InlineData(@"C:\Music", @"C:\Music", true)]
     [InlineData(@"C:\Musical", @"C:\Music", false)]

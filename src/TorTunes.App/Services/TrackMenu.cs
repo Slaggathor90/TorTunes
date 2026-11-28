@@ -36,6 +36,26 @@ public static class TrackMenu
         return menu;
     }
 
+    /// <summary>
+    /// Gives a track list Explorer-style right-click: right-clicking a row that isn't selected selects just that row,
+    /// then the menu opens for the selection.
+    /// </summary>
+    public static void Attach(ListViewBase list, Func<IReadOnlyList<Track>> selection, Action<IReadOnlyList<Track>>? play = null)
+    {
+        var menu = Build(selection, play);
+        list.RightTapped += (_, e) =>
+        {
+            if ((e.OriginalSource as Microsoft.UI.Xaml.FrameworkElement)?.DataContext is Track t && !list.SelectedItems.Contains(t))
+            {
+                list.SelectedItems.Clear();
+                list.SelectedItems.Add(t);
+            }
+            if (selection().Count == 0) return;
+            menu.ShowAt(list, e.GetPosition(list));
+            e.Handled = true;
+        };
+    }
+
     public static MenuFlyoutItem Item(string text, string glyph, Action click)
     {
         var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };

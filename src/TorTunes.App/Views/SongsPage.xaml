@@ -51,7 +51,8 @@
         </Grid>
 
         <ListView x:Name="List" Grid.Row="2" SelectionMode="Extended" IsItemClickEnabled="False"
-                  DoubleTapped="List_DoubleTapped" Padding="0,0,0,12">
+                  DoubleTapped="List_DoubleTapped" KeyDown="List_KeyDown" Padding="0,0,0,12"
+                  AllowDrop="True" DragOver="List_DragOver" Drop="List_Drop">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                     <Setter Property="Padding" Value="12,0" />

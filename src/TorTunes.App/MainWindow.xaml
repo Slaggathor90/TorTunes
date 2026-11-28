@@ -17,27 +17,30 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Title bar: app name + search -->
+        <!-- Title bar: app name + search + library status -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Padding="16,0,140,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="TorTunes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Image Source="Assets/icon256.png" Width="16" Height="16" />
+                <TextBlock Text="TorTunes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+            </StackPanel>
             <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" Width="360" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            PlaceholderText="Search" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+                            PlaceholderText="Search (Ctrl+F)" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
             <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
         <NavigationView x:Name="Nav" Grid.Row="1"
                         PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsSettingsVisible="True"
-                        OpenPaneLength="220" IsPaneToggleButtonVisible="False"
+                        OpenPaneLength="230" IsPaneToggleButtonVisible="False"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItemHeader Content="Library" />
-                <NavigationViewItem Content="Albums" Tag="albums" Icon="Pictures" />
+                <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
                 <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
                 <NavigationViewItem x:Name="SongsItem" Content="Songs" Tag="songs" Icon="MusicInfo" />
             </NavigationView.MenuItems>
@@ -46,7 +49,21 @@
 
         <controls:NowPlayingBar Grid.Row="2" />
 
-        <InfoBar x:Name="ErrorBar" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
-                 Severity="Warning" IsOpen="False" MaxWidth="700" />
+        <!-- Notices float above the content -->
+        <StackPanel Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="230,0,0,16" Spacing="8" MaxWidth="720">
+            <InfoBar x:Name="BusyBar" Severity="Informational" IsClosable="False" IsOpen="False">
+                <InfoBar.Content>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+                        <ProgressRing IsActive="True" Width="16" Height="16" />
+                        <TextBlock x:Name="BusyText" />
+                    </StackPanel>
+                </InfoBar.Content>
+            </InfoBar>
+            <InfoBar x:Name="NoticeBar" IsOpen="False">
+                <InfoBar.ActionButton>
+                    <Button x:Name="NoticeAction" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
     </Grid>
 </Window>

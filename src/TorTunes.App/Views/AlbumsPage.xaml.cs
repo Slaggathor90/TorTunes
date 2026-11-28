@@ -1,0 +1,148 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
+using TorTunes.App.Controls;
+using TorTunes.App.Services;
+using TorTunes.Core.Library;
+
+namespace TorTunes.App.Views;
+
+/// <summary>A row of album tiles in the grid.</summary>
+public sealed class AlbumRow(IReadOnlyList<Album> albums)
+{
+    public IReadOnlyList<Album> Albums { get; } = albums;
+}
+
+/// <summary>The expanded track list shown under the row of the clicked album.</summary>
+public sealed class AlbumExpansion(Album album)
+{
+    public Album Album { get; } = album;
+}
+
+public sealed partial class AlbumRowTemplateSelector : DataTemplateSelector
+{
+    public DataTemplate? Row { get; set; }
+    public DataTemplate? Detail { get; set; }
+    protected override DataTemplate? SelectTemplateCore(object item) => item is AlbumExpansion ? Detail : Row;
+    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
+}
+
+public sealed partial class AlbumsPage : Page
+{
+    private const double TileWidth = 180, TileSpacing = 24;
+    private List<Album> _albums = [];
+    private string? _expandedKey;
+    private int _columns = 1;
+
+    public AlbumsPage()
+    {
+        InitializeComponent();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        App.Library.Changed += OnChanged;
+        App.MainWindow.SearchChanged += OnChanged;
+        if (e.Parameter is string key) _expandedKey = key;
+        Reload();
+        if (_expandedKey != null) ScrollToExpanded();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        App.Library.Changed -= OnChanged;
+        App.MainWindow.SearchChanged -= OnChanged;
+    }
+
+    private void OnChanged(object? sender, EventArgs e) => Reload();
+
+    private void Reload()
+    {
+        var tracks = App.Library.AllTracks;
+        var query = App.MainWindow.SearchText;
+        var all = Grouping.Albums(tracks);
+        _albums = string.IsNullOrWhiteSpace(query)
+            ? all
+            : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
+        CountText.Text = _albums.Count == 0 ? "" : $"{_albums.Count:N0}";
+        EmptyText.Text = tracks.Count == 0 ? "Add a music folder in Settings to see your albums." : "No albums match your search.";
+        EmptyText.Visibility = _albums.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Layout();
+    }
+
+    private void Rows_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int cols = ColumnsFor(e.NewSize.Width);
+        if (cols != _columns) Layout();
+    }
+
+    private int ColumnsFor(double width) =>
+        Math.Max(1, (int)((width - 24 + TileSpacing) / (TileWidth + TileSpacing)));
+
+    /// <summary>Chunks albums into rows that fit the width, inserting the expanded album under its row.</summary>
+    private void Layout()
+    {
+        _columns = ColumnsFor(Rows.ActualWidth > 0 ? Rows.ActualWidth : 1200);
+        var items = new List<object>();
+        for (int i = 0; i < _albums.Count; i += _columns)
+        {
+            var row = _albums.Skip(i).Take(_columns).ToList();
+            items.Add(new AlbumRow(row));
+            var expanded = row.FirstOrDefault(a => a.Key == _expandedKey);
+            if (expanded != null) items.Add(new AlbumExpansion(expanded));
+        }
+        Rows.ItemsSource = items;
+        UpdateSelectionMarks();
+    }
+
+    private void Tile_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (sender is not AlbumTile { Album: { } album }) return;
+        _expandedKey = _expandedKey == album.Key ? null : album.Key;
+        Layout();
+        if (_expandedKey != null) ScrollToExpanded();
+    }
+
+    private void Tile_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is AlbumTile { Album: { } album }) App.Player.PlayTracks(album.Tracks.ToList());
+    }
+
+    private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not AlbumTile { Album: { } album } tile) return;
+        TrackMenu.Build(() => album.Tracks).ShowAt(tile, e.GetPosition(tile));
+        e.Handled = true;
+    }
+
+    private void ScrollToExpanded()
+    {
+        if (Rows.ItemsSource is not List<object> items) return;
+        var detail = items.OfType<AlbumExpansion>().FirstOrDefault();
+        if (detail == null) return;
+        var rowIndex = items.IndexOf(detail) - 1;
+        DispatcherQueue.TryEnqueue(() => Rows.ScrollIntoView(items[Math.Max(0, rowIndex)], ScrollIntoViewAlignment.Default));
+        DispatcherQueue.TryEnqueue(() => Rows.ScrollIntoView(detail, ScrollIntoViewAlignment.Default));
+    }
+
+    private void UpdateSelectionMarks()
+    {
+        AlbumTile.HighlightKey = _expandedKey;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            foreach (var tile in FindTiles(Rows)) tile.IsSelected = tile.Album?.Key == _expandedKey;
+        });
+    }
+
+    private static IEnumerable<AlbumTile> FindTiles(DependencyObject root)
+    {
+        int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var c = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is AlbumTile t) yield return t;
+            else foreach (var x in FindTiles(c)) yield return x;
+        }
+    }
+}

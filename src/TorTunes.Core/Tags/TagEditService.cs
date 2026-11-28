@@ -1,0 +1,121 @@
+using TorTunes.Core.Audio;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+
+namespace TorTunes.Core.Tags;
+
+public sealed record CoverOptions(bool Resize = true, int MaxPx = 1000, int JpegQuality = 90, bool WriteFolderCover = false);
+
+public sealed record TagEditResult(int Saved, IReadOnlyList<(string Path, string Error)> Errors);
+
+/// <summary>
+/// Applies tag edits to a batch of tracks, refreshes their library rows right away (no stale views),
+/// and remembers the previous tags of the most recent batch for undo.
+/// </summary>
+public sealed class TagEditService(LibraryScanner scanner)
+{
+    private readonly Lock _lock = new();
+    private List<TagSnapshot>? _undo;
+    private List<(string Path, byte[]? Previous)>? _undoFolderCovers;
+
+    public bool CanUndo { get { lock (_lock) return _undo is { Count: > 0 }; } }
+    public int UndoCount { get { lock (_lock) return _undo?.Count ?? 0; } }
+
+    /// <summary>Prepares cover bytes per the options (resize to max N px as JPEG).</summary>
+    public static byte[] PrepareCover(byte[] image, CoverOptions o) =>
+        o.Resize ? ImageTools.FitJpeg(image, o.MaxPx, o.JpegQuality) : image;
+
+    public Task<TagEditResult> ApplyAsync(IReadOnlyList<Track> tracks, TagChanges changes, CoverOptions? coverOptions = null,
+        IProgress<int>? progress = null, CancellationToken ct = default) => Task.Run(() =>
+    {
+        if (changes.IsEmpty || tracks.Count == 0) return new TagEditResult(0, []);
+        var o = coverOptions ?? new CoverOptions();
+        if (changes.Cover != null) changes.Cover = PrepareCover(changes.Cover, o);
+
+        var snapshots = new List<TagSnapshot>();
+        var errors = new List<(string, string)>();
+        var done = new List<string>();
+        int i = 0;
+        foreach (var t in tracks)
+        {
+            if (ct.IsCancellationRequested) break;
+            try
+            {
+                var snap = TagWriter.Snapshot(t.Path);
+                TagWriter.Apply(t.Path, changes);
+                snapshots.Add(snap);
+                done.Add(t.Path);
+            }
+            catch (Exception ex)
+            {
+                errors.Add((t.Path, ex.Message));
+            }
+            progress?.Report(++i);
+        }
+
+        var folderCovers = new List<(string, byte[]?)>();
+        if (changes.Cover != null && o.WriteFolderCover)
+        {
+            foreach (var dir in tracks.Select(t => Path.GetDirectoryName(t.Path)!).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var p = Path.Combine(dir, "cover.jpg");
+                try
+                {
+                    folderCovers.Add((p, File.Exists(p) ? File.ReadAllBytes(p) : null));
+                    var jpg = ImageTools.FitJpeg(changes.Cover, o.Resize ? o.MaxPx : 100_000, o.JpegQuality);
+                    WriteFileAtomically(p, jpg);
+                }
+                catch (Exception ex) { errors.Add((p, ex.Message)); }
+            }
+        }
+
+        lock (_lock)
+        {
+            _undo = snapshots;
+            _undoFolderCovers = folderCovers;
+        }
+        scanner.RefreshFiles(done);
+        return new TagEditResult(done.Count, errors);
+    }, ct);
+
+    /// <summary>Restores the tags (and folder covers) from before the most recent edit batch.</summary>
+    public Task<TagEditResult> UndoAsync() => Task.Run(() =>
+    {
+        List<TagSnapshot>? snaps;
+        List<(string Path, byte[]? Previous)>? covers;
+        lock (_lock)
+        {
+            snaps = _undo;
+            covers = _undoFolderCovers;
+            _undo = null;
+            _undoFolderCovers = null;
+        }
+        if (snaps == null) return new TagEditResult(0, []);
+
+        var errors = new List<(string, string)>();
+        var done = new List<string>();
+        foreach (var s in snaps)
+        {
+            try { TagWriter.Restore(s); done.Add(s.Path); }
+            catch (Exception ex) { errors.Add((s.Path, ex.Message)); }
+        }
+        foreach (var (path, previous) in covers ?? [])
+        {
+            try
+            {
+                if (previous == null) File.Delete(path);
+                else WriteFileAtomically(path, previous);
+            }
+            catch (Exception ex) { errors.Add((path, ex.Message)); }
+        }
+        scanner.RefreshFiles(done);
+        return new TagEditResult(done.Count, errors);
+    });
+
+    private static void WriteFileAtomically(string path, byte[] data)
+    {
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        File.WriteAllBytes(tmp, data);
+        File.Move(tmp, path, overwrite: true);
+    }
+}

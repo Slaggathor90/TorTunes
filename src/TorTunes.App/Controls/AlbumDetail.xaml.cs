@@ -1,0 +1,130 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using TorTunes.App.Services;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+
+namespace TorTunes.App.Controls;
+
+/// <summary>An album's cover, info and track list. Used when an album is expanded and on the Artists page.</summary>
+public sealed partial class AlbumDetail : UserControl
+{
+    private Album? _album;
+    private bool _syncingSelection;
+
+    public AlbumDetail()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) => Bind(DataContext as Album);
+        TrackMenu.Attach(ListA, SelectedOrAll);
+        TrackMenu.Attach(ListB, SelectedOrAll);
+        MoreButton.Flyout = TrackMenu.Build(() => _album?.Tracks ?? []);
+    }
+
+    public Album? Album => _album;
+
+    private async void Bind(Album? album)
+    {
+        if (ReferenceEquals(album, _album)) return;
+        _album = album;
+        CoverImage.Source = null;
+        if (album == null) return;
+
+        TitleText.Text = album.Title;
+        ArtistText.Text = album.Artist;
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(album.Genre)) parts.Add(album.Genre);
+        if (album.Year > 0) parts.Add(album.Year.ToString());
+        parts.Add($"{album.Tracks.Count} {(album.Tracks.Count == 1 ? "song" : "songs")}, {Format.Time(album.DurationMs)}");
+        var fmt = album.Tracks.Select(t => t.FormatLabel).Distinct().ToList();
+        if (fmt.Count == 1) parts.Add(fmt[0]);
+        MetaText.Text = string.Join(" · ", parts);
+
+        // iTunes-style: long albums are split over two columns.
+        var tracks = album.Tracks;
+        if (tracks.Count > 8)
+        {
+            int half = (tracks.Count + 1) / 2;
+            ListA.ItemsSource = tracks.Take(half).ToList();
+            ListB.ItemsSource = tracks.Skip(half).ToList();
+            ListB.Visibility = Visibility.Visible;
+            SecondColumn.Width = new GridLength(1, GridUnitType.Star);
+        }
+        else
+        {
+            ListA.ItemsSource = tracks.ToList();
+            ListB.ItemsSource = null;
+            ListB.Visibility = Visibility.Collapsed;
+            SecondColumn.Width = new GridLength(0);
+        }
+
+        var src = await CoverLoader.LoadAsync(album.CoverTrack, 480);
+        if (ReferenceEquals(_album, album)) CoverImage.Source = src;
+    }
+
+    private IReadOnlyList<Track> SelectedOrAll()
+    {
+        var sel = ListA.SelectedItems.Concat(ListB.SelectedItems).Cast<Track>().ToList();
+        return sel.Count > 0 ? sel : _album?.Tracks ?? [];
+    }
+
+    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // One selection across both columns: clicking in one clears the other (unless extending with Ctrl/Shift).
+        if (_syncingSelection || e.AddedItems.Count == 0) return;
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (ctrl || shift) return;
+        _syncingSelection = true;
+        (sender == ListA ? ListB : ListA).SelectedItems.Clear();
+        _syncingSelection = false;
+    }
+
+    private void List_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (_album == null || (e.OriginalSource as FrameworkElement)?.DataContext is not Track t) return;
+        var tracks = _album.Tracks.ToList();
+        App.Player.PlayTracks(tracks, tracks.IndexOf(t));
+    }
+
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (_album != null) App.Player.PlayTracks(_album.Tracks.ToList());
+    }
+
+    private void Shuffle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_album == null) return;
+        var shuffled = _album.Tracks.OrderBy(_ => Random.Shared.Next()).ToList();
+        App.Player.PlayTracks(shuffled);
+    }
+
+    // ---------- drop an image on the big cover ----------
+
+    private void Cover_DragOver(object sender, DragEventArgs e)
+    {
+        if (_album != null && CoverDrop.CanAccept(e.DataView))
+        {
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "Set as album cover";
+            CoverBorder.BorderThickness = new Thickness(3);
+        }
+    }
+
+    private void Cover_DragLeave(object sender, DragEventArgs e) => CoverBorder.BorderThickness = new Thickness(0);
+
+    private async void Cover_Drop(object sender, DragEventArgs e)
+    {
+        CoverBorder.BorderThickness = new Thickness(0);
+        if (_album == null) return;
+        var def = e.GetDeferral();
+        try
+        {
+            var bytes = await CoverDrop.ReadImageAsync(e.DataView);
+            if (bytes != null) await CoverDrop.ApplyAsync(XamlRoot, _album.Tracks, bytes);
+        }
+        finally { def.Complete(); }
+    }
+}
