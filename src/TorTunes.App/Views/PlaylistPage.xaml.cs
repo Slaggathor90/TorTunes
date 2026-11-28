@@ -63,7 +63,20 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
         _playlist = p;
         var byId = App.Library.AllTracks.ToDictionary(t => t.Id);
         var tracks = App.Library.Playlists.GetTracks(p.Id, byId);
-        if (!tracks.SequenceEqual(_items))
+        if (tracks.Select(t => t.Id).SequenceEqual(_items.Select(t => t.Id)))
+        {
+            // Same songs in the same order (e.g. after a tag edit): swap only the edited ones, in place, so the list
+            // keeps its scroll position and selection.
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                if (LiveList.SameTrack(_items[i], tracks[i])) continue;
+                var wasSelected = List.SelectedItems.Contains(_items[i]);
+                _items[i] = tracks[i];
+                if (wasSelected) List.SelectedItems.Add(tracks[i]);
+            }
+            tracks = _items.ToList();
+        }
+        else
         {
             _items.Clear();
             foreach (var t in tracks) _items.Add(t);

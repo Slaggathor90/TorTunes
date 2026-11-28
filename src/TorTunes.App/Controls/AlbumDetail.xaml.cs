@@ -26,8 +26,9 @@ public sealed partial class AlbumDetail : UserControl
     private async void Bind(Album? album)
     {
         if (ReferenceEquals(album, _album)) return;
+        var sameCover = AlbumTile.SameCover(_album, album);
         _album = album;
-        CoverImage.Source = null;
+        if (!sameCover) CoverImage.Source = null; // keep the picture when only the tags changed
         if (album == null) return;
 
         TitleText.Text = album.Title;
@@ -58,6 +59,7 @@ public sealed partial class AlbumDetail : UserControl
             SecondColumn.Width = new GridLength(0);
         }
 
+        if (sameCover) return;
         var src = await CoverLoader.LoadAsync(album.CoverTrack, 480);
         if (ReferenceEquals(_album, album)) CoverImage.Source = src;
     }

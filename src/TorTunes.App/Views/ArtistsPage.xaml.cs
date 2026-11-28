@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -9,10 +10,18 @@ namespace TorTunes.App.Views;
 public sealed partial class ArtistsPage : Page
 {
     private string? _selectedName;
+    private string? _shownName;
+    private bool _reloading;
+    private List<Album> _allAlbums = [];
+    // Updated in place (see LiveList), so tag edits don't make the lists blink or jump to the top.
+    private readonly ObservableCollection<Artist> _artists = [];
+    private readonly ObservableCollection<Album> _shownAlbums = [];
 
     public ArtistsPage()
     {
         InitializeComponent();
+        ArtistList.ItemsSource = _artists;
+        AlbumList.ItemsSource = _shownAlbums;
         ArtistList.ContextFlyout = TrackMenu.Build(() => (ArtistList.SelectedItem as Artist)?.Albums.SelectMany(a => a.Tracks).ToList() ?? []);
     }
 
@@ -35,32 +44,43 @@ public sealed partial class ArtistsPage : Page
     private void Reload()
     {
         var query = App.MainWindow.SearchText;
-        var albums = Grouping.Albums(App.Library.AllTracks);
-        if (!string.IsNullOrWhiteSpace(query))
-            albums = albums.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
-        var artists = Grouping.Artists(albums);
-        ArtistList.ItemsSource = artists;
-        var sel = artists.FirstOrDefault(a => string.Equals(a.Name, _selectedName, StringComparison.CurrentCultureIgnoreCase)) ?? artists.FirstOrDefault();
-        ArtistList.SelectedItem = sel;
-        if (sel != null) ArtistList.ScrollIntoView(sel);
-        Show(sel);
+        var all = LiveList.ReuseAlbums(_allAlbums, Grouping.Albums(App.Library.AllTracks));
+        _allAlbums = all;
+        var albums = string.IsNullOrWhiteSpace(query) ? all : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
+        var artists = LiveList.Reuse(_artists, Grouping.Artists(albums), a => a.Name,
+            (o, n) => o.Albums.Count == n.Albums.Count && o.Albums.Zip(n.Albums).All(p => ReferenceEquals(p.First, p.Second)));
+
+        _reloading = true;
+        try
+        {
+            LiveList.Update(_artists, artists, a => a.Name);
+            var sel = artists.FirstOrDefault(a => string.Equals(a.Name, _selectedName, StringComparison.CurrentCultureIgnoreCase)) ?? artists.FirstOrDefault();
+            if (!ReferenceEquals(ArtistList.SelectedItem, sel)) ArtistList.SelectedItem = sel;
+            // Same artist as before (e.g. after a tag edit): keep the scroll position; a different one starts at the top.
+            var sameArtist = sel != null && sel.Name == _shownName;
+            if (sel != null && !sameArtist) ArtistList.ScrollIntoView(sel);
+            Show(sel, resetScroll: !sameArtist);
+        }
+        finally { _reloading = false; }
     }
 
     private void ArtistList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_reloading) return;
         if (ArtistList.SelectedItem is Artist a)
         {
             _selectedName = a.Name;
-            Show(a);
+            Show(a, resetScroll: true);
         }
     }
 
-    private void Show(Artist? a)
+    private void Show(Artist? a, bool resetScroll)
     {
+        _shownName = a?.Name;
         ArtistName.Text = a?.Name ?? "";
-        AlbumList.ItemsSource = a?.Albums;
+        LiveList.Update(_shownAlbums, a?.Albums ?? [], x => x.Key);
         PlayAllButton.Visibility = ShuffleAllButton.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
-        Scroller.ChangeView(null, 0, null, true);
+        if (resetScroll) Scroller.ChangeView(null, 0, null, true);
     }
 
     private List<Core.Models.Track> SelectedTracks() =>

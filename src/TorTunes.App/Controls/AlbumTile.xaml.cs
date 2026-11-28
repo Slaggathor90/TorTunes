@@ -29,14 +29,21 @@ public sealed partial class AlbumTile : UserControl
     {
         IsSelected = album != null && album.Key == HighlightKey;
         if (ReferenceEquals(album, _album)) return;
+        var sameCover = SameCover(_album, album);
         _album = album;
         TitleText.Text = album?.Title ?? "";
         ArtistText.Text = album?.Artist ?? "";
+        if (sameCover) return; // only the text changed: keep the picture on screen instead of flashing it
         CoverImage.Source = null;
         if (album == null) return;
         var src = await CoverLoader.LoadAsync(album.CoverTrack, 360);
         if (ReferenceEquals(_album, album)) CoverImage.Source = src; // the tile may have been recycled meanwhile
     }
+
+    /// <summary>Both albums show the same artwork (e.g. the same album after a tag edit).</summary>
+    internal static bool SameCover(Album? a, Album? b) =>
+        a != null && b != null && a.Tracks.Count > 0 && b.Tracks.Count > 0 &&
+        a.CoverTrack.HasCover && b.CoverTrack.HasCover && a.CoverTrack.CoverHash == b.CoverTrack.CoverHash;
 
     // ---------- drop an image to set the album's cover (SPEC §6) ----------
 

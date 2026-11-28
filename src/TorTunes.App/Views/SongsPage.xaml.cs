@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -12,6 +13,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     private bool _sortDesc;
 
     private List<Track> _items = [];
+    private ObservableCollection<Track> _view = [];
 
     public SongsPage()
     {
@@ -33,7 +35,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         App.Library.Changed += OnLibraryChanged;
-        App.MainWindow.SearchChanged += OnLibraryChanged;
+        App.MainWindow.SearchChanged += OnSearchChanged;
         Refresh();
         if (e.Parameter is long id && _items.FirstOrDefault(t => t.Id == id) is { } target)
         {
@@ -47,10 +49,13 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         App.Library.Changed -= OnLibraryChanged;
-        App.MainWindow.SearchChanged -= OnLibraryChanged;
+        App.MainWindow.SearchChanged -= OnSearchChanged;
     }
 
-    private void OnLibraryChanged(object? sender, EventArgs e) => Refresh();
+    // After tag edits the list is updated in place, so it keeps its scroll position and selection.
+    private void OnLibraryChanged(object? sender, EventArgs e) => Refresh(inPlace: true);
+
+    private void OnSearchChanged(object? sender, EventArgs e) => Refresh();
 
     /// <summary>Selected songs in list order (not click order).</summary>
     public IReadOnlyList<Track> SelectedTracks
@@ -62,15 +67,25 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         }
     }
 
-    private void Refresh()
+    private void Refresh(bool inPlace = false)
     {
         var selectedIds = List.SelectedItems.Cast<Track>().Select(t => t.Id).ToHashSet();
-        var items = Sort(LibraryFilter.Apply(App.Library.AllTracks, App.MainWindow.SearchText)).ToList();
+        var all = LiveList.ReuseTracks(_items, App.Library.AllTracks);
+        var items = Sort(LibraryFilter.Apply(all, App.MainWindow.SearchText)).ToList();
         _items = items;
-        List.ItemsSource = items;
+        if (inPlace) LiveList.Update(_view, items, t => t.Id);
+        else
+        {
+            _view = new ObservableCollection<Track>(items);
+            List.ItemsSource = _view;
+        }
+        // Songs that were swapped for their edited version drop out of the selection; put them back.
         if (selectedIds.Count > 0)
-            foreach (var t in items.Where(t => selectedIds.Contains(t.Id)))
+        {
+            var still = List.SelectedItems.Cast<Track>().Select(t => t.Id).ToHashSet();
+            foreach (var t in items.Where(t => selectedIds.Contains(t.Id) && !still.Contains(t.Id)))
                 List.SelectedItems.Add(t);
+        }
         EmptyState.Visibility = App.Library.AllTracks.Count == 0 && !App.Library.IsScanning ? Visibility.Visible : Visibility.Collapsed;
     }
 

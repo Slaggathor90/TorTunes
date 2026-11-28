@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -31,13 +32,19 @@ public sealed partial class AlbumRowTemplateSelector : DataTemplateSelector
 public sealed partial class AlbumsPage : Page
 {
     private const double TileWidth = 180, TileSpacing = 24;
+    private List<Album> _allAlbums = [];
     private List<Album> _albums = [];
+    private readonly ObservableCollection<object> _rowItems = [];
+    private readonly ObservableCollection<Album> _listItems = [];
     private string? _expandedKey;
     private int _columns = 1;
 
     public AlbumsPage()
     {
         InitializeComponent();
+        // Both lists are updated in place (see LiveList), so edits don't make them blink or jump to the top.
+        Rows.ItemsSource = _rowItems;
+        AlbumList.ItemsSource = _listItems;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -61,7 +68,8 @@ public sealed partial class AlbumsPage : Page
     {
         var tracks = App.Library.AllTracks;
         var query = App.MainWindow.SearchText;
-        var all = Grouping.Albums(tracks);
+        var all = LiveList.ReuseAlbums(_allAlbums, Grouping.Albums(tracks));
+        _allAlbums = all;
         _albums = string.IsNullOrWhiteSpace(query)
             ? all
             : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
@@ -83,12 +91,12 @@ public sealed partial class AlbumsPage : Page
         AlbumList.Visibility = _asList ? Visibility.Visible : Visibility.Collapsed;
         if (_asList)
         {
-            Rows.ItemsSource = null;
-            AlbumList.ItemsSource = _albums;
+            _rowItems.Clear();
+            LiveList.Update(_listItems, _albums, a => a.Key);
         }
         else
         {
-            AlbumList.ItemsSource = null;
+            _listItems.Clear();
             Layout();
         }
     }
@@ -127,9 +135,25 @@ public sealed partial class AlbumsPage : Page
             var expanded = row.FirstOrDefault(a => a.Key == _expandedKey);
             if (expanded != null) items.Add(new AlbumExpansion(expanded));
         }
-        Rows.ItemsSource = items;
+        // Rows whose albums didn't change keep their old object, so they stay on screen untouched.
+        var reused = LiveList.Reuse(_rowItems, items, RowKey, SameRow);
+        LiveList.Update(_rowItems, reused, RowKey);
         UpdateSelectionMarks();
     }
+
+    private static string RowKey(object item) => item switch
+    {
+        AlbumRow r => "row:" + string.Join("\u001e", r.Albums.Select(a => a.Key)),
+        AlbumExpansion x => "open:" + x.Album.Key,
+        _ => "",
+    };
+
+    private static bool SameRow(object a, object b) => (a, b) switch
+    {
+        (AlbumRow x, AlbumRow y) => x.Albums.Count == y.Albums.Count && x.Albums.Zip(y.Albums).All(p => ReferenceEquals(p.First, p.Second)),
+        (AlbumExpansion x, AlbumExpansion y) => ReferenceEquals(x.Album, y.Album),
+        _ => false,
+    };
 
     private void Tile_Tapped(object sender, TappedRoutedEventArgs e)
     {
@@ -159,7 +183,7 @@ public sealed partial class AlbumsPage : Page
             if (album != null) DispatcherQueue.TryEnqueue(() => AlbumList.ScrollIntoView(album, ScrollIntoViewAlignment.Leading));
             return;
         }
-        if (Rows.ItemsSource is not List<object> items) return;
+        var items = _rowItems;
         var detail = items.OfType<AlbumExpansion>().FirstOrDefault();
         if (detail == null) return;
         var rowIndex = items.IndexOf(detail) - 1;
