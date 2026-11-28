@@ -388,7 +388,13 @@ public sealed partial class DevicePage : Page
     private async void OpenLog(string path)
     {
         string text;
-        try { text = await File.ReadAllTextAsync(path); }
+        try
+        {
+            // The log of a running sync is still open for writing, so share it instead of asking for sole access.
+            await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(fs);
+            text = await reader.ReadToEndAsync();
+        }
         catch (Exception ex) { text = $"Couldn't open the log: {ex.Message}"; }
         var box = new TextBox
         {
