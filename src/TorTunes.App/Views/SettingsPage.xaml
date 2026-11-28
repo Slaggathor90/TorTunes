@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="TorTunes.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:TorTunes.Core.Models"
+    Background="Transparent">
+
+    <ScrollViewer>
+        <StackPanel Padding="24,8,24,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+
+            <TextBlock Text="Library folders" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="Folders TorTunes watches. Your music files here are the masters: TorTunes only changes them when you edit tags." />
+
+            <ListView x:Name="RootsList" SelectionMode="None" BorderThickness="1" CornerRadius="8"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:LibraryRoot">
+                        <Grid Padding="4,8" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE8B7;" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button Grid.Column="2" Content="Remove" Tag="{x:Bind Id}" Click="RemoveRoot_Click" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Add folder…" Style="{StaticResource AccentButtonStyle}" Click="AddRoot_Click" />
+                <Button Content="Rescan" Click="Rescan_Click" />
+                <Button Content="Full rescan" Click="FullRescan_Click" ToolTipService.ToolTip="Re-read every file, even unchanged ones" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

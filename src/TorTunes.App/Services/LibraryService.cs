@@ -1,0 +1,114 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Dispatching;
+using TorTunes.Core.Data;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+
+namespace TorTunes.App.Services;
+
+/// <summary>
+/// App-wide access to the library: the DB, scanning, the watcher, and an in-memory snapshot of all tracks
+/// that every view reads from. Raises <see cref="Changed"/> on the UI thread whenever the library changes.
+/// </summary>
+public sealed partial class LibraryService : ObservableObject, IDisposable
+{
+    private readonly DispatcherQueue _ui;
+    private CancellationTokenSource? _scanCts;
+
+    public LibraryDb Db { get; }
+    public RootRepository Roots { get; }
+    public TrackRepository Tracks { get; }
+    public LibraryScanner Scanner { get; }
+    public LibraryWatcher Watcher { get; }
+
+    /// <summary>Current snapshot of all tracks. Replaced (never mutated) on every change.</summary>
+    public IReadOnlyList<Track> AllTracks { get; private set; } = [];
+
+    [ObservableProperty] public partial bool IsScanning { get; set; }
+    [ObservableProperty] public partial string Status { get; set; } = "";
+
+    public event EventHandler? Changed;
+
+    public LibraryService(DispatcherQueue ui)
+    {
+        _ui = ui;
+        Db = new LibraryDb(LibraryDb.DefaultPath);
+        Roots = new RootRepository(Db);
+        Tracks = new TrackRepository(Db);
+        Scanner = new LibraryScanner(Db);
+        Watcher = new LibraryWatcher(Db, Scanner);
+        Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
+    }
+
+    public async Task StartAsync()
+    {
+        await ReloadAsync();
+        Watcher.Restart();
+        await RescanAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        var all = await Task.Run(() => Tracks.GetAll());
+        _ui.TryEnqueue(() =>
+        {
+            AllTracks = all;
+            UpdateStatus();
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    public async Task RescanAsync(bool force = false)
+    {
+        _scanCts?.Cancel();
+        var cts = _scanCts = new CancellationTokenSource();
+        IsScanning = true;
+        var progress = new Progress<ScanProgress>(p =>
+        {
+            if (p.Total > 0) Status = $"Scanning… {p.Processed:N0} of {p.Total:N0}";
+        });
+        try
+        {
+            var r = await Scanner.ScanAllAsync(progress, cts.Token, force);
+            await ReloadAsync();
+            if (r.Errors.Count > 0) Status = $"{AllTracks.Count:N0} songs · {r.Errors.Count} files could not be read";
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (_scanCts == cts) IsScanning = false;
+        }
+    }
+
+    public void CancelScan() => _scanCts?.Cancel();
+
+    public LibraryRoot AddRoot(string path)
+    {
+        var root = Roots.Add(path);
+        Watcher.Restart();
+        _ = RescanAsync();
+        return root;
+    }
+
+    public void RemoveRoot(long id)
+    {
+        Roots.Remove(id);
+        Watcher.Restart();
+        _ = ReloadAsync();
+    }
+
+    private void UpdateStatus()
+    {
+        if (IsScanning) return;
+        var totalMs = AllTracks.Sum(t => t.DurationMs);
+        var size = AllTracks.Sum(t => t.Size);
+        var span = TimeSpan.FromMilliseconds(totalMs);
+        Status = AllTracks.Count == 0 ? "" : $"{AllTracks.Count:N0} songs · {(span.TotalDays >= 1 ? $"{span.TotalDays:0.0} days" : $"{span.TotalHours:0.0} hours")} · {Format.Bytes(size)}";
+    }
+
+    public void Dispose()
+    {
+        _scanCts?.Cancel();
+        Watcher.Dispose();
+    }
+}

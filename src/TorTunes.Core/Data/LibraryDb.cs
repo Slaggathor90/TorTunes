@@ -31,9 +31,11 @@ public sealed class LibraryDb
         Migrate();
     }
 
-    /// <summary>Default location: %LOCALAPPDATA%\TorTunes\library.db</summary>
+    /// <summary>Default location: %LOCALAPPDATA%\TorTunes\library.db, overridable with the TORTUNES_DB environment variable (for testing).</summary>
     public static string DefaultPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes", "library.db");
+        Environment.GetEnvironmentVariable("TORTUNES_DB") is { Length: > 0 } overridePath
+            ? overridePath
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes", "library.db");
 
     public SqliteConnection Open()
     {
