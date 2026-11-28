@@ -1,0 +1,37 @@
+namespace TorTunes.Sync.Models;
+
+public enum EntryKind { Track, Playlist }
+
+/// <summary>One file the preset wrote to the destination, and where it came from (SPEC §7.5).</summary>
+public sealed class ManifestEntry
+{
+    public EntryKind Kind { get; set; } = EntryKind.Track;
+    /// <summary>Path relative to the preset's target folder, '/' separated.</summary>
+    public string DestPath { get; set; } = "";
+    /// <summary>Master path relative to its library root, '/' separated (portable between PCs).</summary>
+    public string MasterRelPath { get; set; } = "";
+    /// <summary>Normalized absolute master path key on this PC (rebuilt when re-matched).</summary>
+    public string MasterKey { get; set; } = "";
+    public string MasterAudioHash { get; set; } = "";
+    public string MasterTagHash { get; set; } = "";
+    /// <summary>Per-file outcome signature (see <see cref="FileDecision.Signature"/>); for playlists, a hash of the content.</summary>
+    public string ProfileHash { get; set; } = "";
+    public string Action { get; set; } = "copied";
+    public string OutCodec { get; set; } = "";
+    public int OutBitDepth { get; set; }
+    public int OutSampleRate { get; set; }
+    public long OutSize { get; set; }
+    public DateTime SyncedAt { get; set; }
+
+    public ManifestEntry Clone() => (ManifestEntry)MemberwiseClone();
+}
+
+/// <summary>The manifest as stored on the destination at {target}/.tortunes/manifest.json.</summary>
+public sealed class ManifestDocument
+{
+    public int Version { get; set; } = 1;
+    public string PresetId { get; set; } = "";
+    public string PresetName { get; set; } = "";
+    public DateTime UpdatedAt { get; set; }
+    public List<ManifestEntry> Entries { get; set; } = [];
+}

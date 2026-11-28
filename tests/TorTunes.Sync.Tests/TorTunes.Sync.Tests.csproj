@@ -23,4 +23,8 @@
     <ProjectReference Include="..\..\src\TorTunes.Core\TorTunes.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../TorTunes.Core.Tests/TestAudio.cs" Link="TestAudio.cs" />
+  </ItemGroup>
+
 </Project>

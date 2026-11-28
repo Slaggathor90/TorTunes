@@ -1,0 +1,408 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+using TorTunes.Core;
+using TorTunes.Core.Models;
+using TorTunes.Sync.Models;
+
+namespace TorTunes.Sync;
+
+public enum FileStatus { Started, Done, Failed, Skipped }
+
+/// <summary>One line in the live progress list (SPEC §8).</summary>
+public sealed record SyncFileEvent(PlanItem Item, FileStatus Status, string Activity, string? Error = null, long ActualSize = 0);
+
+public sealed record SyncProgress(int Done, int Total, long BytesWritten, string? CurrentFile, SyncFileEvent? Event);
+
+public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Moved, int Repaired, int Deleted, int Failed,
+    bool Cancelled, TimeSpan Duration, string LogPath)
+{
+    public string Summary =>
+        Cancelled ? $"Cancelled. {Done} files done{(Failed > 0 ? $", {Failed} failed" : "")}." :
+        $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
+        (Failed > 0 ? $", {Failed} failed" : "") + $" in {Duration:mm\\:ss}.";
+
+    public int Done => Added + Replaced + TagUpdates + Moved + Repaired + Deleted;
+}
+
+/// <summary>
+/// Carries out a <see cref="SyncPlan"/>. Safety rules (SPEC §7.4):
+/// only deletes files in its own manifest and inside the target folder; writes to a temp file then renames;
+/// updates the manifest after every file; converts in parallel but writes to the destination one file at a time;
+/// cancel stops after the current file. Masters are only ever read.
+/// </summary>
+public sealed class SyncEngine
+{
+    public const string TempPrefix = ".tortunes-tmp-";
+
+    private readonly SyncStore _store;
+    private readonly Converter _converter;
+    private readonly string _workDir;
+    private readonly string _logDir;
+
+    public int MaxParallelConversions { get; set; } = Math.Max(1, Environment.ProcessorCount - 1);
+    public TimeSpan ManifestFlushInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    public SyncEngine(SyncStore store, Converter converter, string? workDir = null, string? logDir = null)
+    {
+        _store = store;
+        _converter = converter;
+        _workDir = workDir ?? Path.Combine(Path.GetTempPath(), "TorTunes", "sync-work");
+        _logDir = logDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes", "logs");
+    }
+
+    private sealed class WriteJob
+    {
+        public required PlanItem Item { get; init; }
+        /// <summary>File to copy to the destination (a prepared temp file, or the master for plain copies).</summary>
+        public string? Source { get; init; }
+        public bool SourceIsTemp { get; init; }
+        public Exception? Error { get; init; }
+    }
+
+    public async Task<SyncResult> RunAsync(SyncPlan plan, IProgress<SyncProgress>? progress = null, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        var preset = plan.Preset;
+        var target = plan.TargetDir;
+        Directory.CreateDirectory(target);
+        var work = Path.Combine(_workDir, preset.Id + "-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(work);
+
+        Directory.CreateDirectory(_logDir);
+        var logPath = Path.Combine(_logDir, $"sync-{SafeName(preset.Name)}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+        using var log = new StreamWriter(logPath) { AutoFlush = true };
+        var runId = _store.StartRun(preset.Id, logPath);
+        void Log(string s) => log.WriteLine($"[{DateTime.Now:HH:mm:ss}] {s}");
+        Log($"Sync \"{preset.Name}\" → {target}");
+        Log($"Plan: {plan.Count(PlanAction.Add)} add, {plan.Count(PlanAction.Replace)} replace, {plan.Count(PlanAction.UpdateTags)} tags, " +
+            $"{plan.Count(PlanAction.Move)} move, {plan.Count(PlanAction.Repair)} repair, {plan.Count(PlanAction.Delete)} delete");
+
+        // Live manifest, keyed by destination path.
+        var manifest = plan.Manifest.ToDictionary(e => SyncStore.DestKey(e.DestPath));
+        var lastFlush = Stopwatch.StartNew();
+        void FlushManifestIfDue(bool force = false)
+        {
+            if (!force && lastFlush.Elapsed < ManifestFlushInterval) return;
+            try { ManifestFile.WriteFull(target, preset, manifest.Values); } catch (Exception ex) { Log($"! Could not write manifest: {ex.Message}"); }
+            lastFlush.Restart();
+        }
+
+        int added = 0, replaced = 0, tags = 0, moved = 0, repaired = 0, deleted = 0, failed = 0;
+        long bytes = 0;
+        var todo = plan.Items.Where(i => i.Action != PlanAction.Unchanged).ToList();
+        int total = todo.Count, done = 0;
+        void Report(SyncFileEvent? e, string? current = null) =>
+            progress?.Report(new SyncProgress(e?.Status is FileStatus.Done or FileStatus.Failed ? done + 1 : done, total, bytes, current, e));
+        bool cancelled = false;
+
+        try
+        {
+            CleanupTempFiles(target, Log);
+
+            // 1. Deletes first: frees space before anything is written.
+            foreach (var item in todo.Where(i => i.Action == PlanAction.Delete))
+            {
+                if (ct.IsCancellationRequested) { cancelled = true; break; }
+                Report(new SyncFileEvent(item, FileStatus.Started, "Deleting"), item.DestPath);
+                try
+                {
+                    DeleteOwned(preset.Id, target, item.Existing!, manifest);
+                    deleted++;
+                    Log($"- {item.DestPath} ({item.Reason})");
+                    Report(new SyncFileEvent(item, FileStatus.Done, "Deleted"));
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Log($"! Delete {item.DestPath}: {ex.Message}");
+                    Report(new SyncFileEvent(item, FileStatus.Failed, "Deleting", ex.Message));
+                }
+                done++;
+                FlushManifestIfDue();
+            }
+
+            // 2. Pure moves (rename on the destination, no rewrite).
+            foreach (var item in todo.Where(i => i.Action == PlanAction.Move))
+            {
+                if (ct.IsCancellationRequested) { cancelled = true; break; }
+                Report(new SyncFileEvent(item, FileStatus.Started, "Moving"), item.DestPath);
+                try
+                {
+                    var from = SafeFull(target, item.Existing!.DestPath);
+                    var to = SafeFull(target, item.DestPath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Move(from, to);
+                    var entry = item.Existing.Clone();
+                    entry.DestPath = item.DestPath;
+                    entry.SyncedAt = DateTime.UtcNow;
+                    Commit(preset.Id, target, manifest, entry, oldDestPath: item.Existing.DestPath);
+                    RemoveEmptyFolders(target, Path.GetDirectoryName(from)!);
+                    moved++;
+                    Log($"> {item.Existing.DestPath} → {item.DestPath}");
+                    Report(new SyncFileEvent(item, FileStatus.Done, "Moved"));
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Log($"! Move {item.DestPath}: {ex.Message}");
+                    Report(new SyncFileEvent(item, FileStatus.Failed, "Moving", ex.Message));
+                }
+                done++;
+                FlushManifestIfDue();
+            }
+
+            // 3. Everything that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
+            var writes = todo.Where(i => i.WritesFile).ToList();
+            if (!cancelled && writes.Count > 0)
+            {
+                var channel = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(Math.Max(2, MaxParallelConversions * 2)) { SingleReader = true });
+                using var prepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+                var producer = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Parallel.ForEachAsync(writes, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelConversions, CancellationToken = prepCts.Token },
+                            async (item, token) =>
+                            {
+                                WriteJob job;
+                                try { job = await PrepareAsync(item, work, preset, target, token); }
+                                catch (OperationCanceledException) { throw; }
+                                catch (Exception ex) { job = new WriteJob { Item = item, Error = ex }; }
+                                await channel.Writer.WriteAsync(job, token);
+                            });
+                    }
+                    catch (OperationCanceledException) { }
+                    finally { channel.Writer.TryComplete(); }
+                });
+
+                // Writer: sequential, checks for cancel between files only.
+                await foreach (var job in channel.Reader.ReadAllAsync(CancellationToken.None))
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        cancelled = true;
+                        if (job.SourceIsTemp && job.Source != null) TryDelete(job.Source);
+                        prepCts.Cancel();
+                        continue;
+                    }
+                    var item = job.Item;
+                    var activity = Activity(item);
+                    Report(new SyncFileEvent(item, FileStatus.Started, activity), item.DestPath);
+                    try
+                    {
+                        if (job.Error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Error).Throw();
+                        var size = WriteToDestination(job, target, manifest, preset);
+                        bytes += size;
+                        switch (item.Action)
+                        {
+                            case PlanAction.Add: added++; break;
+                            case PlanAction.Replace: replaced++; break;
+                            case PlanAction.Repair: repaired++; break;
+                            case PlanAction.UpdateTags: tags++; break;
+                        }
+                        Log($"+ {item.DestPath} [{activity}] ({size:N0} bytes){(item.Reason.Length > 0 ? " — " + item.Reason : "")}");
+                        Report(new SyncFileEvent(item, FileStatus.Done, activity, ActualSize: size));
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        Log($"! {item.DestPath}: {ex.Message}");
+                        log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
+                        Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
+                    }
+                    finally
+                    {
+                        if (job.SourceIsTemp && job.Source != null) TryDelete(job.Source);
+                    }
+                    done++;
+                    FlushManifestIfDue();
+                }
+                await producer;
+            }
+
+            if (ct.IsCancellationRequested) cancelled = true;
+        }
+        finally
+        {
+            FlushManifestIfDue(force: true);
+            try { Directory.Delete(work, recursive: true); } catch { }
+        }
+
+        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath);
+        Log(result.Summary);
+        _store.FinishRun(runId, result.Summary, cancelled, failed);
+        Report(null);
+        return result;
+    }
+
+    private static string Activity(PlanItem item) => item.Action switch
+    {
+        PlanAction.UpdateTags => "Updating tags",
+        _ when item.Decision?.Action == FileAction.Convert =>
+            $"Converting {item.Track!.FormatLabel} → {item.Decision.Label}",
+        PlanAction.Repair => "Repairing",
+        _ => "Copying",
+    };
+
+    /// <summary>Gets the file that will be written ready: converted, or retagged, in the local temp folder.</summary>
+    private async Task<WriteJob> PrepareAsync(PlanItem item, string work, Preset preset, string target, CancellationToken ct)
+    {
+        var t = item.Track!;
+        var d = item.Decision!;
+        var tmp = Path.Combine(work, Guid.NewGuid().ToString("N") + d.OutExtension);
+
+        if (item.Action == PlanAction.UpdateTags)
+        {
+            // Tag-only: start from the existing copy for conversions (no re-encode), or from the master for copies.
+            var basis = d.Action == FileAction.Copy ? t.Path : SafeFull(target, item.Existing!.DestPath);
+            if (d.Action == FileAction.Copy && preset.CoverMode == CoverMode.KeepAsIs)
+                return new WriteJob { Item = item, Source = t.Path };
+            File.Copy(basis, tmp);
+            File.SetAttributes(tmp, FileAttributes.Normal);
+            if (d.Action == FileAction.Copy) Converter.ResizeCover(tmp, preset.CoverMaxPx);
+            else Converter.WriteTagsFromMaster(t.Path, tmp, preset.CoverMode, preset.CoverMaxPx);
+            return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
+        }
+
+        if (d.Action == FileAction.Copy)
+        {
+            if (preset.CoverMode == CoverMode.KeepAsIs) return new WriteJob { Item = item, Source = t.Path };
+            File.Copy(t.Path, tmp);
+            File.SetAttributes(tmp, FileAttributes.Normal);
+            Converter.ResizeCover(tmp, preset.CoverMaxPx);
+            return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
+        }
+
+        await _converter.ConvertAsync(t.Path, tmp, d, ct);
+        Converter.WriteTagsFromMaster(t.Path, tmp, preset.CoverMode, preset.CoverMaxPx);
+        return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
+    }
+
+    /// <summary>Copies to a temp name on the destination, renames into place, then records it in the manifest.</summary>
+    private long WriteToDestination(WriteJob job, string target, Dictionary<string, ManifestEntry> manifest, Preset preset)
+    {
+        var item = job.Item;
+        var final = SafeFull(target, item.DestPath);
+        var finalKey = SyncStore.DestKey(item.DestPath);
+
+        // Never overwrite a file we didn't create.
+        if (File.Exists(final) && !manifest.ContainsKey(finalKey))
+            throw new IOException($"\"{item.DestPath}\" already exists and wasn't created by TorTunes; it was left alone.");
+
+        var dir = Path.GetDirectoryName(final)!;
+        Directory.CreateDirectory(dir);
+        var tmp = Path.Combine(dir, TempPrefix + Guid.NewGuid().ToString("N")[..12] + Path.GetExtension(final));
+        try
+        {
+            using (var src = new FileStream(job.Source!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan))
+            using (var dst = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                src.CopyTo(dst, 1 << 20);
+                dst.Flush(flushToDisk: true);
+            }
+            var size = new FileInfo(tmp).Length;
+            var t = item.Track!;
+            var d = item.Decision!;
+            var entry = new ManifestEntry
+            {
+                Kind = EntryKind.Track,
+                DestPath = item.DestPath,
+                MasterRelPath = t.RelPath,
+                MasterKey = PathUtil.Key(t.Path),
+                MasterAudioHash = t.AudioHash,
+                MasterTagHash = t.TagHash,
+                ProfileHash = item.Signature,
+                Action = d.Action == FileAction.Convert ? "converted" : "copied",
+                OutCodec = d.OutCodec.ToString().ToUpperInvariant(),
+                OutBitDepth = d.OutBitDepth,
+                OutSampleRate = d.OutSampleRate,
+                OutSize = size,
+                SyncedAt = DateTime.UtcNow,
+            };
+            ManifestFile.Begin(target, entry);
+            File.Move(tmp, final, overwrite: true);
+            var old = item.Existing != null && item.PathChanged ? item.Existing.DestPath : null;
+            Commit(preset.Id, target, manifest, entry, old);
+            if (old != null)
+            {
+                var oldFull = SafeFull(target, old);
+                if (File.Exists(oldFull)) File.Delete(oldFull);
+                RemoveEmptyFolders(target, Path.GetDirectoryName(oldFull)!);
+            }
+            return size;
+        }
+        catch
+        {
+            TryDelete(tmp);
+            throw;
+        }
+    }
+
+    private void Commit(string presetId, string target, Dictionary<string, ManifestEntry> manifest, ManifestEntry entry, string? oldDestPath)
+    {
+        if (oldDestPath != null && SyncStore.DestKey(oldDestPath) != SyncStore.DestKey(entry.DestPath))
+        {
+            manifest.Remove(SyncStore.DestKey(oldDestPath));
+            _store.Remove(presetId, oldDestPath);
+            ManifestFile.Remove(target, oldDestPath);
+        }
+        manifest[SyncStore.DestKey(entry.DestPath)] = entry;
+        _store.Upsert(presetId, entry);
+        ManifestFile.Set(target, entry);
+    }
+
+
+    /// <summary>Deletes a file only if it's in the manifest and inside the target folder.</summary>
+    private void DeleteOwned(string presetId, string target, ManifestEntry e, Dictionary<string, ManifestEntry> manifest)
+    {
+        var key = SyncStore.DestKey(e.DestPath);
+        if (!manifest.ContainsKey(key)) throw new InvalidOperationException("Refusing to delete a file that isn't in the manifest.");
+        var full = SafeFull(target, e.DestPath);
+        if (File.Exists(full)) File.Delete(full);
+        manifest.Remove(key);
+        _store.Remove(presetId, e.DestPath);
+        ManifestFile.Remove(target, e.DestPath);
+        RemoveEmptyFolders(target, Path.GetDirectoryName(full)!);
+    }
+
+    /// <summary>Resolves a manifest path and makes sure it can't escape the target folder.</summary>
+    public static string SafeFull(string target, string rel)
+    {
+        var full = Path.GetFullPath(Path.Combine(target, rel.Replace('/', Path.DirectorySeparatorChar)));
+        if (!PathUtil.IsSameOrInside(full, target) || PathUtil.Key(full) == PathUtil.Key(target))
+            throw new InvalidOperationException($"Path \"{rel}\" is outside the target folder.");
+        return full;
+    }
+
+    /// <summary>Removes empty folders from <paramref name="dir"/> upwards, stopping at (and keeping) the target folder.</summary>
+    public static void RemoveEmptyFolders(string target, string dir)
+    {
+        var targetKey = PathUtil.Key(target);
+        var d = PathUtil.Normalize(dir);
+        while (PathUtil.IsSameOrInside(d, target) && PathUtil.Key(d) != targetKey)
+        {
+            if (!Directory.Exists(d) || Directory.EnumerateFileSystemEntries(d).Any()) break;
+            try { Directory.Delete(d); } catch (IOException) { break; }
+            d = Path.GetDirectoryName(d)!;
+        }
+    }
+
+    /// <summary>Deletes leftovers from an interrupted sync: only files with our temp prefix, only inside the target.</summary>
+    private static void CleanupTempFiles(string target, Action<string> log)
+    {
+        foreach (var f in Directory.EnumerateFiles(target, TempPrefix + "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
+        {
+            try { File.Delete(f); log($"Removed leftover temp file {Path.GetRelativePath(target, f)}"); }
+            catch (IOException) { }
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    private static string SafeName(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == ' ' ? '_' : c));
+
+}

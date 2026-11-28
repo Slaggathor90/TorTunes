@@ -114,7 +114,7 @@ public static class TagReader
     }
 
     /// <summary>Opens files read-only and shareable so reading never locks or modifies a master.</summary>
-    internal sealed class ReadOnlyFileAbstraction(string path) : TagLib.File.IFileAbstraction
+    public sealed class ReadOnlyFileAbstraction(string path) : TagLib.File.IFileAbstraction
     {
         public string Name => path;
         public Stream ReadStream => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

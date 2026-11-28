@@ -1,0 +1,397 @@
+using TorTunes.Core;
+using TorTunes.Core.Audio;
+using TorTunes.Core.Data;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
+using TorTunes.Core.Tests;
+using TorTunes.Sync.Models;
+
+namespace TorTunes.Sync.Tests;
+
+/// <summary>
+/// End-to-end tests of SPEC §7.4 against throwaway folders (never a real card): change detection,
+/// safety rules, manifest and resume.
+/// </summary>
+public class SyncEngineTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly string _lib;
+    private readonly string _dest;
+    private LibraryDb _db;
+    private LibraryScanner _scanner;
+    private TrackRepository _tracks;
+    private SyncStore _store;
+    private readonly Preset _preset;
+
+    // Library: hi-res FLAC (converted under 16/48), CD FLAC (copied), MP3 (copied), WAV (converted to FLAC).
+    private string HiRes => Path.Combine(_lib, "Aurora", "Snow", "01 hires.flac");
+    private string Cd => Path.Combine(_lib, "Aurora", "Snow", "02 cd.flac");
+    private string Mp3 => Path.Combine(_lib, "Mina", "Trains", "01 lossy.mp3");
+    private string Wav => Path.Combine(_lib, "Mina", "Trains", "02 pcm.wav");
+
+    public SyncEngineTests()
+    {
+        _lib = _dir.Sub("Music");
+        _dest = _dir.Sub("Card");
+        Directory.CreateDirectory(_dest);
+        var cover = TestAudio.MakePng(_dir.Path, 800, "teal");
+
+        TestAudio.Make(HiRes, "flac", 96000, 24, 440, 1.5);
+        TestAudio.Make(Cd, "flac", 44100, 16, 550, 1.0);
+        TestAudio.Make(Mp3, "mp3", 44100, 16, 660, 1.0);
+        TestAudio.Make(Wav, "wav", 44100, 16, 770, 1.0);
+        Tag(HiRes, "Hi Res", "Aurora", "Snow", 1, cover);
+        Tag(Cd, "CD", "Aurora", "Snow", 2, cover);
+        Tag(Mp3, "Lossy", "Mina", "Trains", 1, cover);
+        Tag(Wav, "PCM", "Mina", "Trains", 2, null);
+
+        (_db, _scanner, _tracks, _store) = OpenDb("db1");
+        _preset = new Preset
+        {
+            Name = "Test card",
+            Destination = new Destination { Kind = DestinationKind.Folder, FolderPath = _dest },
+            Selection = new Selection { All = true },
+            Profile = new ConversionProfile { MaxBitDepth = 16, MaxSampleRate = 48000 },
+        };
+        _store.SavePreset(_preset);
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private (LibraryDb, LibraryScanner, TrackRepository, SyncStore) OpenDb(string name)
+    {
+        var db = new LibraryDb(_dir.Sub(name, "library.db"));
+        new RootRepository(db).Add(_lib);
+        var scanner = new LibraryScanner(db);
+        scanner.ScanAllAsync().GetAwaiter().GetResult();
+        return (db, scanner, new TrackRepository(db), new SyncStore(db));
+    }
+
+    private static void Tag(string path, string title, string artist, string album, int track, byte[]? cover) =>
+        TestAudio.SetTags(path, t =>
+        {
+            t.Title = title; t.Performers = [artist]; t.AlbumArtists = [artist]; t.Album = album; t.Track = (uint)track; t.Year = 2020;
+        }, cover);
+
+    private string Target => Path.Combine(_dest, "Music");
+
+    private SyncPlan Plan(IStorageInfo? storage = null)
+    {
+        var lib = _tracks.GetAll();
+        var manifest = ManifestFile.LoadForSync(_store, _preset, SyncPlanner.TargetDir(_dest, _preset), lib);
+        return SyncPlanner.Plan(_preset, _dest, lib, _ => [], manifest, storage ?? new BigDisk());
+    }
+
+    private SyncEngine Engine(string? ffmpeg = null) =>
+        new(_store, new Converter(ffmpeg ?? FfmpegLocator.Require()), _dir.Sub("work"), _dir.Sub("logs")) { ManifestFlushInterval = TimeSpan.Zero };
+
+    private async Task<SyncResult> Sync(string? ffmpeg = null, CancellationToken ct = default, IProgress<SyncProgress>? progress = null)
+    {
+        var r = await Engine(ffmpeg).RunAsync(Plan(), progress, ct);
+        Assert.True(r.Failed == 0, File.ReadAllText(r.LogPath));
+        return r;
+    }
+
+    private sealed class BigDisk : IStorageInfo
+    {
+        public (long Free, long Total) Get(string path) => (100L << 30, 128L << 30);
+    }
+
+    private sealed class TinyDisk : IStorageInfo
+    {
+        public (long Free, long Total) Get(string path) => (1L << 20, 2L << 30);
+    }
+
+    private static string DestFile(string target, string rel) => Path.Combine(target, rel.Replace('/', '\\'));
+
+    // ---------------------------------------------------------------
+
+    [Fact]
+    public async Task First_sync_copies_and_converts_per_the_rules()
+    {
+        var r = await Sync();
+        Assert.Equal(4, r.Added);
+        Assert.Equal(0, r.Failed);
+
+        var hires = TagReader.Read(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.flac"));
+        Assert.Equal(AudioCodec.Flac, hires.Codec);
+        Assert.Equal(16, hires.BitDepth);
+        Assert.Equal(48000, hires.SampleRate);
+        Assert.Equal("Hi Res", hires.Title);
+        Assert.Equal("Aurora", hires.Artist);
+        Assert.Equal("Snow", hires.Album);
+        Assert.Equal(1, hires.TrackNo);
+        Assert.True(hires.HasCover);
+
+        // Copies are byte-identical to the masters.
+        Assert.Equal(File.ReadAllBytes(Cd), File.ReadAllBytes(DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac")));
+        Assert.Equal(File.ReadAllBytes(Mp3), File.ReadAllBytes(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3")));
+
+        // WAV isn't a pass-through format: converted to FLAC at the same quality, tags written by the app.
+        var pcm = TagReader.Read(DestFile(Target, "Mina/Trains (2020)/02 - PCM.flac"));
+        Assert.Equal((AudioCodec.Flac, 16, 44100, "PCM"), (pcm.Codec, pcm.BitDepth, pcm.SampleRate, pcm.Title));
+
+        // Manifest on the destination and in the DB.
+        Assert.True(File.Exists(Path.Combine(Target, ".tortunes", "manifest.json")));
+        Assert.Equal(4, _store.GetManifest(_preset.Id).Count);
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Sync_never_modifies_masters()
+    {
+        var files = Directory.GetFiles(_lib, "*", SearchOption.AllDirectories);
+        var before = files.ToDictionary(f => f, f => (File.GetLastWriteTimeUtc(f), File.ReadAllBytes(f)));
+        await Sync();
+        _preset.Selection = new Selection();
+        await Sync(); // deletes everything on the card
+        foreach (var f in files)
+        {
+            Assert.Equal(before[f].Item1, File.GetLastWriteTimeUtc(f));
+            Assert.Equal(before[f].Item2, File.ReadAllBytes(f));
+        }
+    }
+
+    [Fact]
+    public async Task Tag_only_change_updates_tags_without_reconverting()
+    {
+        await Sync();
+        var edits = new TagEditService(_scanner);
+        var hires = _tracks.GetByPath(HiRes)!;
+        await edits.ApplyAsync([hires], new TagChanges { Title = "Hi Res (Remastered)", Comment = "new" });
+
+        var plan = Plan();
+        var item = plan.Items.Single(i => i.Track?.Path == PathUtil.Normalize(HiRes));
+        Assert.Equal(PlanAction.UpdateTags, item.Action);
+        Assert.Equal(1, plan.Items.Count(i => i.Action != PlanAction.Unchanged));
+
+        // A broken ffmpeg path proves no conversion happens.
+        var r = await Engine(ffmpeg: @"C:\nonexistent\ffmpeg.exe").RunAsync(plan);
+        Assert.Equal(1, r.TagUpdates);
+        Assert.Equal(0, r.Failed);
+        var copy = TagReader.Read(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res (Remastered).flac"));
+        Assert.Equal("Hi Res (Remastered)", copy.Title);
+        Assert.Equal((16, 48000), (copy.BitDepth, copy.SampleRate));
+        Assert.False(File.Exists(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.flac"))); // old name removed
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Audio_change_re_encodes()
+    {
+        await Sync();
+        TestAudio.Make(HiRes, "flac", 96000, 24, 880, 1.5); // new audio, same file
+        Tag(HiRes, "Hi Res", "Aurora", "Snow", 1, null);
+        await _scanner.ScanAllAsync();
+
+        var plan = Plan();
+        Assert.Equal(PlanAction.Replace, plan.Items.Single(i => i.Track?.Path == PathUtil.Normalize(HiRes)).Action);
+        var r = await Engine().RunAsync(plan);
+        Assert.Equal(1, r.Replaced);
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Profile_change_re_encodes_only_affected_files()
+    {
+        await Sync();
+        _preset.Profile.MaxBitDepth = 24;
+        _preset.Profile.MaxSampleRate = 96000;
+        var plan = Plan();
+        var changed = plan.Items.Where(i => i.Action != PlanAction.Unchanged).ToList();
+        var only = Assert.Single(changed);
+        Assert.Equal(PlanAction.Replace, only.Action);
+        Assert.Equal(PathUtil.Normalize(HiRes), only.Track!.Path);
+        Assert.Equal(FileAction.Copy, only.Decision!.Action); // now within limits: copied as-is
+
+        await Engine().RunAsync(plan);
+        Assert.Equal(File.ReadAllBytes(HiRes), File.ReadAllBytes(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.flac")));
+    }
+
+    [Fact]
+    public async Task Deselecting_deletes_copies_and_empty_folders_but_keeps_the_target()
+    {
+        await Sync();
+        _preset.Selection = new Selection { Artists = ["Aurora"] };
+        var plan = Plan();
+        Assert.Equal(2, plan.Count(PlanAction.Delete));
+        var r = await Engine().RunAsync(plan);
+        Assert.Equal(2, r.Deleted);
+        Assert.False(Directory.Exists(Path.Combine(Target, "Mina")));
+        Assert.True(Directory.Exists(Target));
+        Assert.True(File.Exists(DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac")));
+    }
+
+    [Fact]
+    public async Task Deleted_master_removes_its_copy()
+    {
+        await Sync();
+        File.Delete(Mp3);
+        await _scanner.ScanAllAsync();
+        var plan = Plan();
+        var del = Assert.Single(plan.Of(PlanAction.Delete));
+        Assert.Equal("Master no longer in the library", del.Reason);
+        await Engine().RunAsync(plan);
+        Assert.False(File.Exists(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3")));
+    }
+
+    [Fact]
+    public async Task Files_the_engine_did_not_create_are_never_touched()
+    {
+        // A foreign file at exactly the path a new copy wants, and another unrelated one.
+        var squatter = DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac");
+        Directory.CreateDirectory(Path.GetDirectoryName(squatter)!);
+        File.WriteAllText(squatter, "not ours");
+        var notes = Path.Combine(Target, "notes.txt");
+        File.WriteAllText(notes, "mine");
+
+        await Sync();
+        Assert.Equal("not ours", File.ReadAllText(squatter));
+        Assert.True(File.Exists(DestFile(Target, "Aurora/Snow (2020)/02 - CD (2).flac")));
+
+        _preset.Selection = new Selection(); // remove everything the preset owns
+        await Sync();
+        Assert.Equal("not ours", File.ReadAllText(squatter));
+        Assert.Equal("mine", File.ReadAllText(notes));
+        Assert.Empty(_store.GetManifest(_preset.Id));
+    }
+
+    [Fact]
+    public async Task Missing_or_wrong_size_copies_are_repaired()
+    {
+        await Sync();
+        File.Delete(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3"));
+        File.WriteAllText(DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac"), "truncated");
+        var plan = Plan();
+        Assert.Equal(2, plan.Count(PlanAction.Repair));
+        var r = await Engine().RunAsync(plan);
+        Assert.Equal(2, r.Repaired);
+        Assert.Equal(File.ReadAllBytes(Cd), File.ReadAllBytes(DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac")));
+    }
+
+    [Fact]
+    public async Task Naming_pattern_change_moves_files_without_rewriting()
+    {
+        await Sync();
+        var before = File.GetCreationTimeUtc(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3"));
+        _preset.NamingPattern = "{AlbumArtist}/{Album}/{Track:00} {Title}.{ext}";
+        var plan = Plan();
+        Assert.Equal(4, plan.Count(PlanAction.Move));
+        var r = await Engine().RunAsync(plan);
+        Assert.Equal(4, r.Moved);
+        Assert.True(File.Exists(DestFile(Target, "Mina/Trains/01 Lossy.mp3")));
+        Assert.False(Directory.Exists(Path.Combine(Target, "Mina", "Trains (2020)")));
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Cancel_stops_cleanly_and_the_next_sync_resumes()
+    {
+        using var cts = new CancellationTokenSource();
+        var progress = new SyncProgressCanceller(cts, afterFiles: 1);
+        var r = await Engine().RunAsync(Plan(), progress, cts.Token);
+        Assert.True(r.Cancelled);
+        Assert.InRange(r.Added, 1, 3);
+        Assert.Empty(Directory.GetFiles(Target, SyncEngine.TempPrefix + "*", SearchOption.AllDirectories));
+
+        var plan = Plan();
+        Assert.Equal(4 - r.Added, plan.Count(PlanAction.Add));
+        await Engine().RunAsync(plan);
+        Assert.False(Plan().HasChanges);
+    }
+
+    private sealed class SyncProgressCanceller(CancellationTokenSource cts, int afterFiles) : IProgress<SyncProgress>
+    {
+        private int _done;
+        public void Report(SyncProgress value)
+        {
+            if (value.Event?.Status == FileStatus.Done && Interlocked.Increment(ref _done) >= afterFiles) cts.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task Leftover_temp_files_from_a_crash_are_cleaned_up()
+    {
+        Directory.CreateDirectory(Path.Combine(Target, "Aurora"));
+        var leftover = Path.Combine(Target, "Aurora", SyncEngine.TempPrefix + "deadbeef.flac");
+        File.WriteAllText(leftover, "half written");
+        await Sync();
+        Assert.False(File.Exists(leftover));
+    }
+
+    [Fact]
+    public async Task Manifest_on_the_card_survives_a_reinstall()
+    {
+        await Sync();
+        // Fresh DB, as after reinstalling the app or on another PC: links are re-made from the card's manifest.
+        var (db2, _, tracks2, store2) = OpenDb("db2");
+        store2.SavePreset(_preset);
+        var lib = tracks2.GetAll();
+        Assert.Empty(store2.GetManifest(_preset.Id));
+        var manifest = ManifestFile.LoadForSync(store2, _preset, Target, lib);
+        Assert.Equal(4, manifest.Count);
+        var plan = SyncPlanner.Plan(_preset, _dest, lib, _ => [], manifest, new BigDisk());
+        Assert.False(plan.HasChanges);
+        Assert.Equal(4, store2.GetManifest(_preset.Id).Count);
+    }
+
+    [Fact]
+    public async Task Journal_keeps_the_card_manifest_current_after_every_file()
+    {
+        // With a long flush interval the full manifest is only written at the end; the journal covers the gap.
+        var engine = new SyncEngine(_store, new Converter(FfmpegLocator.Require()), _dir.Sub("work"), _dir.Sub("logs")) { ManifestFlushInterval = TimeSpan.FromHours(1) };
+        using var cts = new CancellationTokenSource();
+        await engine.RunAsync(Plan(), new SyncProgressCanceller(cts, 2), cts.Token);
+        var doc = ManifestFile.Read(Target)!;
+        Assert.Equal(_store.GetManifest(_preset.Id).Count, doc.Entries.Count);
+    }
+
+    [Fact]
+    public void Storage_shortfall_blocks_the_sync()
+    {
+        var plan = Plan(new TinyDisk());
+        Assert.False(plan.Fits);
+        Assert.True(plan.ToAddBytes > 0);
+        Assert.True(Plan().Fits);
+    }
+
+    [Fact]
+    public void Storage_numbers_add_up()
+    {
+        var plan = Plan();
+        Assert.Equal(0, plan.SyncedBytes);
+        Assert.Equal(plan.FreeBytes - plan.ToAddBytes, plan.ProjectedFree);
+        Assert.Equal(plan.Items.Sum(i => i.EstimatedSize), plan.ToAddBytes);
+    }
+
+    [Fact]
+    public void Conversion_size_is_estimated_from_duration_and_target_format()
+    {
+        // A 5-minute 24/96 master (~100 MB) going to 16/48: duration × 16/48 stereo × typical FLAC ratio ≈ 36 MB.
+        var t = new Track { DurationMs = 300_000, Size = 100_000_000, Codec = AudioCodec.Flac, BitDepth = 24, SampleRate = 96000 };
+        var est = SyncPlanner.Estimate(t, new FileDecision(FileAction.Convert, AudioCodec.Flac, 16, 48000, ".flac", ""));
+        Assert.InRange(est, 30_000_000, 40_000_000);
+        // Copies are their master's size.
+        Assert.Equal(t.Size, SyncPlanner.Estimate(t, new FileDecision(FileAction.Copy, AudioCodec.Flac, 24, 96000, ".flac", "")));
+    }
+
+    [Theory]
+    [InlineData("../outside.flac")]
+    [InlineData("a/../../outside.flac")]
+    [InlineData("")]
+    public void Paths_outside_the_target_are_refused(string rel) =>
+        Assert.Throws<InvalidOperationException>(() => SyncEngine.SafeFull(Target, rel));
+
+    [Fact]
+    public async Task Cover_resize_option_shrinks_art_on_copies_only()
+    {
+        _preset.CoverMode = CoverMode.Resize;
+        _preset.CoverMaxPx = 300;
+        await Sync();
+        var copy = DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac");
+        var art = TagReader.ReadCover(copy)!;
+        Assert.Equal((300, 300), ImageTools.Size(art));
+        Assert.Equal((800, 800), ImageTools.Size(TagReader.ReadCover(Cd)!)); // master untouched
+    }
+}

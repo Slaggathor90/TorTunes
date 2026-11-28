@@ -1,0 +1,81 @@
+using System.Text.Json.Serialization;
+using TorTunes.Core.Models;
+
+namespace TorTunes.Sync.Models;
+
+/// <summary>A sync preset: where, what, and how (SPEC §7.1).</summary>
+public sealed class Preset
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "New preset";
+    public Destination Destination { get; set; } = new();
+    /// <summary>Folder on the destination that the preset owns, e.g. "Music". Empty = the destination root.</summary>
+    public string TargetSubfolder { get; set; } = "Music";
+    public Selection Selection { get; set; } = new();
+    public ConversionProfile Profile { get; set; } = new();
+    public CoverMode CoverMode { get; set; } = CoverMode.KeepAsIs;
+    public int CoverMaxPx { get; set; } = 500;
+    public string NamingPattern { get; set; } = PathNaming.DefaultPattern;
+    public bool ExportPlaylists { get; set; } = true;
+}
+
+public enum CoverMode { KeepAsIs, Resize }
+
+public enum DestinationKind { Folder, Volume }
+
+/// <summary>
+/// Where the preset syncs to. A removable volume is identified by its serial number, so the preset
+/// follows the card even when Windows gives it a different drive letter.
+/// </summary>
+public sealed class Destination
+{
+    public DestinationKind Kind { get; set; } = DestinationKind.Folder;
+    /// <summary>Folder kind: the absolute folder path.</summary>
+    public string FolderPath { get; set; } = "";
+    /// <summary>Volume kind: the volume serial number.</summary>
+    public uint VolumeSerial { get; set; }
+    /// <summary>Volume kind: label at the time it was chosen (for display).</summary>
+    public string VolumeLabel { get; set; } = "";
+    /// <summary>Volume kind: path below the volume root (usually empty).</summary>
+    public string VolumeRelativePath { get; set; } = "";
+
+    [JsonIgnore]
+    public string DisplayName => Kind == DestinationKind.Folder
+        ? FolderPath
+        : string.IsNullOrEmpty(VolumeLabel) ? $"Volume {VolumeSerial:X8}" : VolumeLabel;
+}
+
+/// <summary>What a preset includes (SPEC §7.2).</summary>
+public sealed class Selection
+{
+    /// <summary>Whole artists by name; includes albums added to them later.</summary>
+    public List<string> Artists { get; set; } = [];
+    /// <summary>Album keys (see <see cref="Core.Library.Grouping.AlbumKey"/>).</summary>
+    public List<string> Albums { get; set; } = [];
+    /// <summary>Individual tracks by normalized path key.</summary>
+    public List<string> Tracks { get; set; } = [];
+    /// <summary>Playlists by id; their current contents are synced.</summary>
+    public List<long> Playlists { get; set; } = [];
+    /// <summary>Albums unchecked inside a checked artist.</summary>
+    public List<string> ExcludedAlbums { get; set; } = [];
+    /// <summary>Tracks unchecked inside a checked artist or album.</summary>
+    public List<string> ExcludedTracks { get; set; } = [];
+    /// <summary>Everything in the library.</summary>
+    public bool All { get; set; }
+
+    [JsonIgnore]
+    public bool IsEmpty => !All && Artists.Count == 0 && Albums.Count == 0 && Tracks.Count == 0 && Playlists.Count == 0;
+}
+
+/// <summary>How files are converted (SPEC §7.3).</summary>
+public sealed class ConversionProfile
+{
+    /// <summary>v1 supports FLAC only.</summary>
+    public AudioCodec TargetFormat { get; set; } = AudioCodec.Flac;
+    public int MaxBitDepth { get; set; } = 24;
+    public int MaxSampleRate { get; set; } = 96000;
+    public List<AudioCodec> PassThrough { get; set; } = [AudioCodec.Flac, AudioCodec.Mp3, AudioCodec.Aac, AudioCodec.Alac];
+
+    public static readonly int[] AllowedBitDepths = [16, 24];
+    public static readonly int[] AllowedSampleRates = [44100, 48000, 88200, 96000];
+}
