@@ -35,6 +35,8 @@ public sealed class AudioEngine : IDisposable
 
     private static readonly Lock InitLock = new();
     private static bool _pluginsLoaded;
+    private static int _sharedDevice; // the BASS device shared output uses ("Default"), once initialized
+    private long _generation;         // bumped whenever the timeline restarts, so a stale output position is ignored
 
     private readonly OutputMode _mode;
     private readonly Lock _lock = new();         // guards the slot state; held only briefly (the audio thread takes it)
@@ -100,9 +102,24 @@ public sealed class AudioEngine : IDisposable
         lock (InitLock)
         {
             int device = mode == OutputMode.Shared ? -1 : 0; // 0 = "no sound": decoding only
-            if (!Bass.Init(device, 48000) && Bass.LastError != Errors.Already)
+            if (Bass.Init(device, 48000))
+            {
+                if (device == -1) _sharedDevice = Bass.CurrentDevice;
+            }
+            else if (Bass.LastError == Errors.Already && device == -1)
+            {
+                // Shared output was opened before (e.g. before switching to exclusive mode, which takes the device away
+                // from it). BASS doesn't reconnect by itself, so close it and open it fresh.
+                Bass.CurrentDevice = SharedDevice();
+                Bass.Free();
+                if (!Bass.Init(-1, 48000)) throw new PlaybackException($"Could not start audio output ({Bass.LastError}).");
+                _sharedDevice = Bass.CurrentDevice;
+                LoadPlugins();
+            }
+            else if (Bass.LastError != Errors.Already)
+            {
                 throw new PlaybackException($"Could not start audio output ({Bass.LastError}).");
-            Bass.CurrentDevice = device == -1 ? Bass.CurrentDevice : 0;
+            }
             if (!_pluginsLoaded)
             {
                 LoadPlugins();
@@ -167,7 +184,8 @@ public sealed class AudioEngine : IDisposable
                 {
                     Bass.Free();
                     _stream = 0;
-                    if (!Bass.Init(-1, 48000) && Bass.LastError != Errors.Already) return;
+                    if (!Bass.Init(-1, 48000)) return;
+                    _sharedDevice = Bass.CurrentDevice;
                     LoadPlugins();
                 }
                 CreateStream(DeviceRate());
@@ -187,11 +205,29 @@ public sealed class AudioEngine : IDisposable
 
     public int WasapiDevice { get; }
 
-    private static int DeviceRate() => Bass.GetInfo(out var info) && info.SampleRate > 0 ? info.SampleRate : 48000;
+    private static int DeviceRate()
+    {
+        Bass.CurrentDevice = SharedDevice();
+        return Bass.GetInfo(out var info) && info.SampleRate > 0 ? info.SampleRate : 48000;
+    }
+
+    /// <summary>
+    /// The real output device for shared mode. BASS remembers a "current device" per thread, and the exclusive and
+    /// test engines use device 0 ("no sound"), so shared output must always pick its device explicitly or it can end up
+    /// playing silently.
+    /// </summary>
+    private static int SharedDevice()
+    {
+        if (_sharedDevice > 0) return _sharedDevice;
+        for (int i = 1; Bass.GetDeviceInfo(i, out var d); i++)
+            if (d.IsDefault && d.IsInitialized) return _sharedDevice = i;
+        return 1;
+    }
 
     private void CreateStream(int rate)
     {
         if (_stream != 0) Bass.StreamFree(_stream);
+        Bass.CurrentDevice = _mode == OutputMode.Shared ? SharedDevice() : 0;
         var flags = BassFlags.Float;
         if (_mode != OutputMode.Shared) flags |= BassFlags.Decode;
         _stream = Bass.CreateStream(rate, Channels, flags, _streamProc);
@@ -229,7 +265,8 @@ public sealed class AudioEngine : IDisposable
             lock (_lock)
             {
                 slot.StartFrame = 0;
-                _framesProduced = 0;
+                Interlocked.Exchange(ref _framesProduced, 0);
+                Interlocked.Increment(ref _generation);
                 _timeline.Add(slot);
                 _current = slot;
                 _audible = slot;
@@ -294,7 +331,8 @@ public sealed class AudioEngine : IDisposable
                 _audible = slot;
                 _rateSwitchNext = null;
                 _endedRaised = false;
-                _framesProduced = 0;
+                Interlocked.Exchange(ref _framesProduced, 0);
+                Interlocked.Increment(ref _generation);
                 slot.StartFrame = 0;
                 slot.EndFrame = -1;
             }
@@ -309,11 +347,14 @@ public sealed class AudioEngine : IDisposable
     {
         get
         {
+            var generation = Interlocked.Read(ref _generation);
+            var heard = OutputFrame(); // before taking _lock (see OutputFrame)
             lock (_lock)
             {
                 var s = _audible;
                 if (s == null) return TimeSpan.Zero;
-                var frames = Math.Max(0, AudibleFrameLocked() - s.StartFrame);
+                if (generation != _generation) return s.StartOffset; // timeline just restarted
+                var frames = Math.Max(0, heard - s.StartFrame);
                 if (s.EndFrame >= 0) frames = Math.Min(frames, s.EndFrame - s.StartFrame);
                 var t = s.StartOffset + TimeSpan.FromSeconds(frames / (double)_rate);
                 return t > s.Duration ? s.Duration : t;
@@ -336,9 +377,10 @@ public sealed class AudioEngine : IDisposable
             }
             else
             {
-                lock (_lock)
-                    foreach (var s in _timeline.Append(_next).OfType<Slot>())
-                        Bass.ChannelSetAttribute(s.Source, ChannelAttribute.Volume, _volume);
+                List<Slot> slots;
+                lock (_lock) slots = _timeline.Append(_next).OfType<Slot>().ToList();
+                foreach (var s in slots) // outside _lock (see OutputFrame)
+                    Bass.ChannelSetAttribute(s.Source, ChannelAttribute.Volume, _volume);
             }
         }
     }
@@ -347,14 +389,17 @@ public sealed class AudioEngine : IDisposable
     public void PrepareNext()
     {
         Track? want;
+        Slot? stale = null;
         lock (_lock)
         {
             if (_current == null || !IsPlaying) return;
             want = NextTrackProvider?.Invoke();
             if (_next != null && want != null && ReferenceEquals(_next.Track, want)) return;
-            if (_next != null) { FreeLocked(_next); _next = null; }
+            stale = _next;
+            _next = null;
             _rateSwitchNext = null;
         }
+        if (stale != null) FreeSlot(stale); // outside _lock (see OutputFrame)
         if (want == null) return;
 
         if (_mode == OutputMode.Exclusive)
@@ -370,13 +415,16 @@ public sealed class AudioEngine : IDisposable
         // Open the file outside the lock so the audio thread is never kept waiting.
         var slot = Open(want);
         if (slot == null) return;
+        bool used = false;
         lock (_lock)
         {
             if (_next == null && _current != null && ReferenceEquals(NextTrackProvider?.Invoke(), want))
+            {
                 _next = slot;
-            else
-                FreeLocked(slot);
+                used = true;
+            }
         }
+        if (!used) FreeSlot(slot);
     }
 
     /// <summary>Decode mode only: pulls interleaved stereo float samples. Returns the number of floats written.</summary>
@@ -426,7 +474,7 @@ public sealed class AudioEngine : IDisposable
             {
                 unsafe { new Span<byte>((byte*)buffer + written, length - written).Clear(); }
             }
-            _framesProduced += length / FrameBytes;
+            Interlocked.Add(ref _framesProduced, length / FrameBytes);
         }
         if (advancedTo != null)
         {
@@ -448,20 +496,23 @@ public sealed class AudioEngine : IDisposable
         Track? started = null;
         bool ended = false;
         Track? rateSwitch = null;
+        if (!IsPlaying) return;
+        var generation = Interlocked.Read(ref _generation);
+        var heard = OutputFrame(); // before taking _lock (see OutputFrame)
+        var finished = new List<Slot>();
         lock (_lock)
         {
-            if (!IsPlaying || _timeline.Count == 0) return;
-            var heard = AudibleFrameLocked();
+            if (!IsPlaying || _timeline.Count == 0 || generation != _generation) return;
             var nowAudible = _timeline.LastOrDefault(s => s.StartFrame >= 0 && s.StartFrame <= heard) ?? _timeline[0];
             if (!ReferenceEquals(nowAudible, _audible))
             {
                 _audible = nowAudible;
                 started = nowAudible.Track;
-                // Free tracks that have been fully heard.
+                // Tracks that have been fully heard: take them off the timeline now, free them after the lock.
                 foreach (var old in _timeline.TakeWhile(s => s != nowAudible).ToList())
                 {
-                    FreeLocked(old);
                     _timeline.Remove(old);
+                    finished.Add(old);
                 }
             }
             var last = _timeline[^1];
@@ -473,6 +524,7 @@ public sealed class AudioEngine : IDisposable
                 if (rateSwitch == null) { ended = true; IsPlaying = false; }
             }
         }
+        foreach (var old in finished) FreeSlot(old);
         if (started != null) TrackStarted?.Invoke(started);
         if (rateSwitch != null)
         {
@@ -487,7 +539,12 @@ public sealed class AudioEngine : IDisposable
 
     // ================= helpers =================
 
-    private long AudibleFrameLocked()
+    /// <summary>
+    /// Frames the listener has heard so far on the current timeline. Must be called WITHOUT holding _lock: the audio
+    /// thread holds BASS's own lock while it waits for _lock in Fill, so asking BASS for positions while holding _lock
+    /// can deadlock (the app freezes).
+    /// </summary>
+    private long OutputFrame()
     {
         switch (_mode)
         {
@@ -496,9 +553,9 @@ public sealed class AudioEngine : IDisposable
                 return pos < 0 ? 0 : pos / FrameBytes;
             case OutputMode.Exclusive:
                 var buffered = _wasapiInit ? BassWasapi.GetData(IntPtr.Zero, (int)DataFlags.Available) : 0;
-                return Math.Max(0, _framesProduced - Math.Max(0, buffered) / FrameBytes);
+                return Math.Max(0, Interlocked.Read(ref _framesProduced) - Math.Max(0, buffered) / FrameBytes);
             default:
-                return _framesProduced;
+                return Interlocked.Read(ref _framesProduced);
         }
     }
 
@@ -608,7 +665,8 @@ public sealed class AudioEngine : IDisposable
         if (_next != null) FreeSlot(_next);
         _current = _next = _audible = null;
         _rateSwitchNext = null;
-        _framesProduced = 0;
+        Interlocked.Exchange(ref _framesProduced, 0);
+        Interlocked.Increment(ref _generation);
     }
 
     private void FreeLocked(Slot s)
