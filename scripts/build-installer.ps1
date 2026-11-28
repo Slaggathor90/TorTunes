@@ -46,7 +46,8 @@ if (-not $dotnet) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
 try {
     [IO.File]::WriteAllText("$root\$manifest", ($original -replace '(<Identity [^>]*Version=")[^"]+(")', "`${1}$version`${2}"))
     Write-Host "Package version $version"
-    & $dotnet publish src\TorTunes.App -c Release -r win-x64 -nologo `
+    # -p:Version stamps the same number into the app itself, so Settings shows which package you're running.
+    & $dotnet publish src\TorTunes.App -c Release -r win-x64 -nologo -p:Version=$version `
         -p:WindowsPackageType=MSIX -p:PackageCertificateThumbprint=$($cert.Thumbprint) -p:AppxPackageDir="$root\dist\\"
     if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 }

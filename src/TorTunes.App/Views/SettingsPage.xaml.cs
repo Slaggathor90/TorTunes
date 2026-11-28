@@ -9,6 +9,12 @@ namespace TorTunes.App.Views;
 
 public sealed partial class SettingsPage : Page
 {
+    /// <summary>
+    /// Tor's f-bombs in the build chats, counted from the transcripts. Running total:
+    /// 2026-11-28: 3 ("fucking errors and fucking windows can go suck a fucking dick") + 1 ("build the whole fucking thing").
+    /// </summary>
+    private const int FBombs = 4;
+
     private bool _loading;
 
     public SettingsPage()
@@ -47,8 +53,10 @@ public sealed partial class SettingsPage : Page
         var bass = Path.Combine(AppContext.BaseDirectory, "bass.dll");
         BassText.Text = File.Exists(bass) ? "✓ BASS audio engine (free for non-commercial use, un4seen.com)" : "✗ BASS not found next to the app. Run scripts\\get-native-deps.ps1 and rebuild.";
         DataText.Text = $"Library database: {App.Library.Db.FilePath}";
+        // The installer script stamps every package with its own version (1.0.<day>.<minute>); a dev build stays 1.0.0.
         var v = typeof(App).Assembly.GetName().Version;
-        VersionText.Text = $"TorTunes {v?.ToString(3)}";
+        VersionText.Text = v is { Build: > 0 } ? $"TorTunes {v.ToString(4)}" : $"TorTunes {v?.ToString(3)} (development build)";
+        FBombText.Text = $"{FBombs} f-bombs dropped during production";
         _loading = false;
     }
 
