@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+*.user
+.vs/
+*.suo
+
+# Bundled tools (large binaries, see README)
+tools/
+
+# Test/sync scratch
+TestResults/
+*.db
+*.db-wal
+*.db-shm
+
+# Local Claude settings
+.claude/settings.local.json

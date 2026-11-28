@@ -1,0 +1,54 @@
+# CLAUDE.md — TorTunes
+
+TorTunes is a Windows 11 desktop music library app: iTunes-style player and tag editor, with selective mirror sync to an SD card/folder that converts files when needed. **The full product spec is in `SPEC.md`. Read it before starting any milestone, and follow it.**
+
+## Owner
+
+Tor builds this with Claude Code and doesn't write C# by hand. Explain decisions briefly in plain language, keep the build working after every step, and say clearly when he needs to do something himself (install a tool, test on real hardware, pick an option).
+
+## Stack
+
+- **.NET 10 (LTS)**, C#, **WinUI 3** (Windows App SDK), MVVM with `CommunityToolkit.Mvvm`
+- **SQLite** via `Microsoft.Data.Sqlite` (Dapper is fine for queries)
+- **TagLibSharp** for reading/writing tags and embedded art
+- **ManagedBass** (BASS + BASS_FLAC + BASSWASAPI) for playback and gapless; BASS is free for non-commercial use
+- **ffmpeg** (bundled `ffmpeg.exe` under `tools/`, not committed if large; document download in README) for conversion, using `aresample` with `resampler=soxr` and `dither_method=triangular`
+- **xUnit** for tests
+
+## Solution layout
+
+```
+src/TorTunes.Core/      library DB, scanning, tags, models (no UI)
+src/TorTunes.Sync/      sync engine, conversion rules, manifest (no UI)
+src/TorTunes.Playback/  BASS wrapper, queue, gapless
+src/TorTunes.Cli/       tortunes-sync command for testing sync without the UI
+src/TorTunes.App/       WinUI 3 app
+tests/               xUnit tests per project
+```
+
+Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
+
+## Commands
+
+- Build: `dotnet build`
+- Test: `dotnet test`
+- Run app: from Visual Studio (F5) or `dotnet run --project src/TorTunes.App`
+- Sync dry run: `dotnet run --project src/TorTunes.Cli -- --preset "<name>" --dry-run`
+
+## Non-negotiable rules
+
+1. **Masters are sacred.** Only the tag editor writes to library files. Sync and conversion never modify, move or delete masters.
+2. **Sync deletes only what it created**: files listed in that preset's manifest, inside the preset's target folder. Never anything else.
+3. **Atomic writes** on the destination: write to a temp file, then rename. Update the manifest after each completed file.
+4. **Never upsample, never raise bit depth, never transcode lossy sources.** Follow SPEC §7.3 exactly.
+5. **Tag-only changes never trigger re-conversion.** Change detection uses the audio hash (SPEC §7.4).
+6. **No duplicate library rows.** Identity is the normalized absolute path; nested library roots are rejected.
+7. UI must refresh immediately after tag edits and scans; never show stale data.
+8. Long work (scanning, conversion, sync) runs off the UI thread and is cancellable.
+
+## Working style
+
+- Work milestone by milestone (SPEC §10). Finish one, with tests passing, before starting the next.
+- Write unit tests for every conversion and sync rule before wiring up UI.
+- Test sync against a throwaway folder, never a real SD card, until Tor says otherwise.
+- Prefer small, focused commits with clear messages.
