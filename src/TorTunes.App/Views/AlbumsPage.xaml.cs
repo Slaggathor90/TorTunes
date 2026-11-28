@@ -68,11 +68,46 @@ public sealed partial class AlbumsPage : Page
         CountText.Text = _albums.Count == 0 ? "" : $"{_albums.Count:N0}";
         EmptyText.Text = tracks.Count == 0 ? "Add a music folder in Settings to see your albums." : "No albums match your search.";
         EmptyText.Visibility = _albums.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Layout();
+        ShowView();
     }
+
+    private bool _asList;
+
+    /// <summary>Shows either the grid of covers or the list of albums with their songs (remembered between runs).</summary>
+    private void ShowView()
+    {
+        _asList = App.Settings.AlbumsAsList;
+        GridViewButton.IsChecked = !_asList;
+        ListViewButton.IsChecked = _asList;
+        Rows.Visibility = _asList ? Visibility.Collapsed : Visibility.Visible;
+        AlbumList.Visibility = _asList ? Visibility.Visible : Visibility.Collapsed;
+        if (_asList)
+        {
+            Rows.ItemsSource = null;
+            AlbumList.ItemsSource = _albums;
+        }
+        else
+        {
+            AlbumList.ItemsSource = null;
+            Layout();
+        }
+    }
+
+    private void SetView(bool asList)
+    {
+        if (asList == _asList) { ShowView(); return; }
+        App.Settings.AlbumsAsList = asList;
+        ShowView();
+        if (_expandedKey != null) ScrollToExpanded();
+    }
+
+    private void GridView_Click(object sender, RoutedEventArgs e) => SetView(false);
+
+    private void ListView_Click(object sender, RoutedEventArgs e) => SetView(true);
 
     private void Rows_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (_asList) return;
         int cols = ColumnsFor(e.NewSize.Width);
         if (cols != _columns) Layout();
     }
@@ -118,6 +153,12 @@ public sealed partial class AlbumsPage : Page
 
     private void ScrollToExpanded()
     {
+        if (_asList)
+        {
+            var album = _albums.FirstOrDefault(a => a.Key == _expandedKey);
+            if (album != null) DispatcherQueue.TryEnqueue(() => AlbumList.ScrollIntoView(album, ScrollIntoViewAlignment.Leading));
+            return;
+        }
         if (Rows.ItemsSource is not List<object> items) return;
         var detail = items.OfType<AlbumExpansion>().FirstOrDefault();
         if (detail == null) return;

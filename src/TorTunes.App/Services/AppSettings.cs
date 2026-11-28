@@ -65,4 +65,11 @@ public sealed class AppSettings(LibraryDb db)
         get => db.GetSetting("sync_preview") != "0";
         set => db.SetSetting("sync_preview", value ? "1" : "0");
     }
+
+    /// <summary>Albums page: show albums as one scrolling list with their songs instead of a grid of covers.</summary>
+    public bool AlbumsAsList
+    {
+        get => db.GetSetting("albums_view") == "list";
+        set => db.SetSetting("albums_view", value ? "list" : "grid");
+    }
 }

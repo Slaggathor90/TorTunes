@@ -33,13 +33,42 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,16">
-            <TextBlock Text="Albums" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
+        <Grid Margin="0,0,24,16">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="Albums" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <ToggleButton x:Name="GridViewButton" Click="GridView_Click" ToolTipService.ToolTip="Covers" AutomationProperties.Name="Show albums as covers" Padding="8,6">
+                    <FontIcon Glyph="&#xF0E2;" FontSize="14" />
+                </ToggleButton>
+                <ToggleButton x:Name="ListViewButton" Click="ListView_Click" ToolTipService.ToolTip="Albums with songs" AutomationProperties.Name="Show albums with their songs" Padding="8,6">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </ToggleButton>
+            </StackPanel>
+        </Grid>
 
         <ListView x:Name="Rows" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False"
                   ItemTemplateSelector="{StaticResource Selector}" SizeChanged="Rows_SizeChanged" Padding="0,0,24,24">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+        </ListView>
+
+        <ListView x:Name="AlbumList" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" Visibility="Collapsed" Padding="0,0,24,24">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <controls:AlbumDetail Margin="0,0,0,16" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="Padding" Value="0" />
