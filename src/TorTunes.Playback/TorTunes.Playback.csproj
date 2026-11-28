@@ -1,17 +1,28 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\TorTunes.Core\TorTunes.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="ManagedBass" Version="4.0.2" />
+    <PackageReference Include="ManagedBass.Mix" Version="4.0.2" />
+    <PackageReference Include="ManagedBass.Wasapi" Version="4.0.2" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+  <!-- Native BASS DLLs, fetched by scripts\get-native-deps.ps1 (not committed). Copied next to every exe that references this project. -->
+  <ItemGroup>
+    <None Include="..\..\tools\bass\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <Target Name="WarnMissingBass" BeforeTargets="Build" Condition="!Exists('..\..\tools\bass\bass.dll')">
+    <Warning Text="BASS DLLs missing. Run: powershell -ExecutionPolicy Bypass -File scripts\get-native-deps.ps1" />
+  </Target>
 
 </Project>

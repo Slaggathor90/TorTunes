@@ -6,6 +6,9 @@ namespace TorTunes.App;
 public partial class App : Application
 {
     public static LibraryService Library { get; private set; } = null!;
+    public static PlayerService Player { get; private set; } = null!;
+    public static AppSettings Settings { get; private set; } = null!;
+    public static Core.Library.CoverCache Covers { get; private set; } = null!;
     public static MainWindow MainWindow { get; internal set; } = null!;
 
     public static string DataFolder =>
@@ -36,8 +39,22 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Library = new LibraryService(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        Library = new LibraryService(ui);
+        Settings = new AppSettings(Library.Db);
+        Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);
+        try
+        {
+            Player = new PlayerService(ui, Settings.OutputMode) { Volume = Settings.Volume };
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            throw;
+        }
+        Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
+        MainWindow.Closed += (_, _) => { Player.Dispose(); Library.Dispose(); };
         MainWindow.Activate();
         Run(Library.StartAsync());
     }

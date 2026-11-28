@@ -1,0 +1,48 @@
+using SkiaSharp;
+
+namespace TorTunes.Core.Audio;
+
+public static class ImageTools
+{
+    /// <summary>(width, height) of an encoded image, or (0,0) if it can't be read.</summary>
+    public static (int Width, int Height) Size(byte[] data)
+    {
+        using var codec = SKCodec.Create(new SKMemoryStream(data));
+        return codec == null ? (0, 0) : (codec.Info.Width, codec.Info.Height);
+    }
+
+    /// <summary>
+    /// Scales the image so its longest side is at most <paramref name="maxPx"/> and encodes it as JPEG.
+    /// Images already small enough are returned unchanged when they are JPEG, or re-encoded otherwise.
+    /// </summary>
+    public static byte[] FitJpeg(byte[] data, int maxPx, int quality = 90, bool keepSmallOriginal = true)
+    {
+        using var codec = SKCodec.Create(new SKMemoryStream(data)) ?? throw new InvalidDataException("Not a supported image.");
+        int w = codec.Info.Width, h = codec.Info.Height;
+        bool isJpeg = codec.EncodedFormat == SKEncodedImageFormat.Jpeg;
+        if (keepSmallOriginal && isJpeg && Math.Max(w, h) <= maxPx) return data;
+
+        using var src = SKBitmap.Decode(data) ?? throw new InvalidDataException("Could not decode image.");
+        double scale = Math.Min(1.0, maxPx / (double)Math.Max(w, h));
+        int nw = Math.Max(1, (int)Math.Round(w * scale)), nh = Math.Max(1, (int)Math.Round(h * scale));
+
+        using var surface = SKSurface.Create(new SKImageInfo(nw, nh, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.White); // JPEG has no alpha: flatten onto white
+        using var img = SKImage.FromBitmap(src);
+        canvas.DrawImage(img, new SKRect(0, 0, nw, nh), new SKSamplingOptions(SKCubicResampler.Mitchell));
+        using var snap = surface.Snapshot();
+        using var encoded = snap.Encode(SKEncodedImageFormat.Jpeg, quality);
+        return encoded.ToArray();
+    }
+
+    public static string MimeType(byte[] data)
+    {
+        if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8) return "image/jpeg";
+        if (data.Length > 8 && data[0] == 0x89 && data[1] == 0x50) return "image/png";
+        if (data.Length > 12 && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') return "image/webp";
+        if (data.Length > 2 && data[0] == 'B' && data[1] == 'M') return "image/bmp";
+        if (data.Length > 3 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F') return "image/gif";
+        return "image/jpeg";
+    }
+}

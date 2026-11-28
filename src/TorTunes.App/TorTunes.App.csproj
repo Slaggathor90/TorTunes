@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TorTunes.Core\TorTunes.Core.csproj" />
+    <ProjectReference Include="..\TorTunes.Playback\TorTunes.Playback.csproj" />
+    <ProjectReference Include="..\TorTunes.Sync\TorTunes.Sync.csproj" />
   </ItemGroup>
 
   <ItemGroup>

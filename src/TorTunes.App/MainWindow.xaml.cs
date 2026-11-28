@@ -23,7 +23,31 @@ public sealed partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(Services.LibraryService.Status)) StatusText.Text = App.Library.Status;
         };
+        App.Player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Services.PlayerService.LastError) && App.Player.LastError != null)
+                ShowError(App.Player.LastError);
+        };
+
+        // Space toggles play/pause unless the user is typing.
+        var space = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Space };
+        space.Invoked += (_, a) =>
+        {
+            if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or AutoSuggestBox or RichEditBox) return;
+            App.Player.PlayPauseCommand.Execute(null);
+            a.Handled = true;
+        };
+        Content.KeyboardAccelerators.Add(space);
+        Content.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+
         Nav.SelectedItem = SongsItem;
+    }
+
+    public void ShowError(string message, string? title = null)
+    {
+        ErrorBar.Title = title ?? "";
+        ErrorBar.Message = message;
+        ErrorBar.IsOpen = true;
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

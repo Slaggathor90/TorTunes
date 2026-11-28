@@ -1,0 +1,194 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media;
+using TorTunes.Core.Models;
+using TorTunes.Playback;
+
+namespace TorTunes.App.Services;
+
+/// <summary>UI-facing wrapper around the playback controller. All properties change on the UI thread.</summary>
+public sealed partial class PlayerService : ObservableObject, IDisposable
+{
+    private readonly DispatcherQueue _ui;
+    private readonly DispatcherQueueTimer _timer;
+    private bool _suppressQueueSync;
+
+    public PlaybackController Controller { get; }
+
+    [ObservableProperty] public partial Track? CurrentTrack { get; set; }
+    [ObservableProperty] public partial bool IsPlaying { get; set; }
+    [ObservableProperty] public partial double Position { get; set; }
+    [ObservableProperty] public partial double Duration { get; set; } = 1;
+    [ObservableProperty] public partial string PositionText { get; set; } = "";
+    [ObservableProperty] public partial string RemainingText { get; set; } = "";
+    [ObservableProperty] public partial bool IsShuffle { get; set; }
+    [ObservableProperty] public partial RepeatMode Repeat { get; set; }
+    [ObservableProperty] public partial ImageSource? Cover { get; set; }
+    [ObservableProperty] public partial string? LastError { get; set; }
+
+    /// <summary>True while the user drags the seek slider (stops the timer from fighting them).</summary>
+    public bool IsSeeking { get; set; }
+
+    /// <summary>Tracks after the current one, for the Up Next list.</summary>
+    public ObservableCollection<Track> UpNext { get; } = [];
+
+    public PlayerService(DispatcherQueue ui, OutputMode mode)
+    {
+        _ui = ui;
+        try
+        {
+            Controller = new PlaybackController(mode);
+        }
+        catch (PlaybackException) when (mode == OutputMode.Exclusive)
+        {
+            Controller = new PlaybackController(OutputMode.Shared);
+        }
+
+        Controller.TrackChanged += (_, _) => _ui.TryEnqueue(OnTrackChanged);
+        Controller.StateChanged += (_, _) => _ui.TryEnqueue(() => IsPlaying = Controller.State == PlayerState.Playing);
+        Controller.Error += (_, msg) => _ui.TryEnqueue(() => LastError = msg);
+        Controller.Queue.Changed += (_, _) => _ui.TryEnqueue(SyncUpNext);
+
+        _timer = ui.CreateTimer();
+        _timer.Interval = TimeSpan.FromMilliseconds(250);
+        _timer.Tick += (_, _) => UpdatePosition();
+        _timer.Start();
+    }
+
+    public float Volume
+    {
+        get => Controller.Volume;
+        set
+        {
+            if (Math.Abs(Controller.Volume - value) < 0.0001) return;
+            Controller.Volume = value;
+            OnPropertyChanged();
+        }
+    }
+
+    // ---------- commands ----------
+
+    public void PlayTracks(IReadOnlyList<Track> tracks, int startIndex = 0)
+    {
+        if (IsShuffle) Controller.SetShuffle(false);
+        Controller.PlayTracks(tracks, startIndex);
+        if (IsShuffle) Controller.SetShuffle(true);
+    }
+
+    public void PlayNext(IEnumerable<Track> tracks)
+    {
+        if (Controller.Queue.Current == null) { PlayTracks(tracks.ToList()); return; }
+        Controller.Queue.PlayNext(tracks);
+    }
+
+    public void AddToQueue(IEnumerable<Track> tracks)
+    {
+        if (Controller.Queue.Current == null) { PlayTracks(tracks.ToList()); return; }
+        Controller.Queue.Add(tracks);
+    }
+
+    [RelayCommand] private void PlayPause() => Controller.TogglePlayPause();
+    [RelayCommand] private void Next() => Controller.Next();
+    [RelayCommand] private void Previous() => Controller.Previous();
+
+    [RelayCommand]
+    private void ToggleShuffle()
+    {
+        IsShuffle = !IsShuffle;
+        Controller.SetShuffle(IsShuffle);
+    }
+
+    [RelayCommand]
+    private void CycleRepeat()
+    {
+        Repeat = Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
+        Controller.Repeat = Repeat;
+    }
+
+    public void SeekTo(double seconds)
+    {
+        Controller.Seek(TimeSpan.FromSeconds(seconds));
+        Position = seconds;
+    }
+
+    public void PlayUpNextItem(Track t)
+    {
+        var idx = Controller.Queue.Items.ToList().FindIndex(Controller.Queue.Index + 1, x => ReferenceEquals(x, t));
+        if (idx >= 0) Controller.PlayQueueIndex(idx);
+    }
+
+    public void RemoveFromUpNext(Track t)
+    {
+        var idx = Controller.Queue.Items.ToList().FindIndex(Controller.Queue.Index + 1, x => ReferenceEquals(x, t));
+        if (idx >= 0) Controller.Queue.RemoveAt(idx);
+    }
+
+    /// <summary>Called after the user drag-reordered the Up Next list.</summary>
+    public void CommitUpNextOrder()
+    {
+        _suppressQueueSync = true;
+        try { Controller.Queue.ReplaceUpNext(UpNext.ToList()); }
+        finally { _suppressQueueSync = false; }
+    }
+
+    public void ClearUpNext() => Controller.Queue.ReplaceUpNext([]);
+
+    /// <summary>After a tag edit or rescan, swap in the fresh track objects.</summary>
+    public void RefreshTracks(IReadOnlyList<Track> all)
+    {
+        var byId = all.ToDictionary(t => t.Id);
+        Controller.Queue.UpdateTracks(byId);
+        if (CurrentTrack != null && byId.TryGetValue(CurrentTrack.Id, out var fresh) && !ReferenceEquals(fresh, CurrentTrack))
+        {
+            bool coverChanged = fresh.CoverHash != CurrentTrack.CoverHash;
+            CurrentTrack = fresh;
+            if (coverChanged) _ = LoadCoverAsync(fresh);
+        }
+    }
+
+    // ---------- internals ----------
+
+    private void OnTrackChanged()
+    {
+        var t = Controller.CurrentTrack;
+        if (t != null && App.Library.AllTracks.FirstOrDefault(x => x.Id == t.Id) is { } fresh) t = fresh;
+        CurrentTrack = t;
+        Duration = Math.Max(1, Controller.Duration.TotalSeconds);
+        UpdatePosition();
+        _ = LoadCoverAsync(t);
+        SyncUpNext();
+    }
+
+    private async Task LoadCoverAsync(Track? t)
+    {
+        Cover = t == null ? null : await CoverLoader.LoadAsync(t, 128);
+    }
+
+    private void SyncUpNext()
+    {
+        if (_suppressQueueSync) return;
+        var items = Controller.Queue.UpNext.ToList();
+        if (items.Count == UpNext.Count && items.Zip(UpNext).All(p => ReferenceEquals(p.First, p.Second))) return;
+        UpNext.Clear();
+        foreach (var t in items) UpNext.Add(t);
+    }
+
+    private void UpdatePosition()
+    {
+        if (Controller.State == PlayerState.Stopped && Controller.CurrentTrack == null) return;
+        var d = Controller.Duration.TotalSeconds;
+        if (d > 0) Duration = d;
+        var p = Controller.Position.TotalSeconds;
+        if (!IsSeeking) Position = p;
+        PositionText = Format.Time(TimeSpan.FromSeconds(p));
+        RemainingText = "-" + Format.Time(TimeSpan.FromSeconds(Math.Max(0, Duration - p)));
+    }
+
+    public void Dispose()
+    {
+        _timer.Stop();
+        Controller.Dispose();
+    }
+}

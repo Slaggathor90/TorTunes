@@ -11,9 +11,23 @@ public sealed partial class SongsPage : Page
     private string _sortKey = "Artist";
     private bool _sortDesc;
 
+    private List<Track> _items = [];
+
     public SongsPage()
     {
         InitializeComponent();
+        List.ContextFlyout = TrackMenu.Build(() => SelectedTracks, PlayFromSelection);
+    }
+
+    /// <summary>"Play" on a selection: one song plays the list from there; several play just those.</summary>
+    private void PlayFromSelection(IReadOnlyList<Track> sel)
+    {
+        if (sel.Count == 1)
+        {
+            var i = _items.IndexOf(sel[0]);
+            if (i >= 0) { App.Player.PlayTracks(_items, i); return; }
+        }
+        App.Player.PlayTracks(sel);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -37,6 +51,7 @@ public sealed partial class SongsPage : Page
     {
         var selectedIds = List.SelectedItems.Cast<Track>().Select(t => t.Id).ToHashSet();
         var items = Sort(LibraryFilter.Apply(App.Library.AllTracks, App.MainWindow.SearchText)).ToList();
+        _items = items;
         List.ItemsSource = items;
         if (selectedIds.Count > 0)
             foreach (var t in items.Where(t => selectedIds.Contains(t.Id)))
@@ -72,7 +87,11 @@ public sealed partial class SongsPage : Page
 
     private void List_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
     {
-        // Playback arrives in milestone 2.
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is Track t)
+        {
+            var i = _items.IndexOf(t);
+            if (i >= 0) App.Player.PlayTracks(_items, i);
+        }
     }
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e) => await FolderActions.AddLibraryFolderAsync(XamlRoot);
