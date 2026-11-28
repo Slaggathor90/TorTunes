@@ -104,7 +104,7 @@ public class TagEditTests : IDisposable
             Assert.Equal((1000, 1000), ImageTools.Size(art));
         }
         Assert.True(File.Exists(Path.Combine(_lib, "cover.jpg")));
-        Assert.Equal(1, _tracks.GetAll().Select(t => t.CoverHash).Distinct().Count());
+        Assert.Single(_tracks.GetAll().Select(t => t.CoverHash).Distinct());
     }
 
     [Fact]
