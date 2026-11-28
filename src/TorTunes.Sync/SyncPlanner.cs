@@ -79,9 +79,11 @@ public static class SyncPlanner
         PathUtil.Normalize(string.IsNullOrWhiteSpace(p.TargetSubfolder) ? destinationRoot : Path.Combine(destinationRoot, p.TargetSubfolder.Trim('\\', '/')));
 
     public static SyncPlan Plan(Preset preset, string destinationRoot, IReadOnlyList<Track> library,
-        Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null)
+        Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null,
+        DestinationSnapshot? snapshot = null)
     {
         var target = TargetDir(destinationRoot, preset);
+        var snap = snapshot ?? DestinationSnapshot.Take(target);
         var selected = SelectionResolver.Resolve(preset.Selection, library, playlistTracks)
             .OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -115,7 +117,7 @@ public static class SyncPlanner
         foreach (var w in wanted.Where(w => !finalPath.ContainsKey(w.Track)))
         {
             var p = w.Path;
-            for (int n = 2; claimed.Contains(SyncStore.DestKey(p)) || IsForeign(target, p, ownedPaths); n++)
+            for (int n = 2; claimed.Contains(SyncStore.DestKey(p)) || (snap.Exists(p) && !ownedPaths.Contains(SyncStore.DestKey(p))); n++)
                 p = WithSuffix(w.Path, n);
             claimed.Add(SyncStore.DestKey(p));
             finalPath[w.Track] = p;
@@ -136,13 +138,12 @@ public static class SyncPlanner
                 continue;
             }
             keptEntries.Add(e);
-            var full = Path.Combine(target, e.DestPath);
-            var fi = new FileInfo(full);
-            long existingSize = fi.Exists ? fi.Length : 0;
+            var onDisk = snap.Size(e.DestPath);
+            long existingSize = onDisk ?? 0;
             PlanAction action;
             string reason;
-            if (!fi.Exists) { action = PlanAction.Repair; reason = "Missing on destination"; }
-            else if (fi.Length != e.OutSize) { action = PlanAction.Repair; reason = "Size on destination doesn't match"; }
+            if (onDisk == null) { action = PlanAction.Repair; reason = "Missing on destination"; }
+            else if (onDisk != e.OutSize) { action = PlanAction.Repair; reason = "Size on destination doesn't match"; }
             else if (e.MasterAudioHash != t.AudioHash) { action = PlanAction.Replace; reason = "Audio changed"; }
             else if (e.ProfileHash != sig) { action = PlanAction.Replace; reason = "Profile change affects this file"; }
             else if (e.MasterTagHash != t.TagHash) { action = PlanAction.UpdateTags; reason = "Tags or art changed"; }
@@ -160,11 +161,9 @@ public static class SyncPlanner
         var libraryKeys = library.Select(t => PathUtil.Key(t.Path)).ToHashSet();
         foreach (var e in trackEntries.Where(e => !keptEntries.Contains(e)))
         {
-            var full = Path.Combine(target, e.DestPath);
-            var size = File.Exists(full) ? new FileInfo(full).Length : 0;
             items.Add(new PlanItem
             {
-                Action = PlanAction.Delete, Existing = e, DestPath = e.DestPath, ExistingSize = size,
+                Action = PlanAction.Delete, Existing = e, DestPath = e.DestPath, ExistingSize = snap.Size(e.DestPath) ?? 0,
                 Reason = !libraryKeys.Contains(e.MasterKey) ? "Master no longer in the library" : "No longer selected",
             });
         }
@@ -182,9 +181,6 @@ public static class SyncPlanner
         double bytes = seconds * d.OutSampleRate * d.OutBitDepth * 2 / 8.0 * flacRatio;
         return (long)Math.Min(bytes, Math.Max(t.Size, 1)) + 64 * 1024; // never more than the source, plus room for art/tags
     }
-
-    private static bool IsForeign(string target, string rel, HashSet<string> owned) =>
-        !owned.Contains(SyncStore.DestKey(rel)) && File.Exists(Path.Combine(target, rel));
 
     private static string WithSuffix(string rel, int n)
     {

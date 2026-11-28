@@ -21,6 +21,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public LibraryScanner Scanner { get; }
     public LibraryWatcher Watcher { get; }
     public Core.Tags.TagEditService Tags { get; }
+    public PlaylistRepository Playlists { get; }
 
     /// <summary>Current snapshot of all tracks. Replaced (never mutated) on every change.</summary>
     public IReadOnlyList<Track> AllTracks { get; private set; } = [];
@@ -39,6 +40,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Scanner = new LibraryScanner(Db);
         Watcher = new LibraryWatcher(Db, Scanner);
         Tags = new Core.Tags.TagEditService(Scanner);
+        Playlists = new PlaylistRepository(Db);
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
     }
 

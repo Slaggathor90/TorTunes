@@ -9,6 +9,7 @@ public partial class App : Application
     public static PlayerService Player { get; private set; } = null!;
     public static AppSettings Settings { get; private set; } = null!;
     public static Core.Library.CoverCache Covers { get; private set; } = null!;
+    public static SyncService Sync { get; private set; } = null!;
     public static MainWindow MainWindow { get; internal set; } = null!;
 
     public static string DataFolder =>
@@ -53,8 +54,9 @@ public partial class App : Application
             throw;
         }
         Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
+        Sync = new SyncService(ui, Library.Db, Library.Playlists);
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
-        MainWindow.Closed += (_, _) => { Player.Dispose(); Library.Dispose(); };
+        MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); };
         MainWindow.Activate();
         Run(Library.StartAsync());
     }

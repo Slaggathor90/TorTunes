@@ -35,6 +35,13 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         App.Library.Changed += OnLibraryChanged;
         App.MainWindow.SearchChanged += OnLibraryChanged;
         Refresh();
+        if (e.Parameter is long id && _items.FirstOrDefault(t => t.Id == id) is { } target)
+        {
+            // Revealed from elsewhere (e.g. the device view): select it and scroll to it.
+            List.SelectedItems.Clear();
+            List.SelectedItem = target;
+            DispatcherQueue.TryEnqueue(() => List.ScrollIntoView(target, ScrollIntoViewAlignment.Leading));
+        }
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
