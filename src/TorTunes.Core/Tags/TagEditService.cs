@@ -21,6 +21,12 @@ public sealed class TagEditService(LibraryScanner scanner)
     public bool CanUndo { get { lock (_lock) return _undo is { Count: > 0 }; } }
     public int UndoCount { get { lock (_lock) return _undo?.Count ?? 0; } }
 
+    /// <summary>Drops the undo history (after files were renamed, the old snapshots point at paths that are gone).</summary>
+    public void ForgetUndo()
+    {
+        lock (_lock) { _undo = null; _undoFolderCovers = null; }
+    }
+
     /// <summary>Prepares cover bytes per the options (resize to max N px as JPEG).</summary>
     public static byte[] PrepareCover(byte[] image, CoverOptions o) =>
         o.Resize ? ImageTools.FitJpeg(image, o.MaxPx, o.JpegQuality) : image;

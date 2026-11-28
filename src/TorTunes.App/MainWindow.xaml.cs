@@ -179,6 +179,8 @@ public sealed partial class MainWindow : Window
             _ = TagActions.EditAsync(Content.XamlRoot, src.SelectedTracks);
     }
 
+    private void Import_Click(object sender, RoutedEventArgs e) => _ = ImportActions.RunAsync(Content.XamlRoot);
+
     private void LookUpSelection()
     {
         if (ContentFrame.Content is ITrackSelectionSource { SelectedTracks.Count: > 0 } src)

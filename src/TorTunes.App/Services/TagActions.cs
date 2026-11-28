@@ -105,15 +105,17 @@ public static class TagActions
         }
     }
 
-    public static async Task EditAsync(XamlRoot root, IReadOnlyList<Track> tracks)
+    /// <summary>Opens the tag editor and saves what it returns. True if anything was saved.</summary>
+    public static async Task<bool> EditAsync(XamlRoot root, IReadOnlyList<Track> tracks)
     {
-        if (tracks.Count == 0) return;
+        if (tracks.Count == 0) return false;
         var dlg = new Views.TagEditorDialog(tracks) { XamlRoot = root };
-        if (await dlg.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary) return;
+        if (await dlg.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary) return false;
         var changes = dlg.GetChanges();
         var options = CoverOptionsFromSettings(dlg.WriteFolderCover);
-        if (dlg.MoveFeatured) await ApplyEachAsync(WithFeaturedMoved(tracks, changes), options);
-        else await ApplyAsync(tracks, changes, options);
+        return dlg.MoveFeatured
+            ? await ApplyEachAsync(WithFeaturedMoved(tracks, changes), options)
+            : await ApplyAsync(tracks, changes, options);
     }
 
     /// <summary>

@@ -94,6 +94,23 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         return root;
     }
 
+    /// <summary>Adds a library folder and waits until its songs are scanned in (used by Import).</summary>
+    public async Task<LibraryRoot> AddRootAndScanAsync(string path, IProgress<ScanProgress>? progress, CancellationToken ct)
+    {
+        var root = Roots.Add(path);
+        Watcher.Restart();
+        await Scanner.ScanRootAsync(root, progress, ct);
+        await ReloadAsync();
+        return root;
+    }
+
+    /// <summary>Reads new or moved files into the library right away (instead of waiting for the folder watcher).</summary>
+    public Task RefreshFilesAsync(IEnumerable<string> paths)
+    {
+        var list = paths.ToList();
+        return Task.Run(() => Scanner.RefreshFiles(list));
+    }
+
     public void RemoveRoot(long id)
     {
         Roots.Remove(id);

@@ -39,7 +39,26 @@
                         OpenPaneLength="230" IsPaneToggleButtonVisible="False"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItemHeader Content="Library" />
+                <!-- "Library" with a + (Import to library) on the right. Headers are normally disabled text,
+                     so this one gets its own template that can hold a button. -->
+                <NavigationViewItemHeader IsEnabled="True" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                    <NavigationViewItemHeader.Template>
+                        <ControlTemplate TargetType="NavigationViewItemHeader">
+                            <Grid Height="40" Margin="16,0,8,0">
+                                <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+                            </Grid>
+                        </ControlTemplate>
+                    </NavigationViewItemHeader.Template>
+                    <Grid Width="198">
+                        <TextBlock Text="Library" VerticalAlignment="Center" Style="{StaticResource NavigationViewItemHeaderTextStyle}"
+                                   Foreground="{ThemeResource NavigationViewItemHeaderForeground}" />
+                        <Button x:Name="ImportButton" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="7,5"
+                                Background="Transparent" BorderThickness="0" Click="Import_Click"
+                                ToolTipService.ToolTip="Import to library…" AutomationProperties.Name="Import to library">
+                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                        </Button>
+                    </Grid>
+                </NavigationViewItemHeader>
                 <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
                 <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
                 <NavigationViewItem x:Name="SongsItem" Content="Songs" Tag="songs" Icon="MusicInfo" />

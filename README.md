@@ -5,6 +5,12 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
 ## Features
 
 - **Library**: watch one or more music folders (FLAC, ALAC/AAC M4A, MP3, WAV, AIFF, Ogg, Opus). Live updates when files change, no duplicates, and nested folders are rejected. If a folder is missing (say the drive is unplugged), its songs are kept.
+- **Import to library** (the **+** next to "Library" in the left menu): pick a folder or files, or drop them in. Then choose one of three:
+  - **Copy as is** into a library folder.
+  - **Copy and convert to FLAC**: keep the original quality, or cap it at 24/96 or 16/44.1. MP3/AAC are never re-encoded, and nothing is ever raised in quality.
+  - **Add the folder as a library folder**: only for a whole folder. Single files must be copied.
+
+  Copies are named from their tags, like `Karnivool/2026 In Verses/01 Ghost.flac`. Songs already in the library are skipped. The originals can go to the Recycle Bin afterwards. You can then clean up tags with Look Up Online (one album at a time) or the tag editor, and the copied files are renamed to match the new tags.
 - **Player**: Albums grid with covers that expand in place, Artists, Songs, Playlists. Live search, a queue (Play Next / Add to Queue, drag to reorder), shuffle, repeat, and **sample-exact gapless playback**. Output is shared by default, with optional WASAPI exclusive mode.
 - **Tag editor**: edit one or many songs ("Multiple values" fields are left alone unless you type in them). Drop an image onto an album, the editor or a song selection to set the cover, with optional resizing and `cover.jpg`. Writes are atomic, and **Ctrl+Z** undoes the last edit.
 - **Look Up Online** (right-click an album or songs, or **Ctrl+L**): finds the album on MusicBrainz by name, or by how the songs sound with AcoustID, and lists every matching release (edition) with country, year, label and track count.

@@ -24,6 +24,11 @@ public sealed partial class LookupDialog : ContentDialog
     private readonly ObservableCollection<TrackRow> _rows = [];
     private readonly Dictionary<string, ReleaseDetail> _details = [];
     private readonly CancellationTokenSource _life = new();
+    private readonly TaskCompletionSource<bool> _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _saving;
+
+    /// <summary>Completes when the dialog is closed and anything it saves is saved: true if tags were written.</summary>
+    public Task<bool> Finished => _finished.Task;
     private TagReader.Extras[] _extras;
     private List<HashSet<string>>? _soundMatches; // per file: recordings AcoustID recognised
     private List<AlignSlot> _slots = [];
@@ -72,6 +77,7 @@ public sealed partial class LookupDialog : ContentDialog
 
         Loaded += OnLoaded;
         Closing += (_, _) => _life.Cancel();
+        Closed += (_, _) => { if (!_saving) _finished.TrySetResult(false); };
     }
 
     private static string MostCommon(IEnumerable<string> values) =>
@@ -638,8 +644,9 @@ public sealed partial class LookupDialog : ContentDialog
 
         var edits = rows.Select(r => (r.File!, BuildChanges(release, r, cover))).ToList();
         var options = TagActions.CoverOptionsFromSettings(FolderCoverCheck.IsChecked == true);
+        _saving = true;
         Hide();
-        await TagActions.ApplyEachAsync(edits, options);
+        _finished.TrySetResult(await TagActions.ApplyEachAsync(edits, options));
     }
 
     /// <summary>Writes only the found artwork to every song in the dialog; no other tag is touched.</summary>
@@ -669,8 +676,9 @@ public sealed partial class LookupDialog : ContentDialog
             return;
         }
         var options = TagActions.CoverOptionsFromSettings(FolderCoverCheck.IsChecked == true);
+        _saving = true;
         Hide();
-        await TagActions.ApplyAsync(_files, new TagChanges { Cover = cover }, options);
+        _finished.TrySetResult(await TagActions.ApplyAsync(_files, new TagChanges { Cover = cover }, options));
     }
 
     private void FeatCheck_Click(object sender, RoutedEventArgs e)
