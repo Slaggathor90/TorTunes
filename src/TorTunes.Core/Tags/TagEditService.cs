@@ -26,17 +26,37 @@ public sealed class TagEditService(LibraryScanner scanner)
         o.Resize ? ImageTools.FitJpeg(image, o.MaxPx, o.JpegQuality) : image;
 
     public Task<TagEditResult> ApplyAsync(IReadOnlyList<Track> tracks, TagChanges changes, CoverOptions? coverOptions = null,
+        IProgress<int>? progress = null, CancellationToken ct = default) =>
+        ApplyEachAsync(tracks.Select(t => (t, changes)).ToList(), coverOptions, progress, ct);
+
+    /// <summary>
+    /// Applies a different set of changes to each track (the online lookup gives every song its own title and number),
+    /// as one batch that a single Undo reverts.
+    /// </summary>
+    public Task<TagEditResult> ApplyEachAsync(IReadOnlyList<(Track Track, TagChanges Changes)> edits, CoverOptions? coverOptions = null,
         IProgress<int>? progress = null, CancellationToken ct = default) => Task.Run(() =>
     {
-        if (changes.IsEmpty || tracks.Count == 0) return new TagEditResult(0, []);
+        edits = edits.Where(e => !e.Changes.IsEmpty).ToList();
+        if (edits.Count == 0) return new TagEditResult(0, []);
         var o = coverOptions ?? new CoverOptions();
-        if (changes.Cover != null) changes.Cover = PrepareCover(changes.Cover, o);
+        // Resize each distinct cover image once, however many files it goes into.
+        var prepared = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
+        foreach (var (_, c) in edits)
+        {
+            if (c.Cover == null) continue;
+            if (!prepared.TryGetValue(c.Cover, out var ready))
+            {
+                prepared[c.Cover] = ready = PrepareCover(c.Cover, o);
+                prepared[ready] = ready; // the same TagChanges object may be shared by many tracks
+            }
+            c.Cover = ready;
+        }
 
         var snapshots = new List<TagSnapshot>();
         var errors = new List<(string, string)>();
         var done = new List<string>();
         int i = 0;
-        foreach (var t in tracks)
+        foreach (var (t, changes) in edits)
         {
             if (ct.IsCancellationRequested) break;
             try
@@ -54,15 +74,17 @@ public sealed class TagEditService(LibraryScanner scanner)
         }
 
         var folderCovers = new List<(string, byte[]?)>();
-        if (changes.Cover != null && o.WriteFolderCover)
+        if (o.WriteFolderCover)
         {
-            foreach (var dir in tracks.Select(t => Path.GetDirectoryName(t.Path)!).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var (dir, cover) in edits.Where(e => e.Changes.Cover != null)
+                         .Select(e => (Dir: Path.GetDirectoryName(e.Track.Path)!, e.Changes.Cover!))
+                         .DistinctBy(x => x.Dir, StringComparer.OrdinalIgnoreCase))
             {
                 var p = Path.Combine(dir, "cover.jpg");
                 try
                 {
                     folderCovers.Add((p, File.Exists(p) ? File.ReadAllBytes(p) : null));
-                    var jpg = ImageTools.FitJpeg(changes.Cover, o.Resize ? o.MaxPx : 100_000, o.JpegQuality);
+                    var jpg = ImageTools.FitJpeg(cover, o.Resize ? o.MaxPx : 100_000, o.JpegQuality);
                     WriteFileAtomically(p, jpg);
                 }
                 catch (Exception ex) { errors.Add((p, ex.Message)); }

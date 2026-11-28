@@ -146,4 +146,40 @@ public class TagEditTests : IDisposable
         Assert.Equal(bytes, File.ReadAllBytes(t.Path));
         Assert.Single(Directory.GetFiles(_lib));
     }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public async Task Per_file_changes_with_label_and_ids_apply_as_one_batch_and_undo(string kind, string ext)
+    {
+        var ts = await Library(("1" + ext, kind, "a", "x"), ("2" + ext, kind, "b", "x"));
+        var cover = TestAudio.MakePng(_dir.Path, 1200, "blue");
+        var edits = ts.Select((t, i) => (t, new TagChanges
+        {
+            Title = $"Song {i + 1}", TrackNo = i + 1, TrackTotal = 2, Publisher = "V2", Album = "Silent Alarm",
+            MusicBrainzReleaseId = "6ecc1689-b60a-4eb3-9a21-d9e162b55e25", MusicBrainzTrackId = $"rec-{i + 1}", Cover = cover,
+        })).ToList();
+
+        var r = await _edits.ApplyEachAsync(edits, new CoverOptions(MaxPx: 500));
+        Assert.Empty(r.Errors);
+        Assert.Equal(2, _edits.UndoCount);
+        var after = _tracks.GetAll().OrderBy(t => t.Path).ToList();
+        Assert.Equal(["Song 1", "Song 2"], after.Select(t => t.Title));
+        Assert.Equal([1, 2], after.Select(t => t.TrackNo));
+        Assert.All(after, t => Assert.True(t.HasCover));
+        Assert.Single(after.Select(t => t.CoverHash).Distinct());
+        Assert.Equal((500, 500), ImageTools.Size(TagReader.ReadCover(after[0].Path)!));
+        var extras = TagReader.ReadExtras(after[1].Path);
+        Assert.Equal("V2", extras.Publisher);
+        Assert.Equal("6ecc1689-b60a-4eb3-9a21-d9e162b55e25", extras.MusicBrainzReleaseId);
+        Assert.Equal("rec-2", extras.MusicBrainzTrackId);
+        Assert.Equal(ts[0].AudioHash, after[0].AudioHash);
+
+        var u = await _edits.UndoAsync();
+        Assert.Empty(u.Errors);
+        var undone = _tracks.GetAll().OrderBy(t => t.Path).ToList();
+        Assert.Equal(ts.Select(t => t.Title), undone.Select(t => t.Title));
+        Assert.All(undone, t => Assert.False(t.HasCover));
+        Assert.Equal("", TagReader.ReadExtras(undone[0].Path).Publisher);
+        Assert.Equal("", TagReader.ReadExtras(undone[0].Path).MusicBrainzReleaseId);
+    }
 }

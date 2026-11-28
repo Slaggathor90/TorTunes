@@ -19,6 +19,16 @@ public sealed class TagChanges
     public string? Composer { get; set; }
     public string? Comment { get; set; }
 
+    /// <summary>Record label (shown as "Publisher").</summary>
+    public string? Publisher { get; set; }
+
+    // MusicBrainz identifiers, written by the online lookup so later lookups (and other apps) can find the exact release.
+    public string? MusicBrainzReleaseId { get; set; }
+    public string? MusicBrainzReleaseGroupId { get; set; }
+    public string? MusicBrainzTrackId { get; set; }
+    public string? MusicBrainzArtistId { get; set; }
+    public string? MusicBrainzReleaseArtistId { get; set; }
+
     /// <summary>New front cover (already resized if wanted). Replaces existing art.</summary>
     public byte[]? Cover { get; set; }
 
@@ -28,5 +38,6 @@ public sealed class TagChanges
     public bool IsEmpty =>
         Title == null && Artist == null && AlbumArtist == null && Album == null && Year == null && Genre == null &&
         TrackNo == null && TrackTotal == null && DiscNo == null && DiscTotal == null && Composer == null &&
-        Comment == null && Cover == null && !RemoveCover;
+        Comment == null && Publisher == null && MusicBrainzReleaseId == null && MusicBrainzReleaseGroupId == null &&
+        MusicBrainzTrackId == null && MusicBrainzArtistId == null && MusicBrainzReleaseArtistId == null && Cover == null && !RemoveCover;
 }

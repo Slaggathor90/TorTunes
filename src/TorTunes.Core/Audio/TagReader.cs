@@ -79,6 +79,16 @@ public static class TagReader
         return pic is { Data.Count: > 0 } ? pic.Data.Data : null;
     }
 
+    /// <summary>Tags the library doesn't keep in its database, read on demand (by the online lookup).</summary>
+    public sealed record Extras(string Publisher, string MusicBrainzReleaseId, string MusicBrainzTrackId);
+
+    public static Extras ReadExtras(string path)
+    {
+        using var f = TagLib.File.Create(new ReadOnlyFileAbstraction(path), TagLib.ReadStyle.None);
+        var t = Tags.TagWriter.ExtendedTag(f);
+        return new Extras(t.Publisher ?? "", t.MusicBrainzReleaseId ?? "", t.MusicBrainzTrackId ?? "");
+    }
+
     /// <summary>Hash of all editable tag fields plus the cover. Changes when tags or art change.</summary>
     public static string ComputeTagHash(Track t)
     {
