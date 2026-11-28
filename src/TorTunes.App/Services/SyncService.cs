@@ -99,22 +99,61 @@ public sealed partial class SyncService : ObservableObject, IDisposable
     public IReadOnlyList<Preset> PresetsIncluding(IReadOnlyList<Track> tracks) =>
         Presets.Where(p => { var inc = Included(p); return tracks.Any(t => inc.Contains(t.Id)); }).ToList();
 
-    public async Task<SyncResult> RunAsync(SyncPlan plan, IProgress<SyncProgress> progress, CancellationToken ct)
+    /// <summary>The running sync, or the last one until it's dismissed. Shown by the device page whenever you're on it.</summary>
+    [ObservableProperty] public partial SyncSession? Session { get; set; }
+
+    /// <summary>Raised on the UI thread when a sync finishes (completed, stopped or failed).</summary>
+    public event EventHandler<SyncSession>? SyncFinished;
+
+    /// <summary>
+    /// Starts a sync in the background and returns right away. Progress, the Stop button and the result live in the
+    /// returned session, so they survive navigating away from the device page. Must be called on the UI thread.
+    /// </summary>
+    public SyncSession Start(SyncPlan plan)
     {
         if (SyncingPresetId != null) throw new InvalidOperationException("A sync is already running.");
+        var session = new SyncSession(plan.Preset.Id, plan.Preset.Name);
+        Session = session;
         SyncingPresetId = plan.Preset.Id;
+        var progress = new Progress<SyncProgress>(session.Report); // created on the UI thread, so reports arrive there
+        _ = RunAsync(plan, session, progress);
+        return session;
+    }
+
+    private async Task RunAsync(SyncPlan plan, SyncSession session, IProgress<SyncProgress> progress)
+    {
+        SyncResult? result = null;
+        string? error = null;
         try
         {
             var ffmpeg = FfmpegLocator.Find();
             if (ffmpeg == null && plan.Items.Any(i => i.NeedsConversion))
                 throw new FileNotFoundException("ffmpeg.exe is needed to convert files. Install it with: winget install Gyan.FFmpeg");
             var engine = new SyncEngine(Store, new Converter(ffmpeg ?? "ffmpeg.exe"));
-            return await Task.Run(() => engine.RunAsync(plan, progress, ct), CancellationToken.None);
+            result = await Task.Run(() => engine.RunAsync(plan, progress, session.Token), CancellationToken.None);
         }
-        finally
+        catch (Exception ex)
         {
-            SyncingPresetId = null;
+            App.LogError(ex);
+            error = ex.Message;
         }
+        // Let the last progress reports (queued on the UI thread) land before the final state.
+        await Task.Yield();
+        SyncingPresetId = null;
+        session.Finish(result, error);
+        _includedCache = null;
+
+        var win = App.MainWindow;
+        if (result == null) win.ShowError(error ?? "Unknown error", $"Sync of \"{session.PresetName}\" failed");
+        else if (result.Failed > 0) win.ShowError($"{result.Failed} files couldn't be synced. See the log for details.", $"\"{session.PresetName}\" finished with errors");
+        else win.ShowInfo($"\"{session.PresetName}\": {result.Summary}");
+        SyncFinished?.Invoke(this, session);
+    }
+
+    /// <summary>Hides a finished sync's progress panel.</summary>
+    public void Dismiss(SyncSession s)
+    {
+        if (!s.IsRunning && ReferenceEquals(Session, s)) Session = null;
     }
 
     public void Dispose() => _poll.Stop();

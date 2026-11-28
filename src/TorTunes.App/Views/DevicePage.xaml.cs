@@ -21,16 +21,14 @@ public sealed partial class DevicePage : Page
     private List<ContentRow> _contents = [];
     private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private int _planVersion;
-    private CancellationTokenSource? _syncCts;
-    private string? _lastLog;
-    private readonly ObservableCollection<ProgressRow> _progressRows = [];
-    private readonly Dictionary<PlanItem, ProgressRow> _progressByItem = [];
+    private SyncSession? _session; // the sync shown in the progress panel (owned by App.Sync)
+
+    private bool SyncRunningHere => _session is { IsRunning: true };
 
     public DevicePage()
     {
         InitializeComponent();
         Tree.ItemsSource = _rows;
-        ProgressList.ItemsSource = _progressRows;
         _saveTimer.Tick += async (_, _) =>
         {
             _saveTimer.Stop();
@@ -47,6 +45,8 @@ public sealed partial class DevicePage : Page
         App.Sync.ConnectionChanged += OnConnectionChanged;
         App.Library.Changed += OnLibraryChanged;
         App.Sync.Playlists.Changed += OnLibraryChanged;
+        App.Sync.SyncFinished += OnSyncFinished;
+        AttachSession(App.Sync.Session); // a sync started earlier keeps showing its progress here
         UpdateHeader();
         BuildTree();
         await RefreshPlanAsync(newSnapshot: true);
@@ -57,6 +57,9 @@ public sealed partial class DevicePage : Page
         App.Sync.ConnectionChanged -= OnConnectionChanged;
         App.Library.Changed -= OnLibraryChanged;
         App.Sync.Playlists.Changed -= OnLibraryChanged;
+        App.Sync.SyncFinished -= OnSyncFinished;
+        if (_session != null) _session.PropertyChanged -= Session_PropertyChanged;
+        _session = null;
         if (_saveTimer.IsEnabled) { _saveTimer.Stop(); App.Sync.Save(_preset); }
     }
 
@@ -68,7 +71,7 @@ public sealed partial class DevicePage : Page
 
     private async void OnLibraryChanged(object? sender, EventArgs e)
     {
-        if (_syncCts != null) return; // don't rebuild under a running sync
+        if (SyncRunningHere || App.Sync.SyncingPresetId == _preset.Id) return; // don't rebuild under a running sync
         BuildTree();
         await RefreshPlanAsync();
     }
@@ -86,7 +89,7 @@ public sealed partial class DevicePage : Page
         var p = _preset.Profile;
         DestText.Text = $"{where}  ·  FLAC, max {p.MaxBitDepth}-bit / {p.MaxSampleRate / 1000.0:0.#} kHz" +
                         (_preset.CoverMode == CoverMode.Resize ? $"  ·  covers ≤ {_preset.CoverMaxPx} px" : "");
-        SyncButton.IsEnabled = connected && _syncCts == null && App.Sync.SyncingPresetId == null;
+        SyncButton.IsEnabled = connected && App.Sync.SyncingPresetId == null;
     }
 
     // ---------------- selection tree ----------------
@@ -297,83 +300,65 @@ public sealed partial class DevicePage : Page
         await RunSyncAsync(plan);
     }
 
-    private async Task RunSyncAsync(SyncPlan plan)
+    private Task RunSyncAsync(SyncPlan plan)
     {
-        _syncCts = new CancellationTokenSource();
-        _progressRows.Clear();
-        _progressByItem.Clear();
+        AttachSession(App.Sync.Start(plan));
+        UpdateHeader();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Shows a sync's progress panel (a running one, or one that finished while you were elsewhere).</summary>
+    private void AttachSession(SyncSession? s)
+    {
+        if (_session != null) _session.PropertyChanged -= Session_PropertyChanged;
+        _session = s != null && s.PresetId == _preset.Id ? s : null;
+        if (_session == null)
+        {
+            ProgressPanel.Visibility = Visibility.Collapsed;
+            ContentsPanel.Visibility = Visibility.Visible;
+            return;
+        }
+        _session.PropertyChanged += Session_PropertyChanged;
+        ProgressList.ItemsSource = _session.Rows;
         ContentsPanel.Visibility = Visibility.Collapsed;
         ProgressPanel.Visibility = Visibility.Visible;
-        CancelButton.Visibility = Visibility.Visible;
-        CancelButton.IsEnabled = true;
-        DoneButton.Visibility = ViewLogButton.Visibility = Visibility.Collapsed;
-        ProgressTitle.Text = $"Syncing \"{_preset.Name}\"…";
-        OverallProgress.Value = 0;
         OverallProgress.IsIndeterminate = false;
-        UpdateHeader();
-
-        var progress = new Progress<SyncProgress>(p =>
-        {
-            OverallProgress.Maximum = Math.Max(1, p.Total);
-            OverallProgress.Value = p.Done;
-            CurrentFileText.Text = p.CurrentFile == null ? $"{p.Done} of {p.Total}" : $"{p.Done} of {p.Total} · {p.CurrentFile}";
-            if (p.Event is not { } ev) return;
-            if (!_progressByItem.TryGetValue(ev.Item, out var row))
-            {
-                row = new ProgressRow { Path = ev.Item.DestPath };
-                _progressByItem[ev.Item] = row;
-                _progressRows.Insert(0, row);
-                if (_progressRows.Count > 1000) _progressRows.RemoveAt(_progressRows.Count - 1);
-            }
-            row.Activity = ev.Status == FileStatus.Done && ev.ActualSize > 0 ? $"{ev.Activity} · {Format.Bytes(ev.ActualSize)}" : ev.Activity;
-            row.Glyph = ev.Status switch { FileStatus.Started => "", FileStatus.Done => "", FileStatus.Failed => "", _ => "" };
-            row.Error = ev.Error;
-        });
-
-        try
-        {
-            var r = await App.Sync.RunAsync(plan, progress, _syncCts.Token);
-            _lastLog = r.LogPath;
-            ProgressTitle.Text = r.Cancelled ? "Sync cancelled" : r.Failed > 0 ? "Sync finished with errors" : "Sync complete";
-            CurrentFileText.Text = r.Summary;
-            OverallProgress.Value = OverallProgress.Maximum;
-            if (r.Failed > 0) App.MainWindow.ShowError($"{r.Failed} files couldn't be synced. See the log for details.", "Sync finished with errors");
-            else App.MainWindow.ShowInfo(r.Summary, "View log", () => OpenLog(r.LogPath));
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            ProgressTitle.Text = "Sync failed";
-            CurrentFileText.Text = ex.Message;
-            App.MainWindow.ShowError(ex.Message, "Sync failed");
-        }
-        finally
-        {
-            _syncCts = null;
-            CancelButton.Visibility = Visibility.Collapsed;
-            DoneButton.Visibility = Visibility.Visible;
-            ViewLogButton.Visibility = _lastLog != null ? Visibility.Visible : Visibility.Collapsed;
-            UpdateHeader();
-            await RefreshPlanAsync(newSnapshot: true);
-        }
+        ShowSession();
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e)
+    private void Session_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ShowSession();
+
+    private void ShowSession()
     {
-        _syncCts?.Cancel();
-        CancelButton.IsEnabled = false;
-        ProgressTitle.Text = "Stopping after the current file…";
+        if (_session is not { } s) return;
+        ProgressTitle.Text = s.Title;
+        CurrentFileText.Text = s.Status;
+        OverallProgress.Maximum = s.Total;
+        OverallProgress.Value = s.Done;
+        CancelButton.Visibility = s.IsRunning ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.IsEnabled = s.IsRunning && !s.StopRequested;
+        DoneButton.Visibility = s.IsRunning ? Visibility.Collapsed : Visibility.Visible;
+        ViewLogButton.Visibility = !s.IsRunning && s.LogPath != null ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private async void OnSyncFinished(object? sender, SyncSession s)
+    {
+        if (s.PresetId != _preset.Id) return;
+        UpdateHeader();
+        await RefreshPlanAsync(newSnapshot: true);
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _session?.Stop();
 
     private void Done_Click(object sender, RoutedEventArgs e)
     {
-        ProgressPanel.Visibility = Visibility.Collapsed;
-        ContentsPanel.Visibility = Visibility.Visible;
+        if (_session != null) App.Sync.Dismiss(_session);
+        AttachSession(null);
     }
 
     private void ViewLog_Click(object sender, RoutedEventArgs e)
     {
-        if (_lastLog != null) OpenLog(_lastLog);
+        if (_session?.LogPath is { } path) OpenLog(path);
     }
 
     // ---------------- logs & settings ----------------
