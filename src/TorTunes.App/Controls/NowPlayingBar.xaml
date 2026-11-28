@@ -89,10 +89,22 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <local:EqMeter x:Name="QueueNowMeter" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1">
+                                <Border Width="52" Height="52" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE8D6;" FontSize="18" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <Image x:Name="QueueNowCover" Stretch="UniformToFill" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="Now playing" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                    <TextBlock x:Name="QueueNowTitle" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <local:EqMeter x:Name="QueueNowMeter" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="QueueNowTitle" Grid.Column="1" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
                                     <TextBlock x:Name="QueueNowArtist" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </Grid>

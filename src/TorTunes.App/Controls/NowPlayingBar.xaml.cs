@@ -72,6 +72,7 @@ public sealed partial class NowPlayingBar : UserControl
         QueueEmpty.Visibility = P.UpNext.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         QueueNowRow.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible;
         QueueNowMeter.Track = t;
+        QueueNowCover.Source = P.Cover;
         QueueNowTitle.Text = t?.DisplayTitle ?? "";
         QueueNowArtist.Text = t?.GroupArtist ?? "";
         UpdatePosition();
