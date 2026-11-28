@@ -42,8 +42,21 @@ public sealed class PlanItem
     public bool NeedsConversion => Action is PlanAction.Add or PlanAction.Replace or PlanAction.Repair && Decision?.Action == FileAction.Convert;
 }
 
+/// <summary>A playlist exported to the destination as .m3u8 (SPEC §7.1).</summary>
+public sealed class PlanPlaylist
+{
+    public long Id { get; init; }
+    public string Name { get; init; } = "";
+    /// <summary>Path relative to the target folder, e.g. "Playlists/Road trip.m3u8".</summary>
+    public string DestPath { get; init; } = "";
+    public IReadOnlyList<Track> Tracks { get; init; } = [];
+    public PlanAction Action { get; init; }
+    public ManifestEntry? Existing { get; init; }
+}
+
 public sealed class SyncPlan
 {
+    public List<PlanPlaylist> Playlists { get; init; } = [];
     public required Preset Preset { get; init; }
     public required string TargetDir { get; init; }
     public required List<PlanItem> Items { get; init; }
@@ -68,7 +81,7 @@ public sealed class SyncPlan
     public long OtherBytes => Math.Max(0, TotalBytes - FreeBytes - SyncedBytes);
     public long ProjectedFree => FreeBytes + ToRemoveBytes - ToAddBytes;
     public bool Fits => ProjectedFree >= Margin;
-    public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged);
+    public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged) || Playlists.Any(p => p.Action != PlanAction.Unchanged);
     public long NetChange => ToAddBytes - ToRemoveBytes;
 }
 
@@ -80,7 +93,7 @@ public static class SyncPlanner
 
     public static SyncPlan Plan(Preset preset, string destinationRoot, IReadOnlyList<Track> library,
         Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null,
-        DestinationSnapshot? snapshot = null)
+        DestinationSnapshot? snapshot = null, Func<long, string?>? playlistName = null)
     {
         var target = TargetDir(destinationRoot, preset);
         var snap = snapshot ?? DestinationSnapshot.Take(target);
@@ -168,9 +181,71 @@ public static class SyncPlanner
             });
         }
 
+        var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
+
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
-        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Manifest = manifest, FreeBytes = free, TotalBytes = total };
+        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Manifest = manifest, FreeBytes = free, TotalBytes = total };
     }
+
+    public const string PlaylistFolder = "Playlists";
+
+    private static List<PlanPlaylist> PlanPlaylists(Preset preset, string target, List<PlanItem> items, List<ManifestEntry> manifest,
+        DestinationSnapshot snap, Func<long, IReadOnlyList<Track>> playlistTracks, Func<long, string?>? playlistName)
+    {
+        var result = new List<PlanPlaylist>();
+        var existing = manifest.Where(e => e.Kind == EntryKind.Playlist).ToList();
+        var owned = manifest.Select(e => SyncStore.DestKey(e.DestPath)).ToHashSet();
+        var used = new HashSet<string>();
+
+        // Where each master will be on the destination after this sync.
+        var planned = items.Where(i => i.Action != PlanAction.Delete && i.Track != null)
+            .ToDictionary(i => PathUtil.Key(i.Track!.Path), i => i.DestPath);
+
+        if (preset.ExportPlaylists)
+        {
+            foreach (var id in preset.Selection.Playlists.Distinct())
+            {
+                var name = playlistName?.Invoke(id) ?? $"Playlist {id}";
+                var tracks = playlistTracks(id);
+                var prev = existing.FirstOrDefault(e => e.MasterRelPath == PlaylistKey(id));
+                var safe = PathNaming.Sanitize(name, 100);
+                var baseRel = $"{PlaylistFolder}/{(safe.Length > 0 ? safe : "Playlist")}.m3u8";
+                var rel = baseRel;
+                for (int k = 2; used.Contains(SyncStore.DestKey(rel)) ||
+                                (snap.Exists(rel) && !owned.Contains(SyncStore.DestKey(rel))); k++)
+                    rel = baseRel[..^5] + $" ({k}).m3u8";
+                used.Add(SyncStore.DestKey(rel));
+
+                var hash = PlaylistHash(PlaylistContent(target, rel, tracks, planned));
+                PlanAction action;
+                if (prev == null) action = PlanAction.Add;
+                else if (!string.Equals(prev.DestPath, rel, StringComparison.OrdinalIgnoreCase) || prev.ProfileHash != hash || snap.Size(prev.DestPath) != prev.OutSize)
+                    action = PlanAction.Replace;
+                else action = PlanAction.Unchanged;
+                result.Add(new PlanPlaylist { Id = id, Name = name, DestPath = rel, Tracks = tracks, Action = action, Existing = prev });
+            }
+        }
+
+        var keep = result.Select(p => p.Existing).OfType<ManifestEntry>().ToHashSet();
+        foreach (var e in existing.Where(e => !keep.Contains(e)))
+            result.Add(new PlanPlaylist { Name = Path.GetFileNameWithoutExtension(e.DestPath), DestPath = e.DestPath, Action = PlanAction.Delete, Existing = e });
+        return result;
+    }
+
+    public static string PlaylistKey(long id) => $"playlist:{id}";
+
+    /// <summary>The .m3u8 text: paths relative to the playlist file, for tracks that are (or will be) on the destination.</summary>
+    public static string PlaylistContent(string target, string playlistRel, IReadOnlyList<Track> tracks, IReadOnlyDictionary<string, string> destByMasterKey)
+    {
+        var playlistDir = Path.GetDirectoryName(Path.Combine(target, playlistRel.Replace('/', '\\')))!;
+        var entries = tracks
+            .Where(t => destByMasterKey.ContainsKey(PathUtil.Key(t.Path)))
+            .Select(t => (Path.Combine(target, destByMasterKey[PathUtil.Key(t.Path)].Replace('/', '\\')), (Track?)t));
+        return M3u8.Write(entries, playlistDir);
+    }
+
+    public static string PlaylistHash(string content) =>
+        Convert.ToHexStringLower(System.IO.Hashing.XxHash64.Hash(System.Text.Encoding.UTF8.GetBytes(content)));
 
     /// <summary>Converted files: duration × typical FLAC bitrate for the target format. Copies: the master's size.</summary>
     public static long Estimate(Track t, FileDecision d)

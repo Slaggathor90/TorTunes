@@ -14,11 +14,12 @@ public sealed record SyncFileEvent(PlanItem Item, FileStatus Status, string Acti
 public sealed record SyncProgress(int Done, int Total, long BytesWritten, string? CurrentFile, SyncFileEvent? Event);
 
 public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Moved, int Repaired, int Deleted, int Failed,
-    bool Cancelled, TimeSpan Duration, string LogPath)
+    bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0)
 {
     public string Summary =>
         Cancelled ? $"Cancelled. {Done} files done{(Failed > 0 ? $", {Failed} failed" : "")}." :
         $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
+        (Playlists > 0 ? $", {Playlists} playlist{(Playlists == 1 ? "" : "s")} updated" : "") +
         (Failed > 0 ? $", {Failed} failed" : "") + $" in {Duration:mm\\:ss}.";
 
     public int Done => Added + Replaced + TagUpdates + Moved + Repaired + Deleted;
@@ -87,7 +88,7 @@ public sealed class SyncEngine
             lastFlush.Restart();
         }
 
-        int added = 0, replaced = 0, tags = 0, moved = 0, repaired = 0, deleted = 0, failed = 0;
+        int added = 0, replaced = 0, tags = 0, moved = 0, repaired = 0, deleted = 0, failed = 0, playlistsDone = 0;
         long bytes = 0;
         var todo = plan.Items.Where(i => i.Action != PlanAction.Unchanged).ToList();
         int total = todo.Count, done = 0;
@@ -222,6 +223,10 @@ public sealed class SyncEngine
             }
 
             if (ct.IsCancellationRequested) cancelled = true;
+
+            // 4. Playlists, built from what actually ended up on the destination.
+            if (!cancelled)
+                playlistsDone = SyncPlaylists(plan, manifest, ref failed, Log);
         }
         finally
         {
@@ -229,11 +234,71 @@ public sealed class SyncEngine
             try { Directory.Delete(work, recursive: true); } catch { }
         }
 
-        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath);
+        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath, playlistsDone);
         Log(result.Summary);
         _store.FinishRun(runId, result.Summary, cancelled, failed);
         Report(null);
         return result;
+    }
+
+    /// <summary>Writes, updates and removes exported .m3u8 files. Same safety rules as tracks.</summary>
+    private int SyncPlaylists(SyncPlan plan, Dictionary<string, ManifestEntry> manifest, ref int failed, Action<string> log)
+    {
+        var target = plan.TargetDir;
+        var destByMaster = manifest.Values.Where(e => e.Kind == EntryKind.Track && e.MasterKey.Length > 0)
+            .GroupBy(e => e.MasterKey).ToDictionary(g => g.Key, g => g.First().DestPath);
+        int changed = 0;
+
+        foreach (var p in plan.Playlists)
+        {
+            try
+            {
+                if (p.Action == PlanAction.Delete)
+                {
+                    DeleteOwned(plan.Preset.Id, target, p.Existing!, manifest);
+                    log($"- {p.DestPath} (playlist no longer selected)");
+                    changed++;
+                    continue;
+                }
+
+                var content = SyncPlanner.PlaylistContent(target, p.DestPath, p.Tracks, destByMaster);
+                var hash = SyncPlanner.PlaylistHash(content);
+                var final = SafeFull(target, p.DestPath);
+                var key = SyncStore.DestKey(p.DestPath);
+                var prev = p.Existing;
+                if (prev != null && SyncStore.DestKey(prev.DestPath) == key && prev.ProfileHash == hash &&
+                    File.Exists(final) && new FileInfo(final).Length == prev.OutSize)
+                    continue;
+                if (File.Exists(final) && !manifest.ContainsKey(key))
+                    throw new IOException($"\"{p.DestPath}\" already exists and wasn't created by TorTunes; it was left alone.");
+
+                Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+                var tmp = Path.Combine(Path.GetDirectoryName(final)!, TempPrefix + Guid.NewGuid().ToString("N")[..12] + ".m3u8");
+                File.WriteAllText(tmp, content, new System.Text.UTF8Encoding(false));
+                var entry = new ManifestEntry
+                {
+                    Kind = EntryKind.Playlist, DestPath = p.DestPath, MasterRelPath = SyncPlanner.PlaylistKey(p.Id),
+                    ProfileHash = hash, Action = "playlist", OutCodec = "M3U8", OutSize = new FileInfo(tmp).Length, SyncedAt = DateTime.UtcNow,
+                };
+                ManifestFile.Begin(target, entry);
+                File.Move(tmp, final, overwrite: true);
+                var old = prev != null && SyncStore.DestKey(prev.DestPath) != key ? prev.DestPath : null;
+                Commit(plan.Preset.Id, target, manifest, entry, old);
+                if (old != null)
+                {
+                    var oldFull = SafeFull(target, old);
+                    if (File.Exists(oldFull)) File.Delete(oldFull);
+                }
+                log($"+ {p.DestPath} [playlist, {p.Tracks.Count} songs]");
+                changed++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                log($"! {p.DestPath}: {ex.Message}");
+            }
+        }
+        return changed;
     }
 
     private static string Activity(PlanItem item) => item.Action switch

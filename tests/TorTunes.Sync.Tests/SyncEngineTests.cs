@@ -79,8 +79,11 @@ public class SyncEngineTests : IDisposable
     private SyncPlan Plan(IStorageInfo? storage = null)
     {
         var lib = _tracks.GetAll();
+        var byId = lib.ToDictionary(t => t.Id);
+        var playlists = new PlaylistRepository(_db);
         var manifest = ManifestFile.LoadForSync(_store, _preset, SyncPlanner.TargetDir(_dest, _preset), lib);
-        return SyncPlanner.Plan(_preset, _dest, lib, _ => [], manifest, storage ?? new BigDisk());
+        return SyncPlanner.Plan(_preset, _dest, lib, id => playlists.GetTracks(id, byId), manifest, storage ?? new BigDisk(),
+            playlistName: id => playlists.Get(id)?.Name);
     }
 
     private SyncEngine Engine(string? ffmpeg = null) =>
@@ -382,6 +385,67 @@ public class SyncEngineTests : IDisposable
     [InlineData("")]
     public void Paths_outside_the_target_are_refused(string rel) =>
         Assert.Throws<InvalidOperationException>(() => SyncEngine.SafeFull(Target, rel));
+
+    [Fact]
+    public async Task Selected_playlists_are_exported_as_m3u8_and_kept_current()
+    {
+        var repo = new PlaylistRepository(_db);
+        var mp3 = _tracks.GetByPath(Mp3)!;
+        var hires = _tracks.GetByPath(HiRes)!;
+        var cd = _tracks.GetByPath(Cd)!;
+        var list = repo.Create("Road: Trip?", [mp3.Id, hires.Id]);
+        _preset.Selection = new Selection { Playlists = [list.Id] };
+
+        var r = await Sync();
+        Assert.Equal(2, r.Added);
+        Assert.Equal(1, r.Playlists);
+        var file = Path.Combine(Target, "Playlists", "Road_ Trip_.m3u8");
+        Assert.Equal("#EXTM3U\n#EXTINF:1,Mina - Lossy\n../Mina/Trains (2020)/01 - Lossy.mp3\n#EXTINF:2,Aurora - Hi Res\n../Aurora/Snow (2020)/01 - Hi Res.flac\n",
+            File.ReadAllText(file));
+        foreach (var e in M3u8.Load(file)) Assert.True(File.Exists(e.Path), e.Path);
+        Assert.False(Plan().HasChanges);
+
+        // Reorder and add: the playlist file follows, the new song is copied.
+        repo.SetItems(list.Id, [hires.Id, cd.Id, mp3.Id]);
+        var plan = Plan();
+        Assert.Equal(PlanAction.Replace, plan.Playlists.Single().Action);
+        r = await Engine().RunAsync(plan);
+        Assert.Equal(1, r.Added);
+        Assert.StartsWith("#EXTM3U\n#EXTINF:2,Aurora - Hi Res\n", File.ReadAllText(file));
+
+        // Rename: new file, old one removed.
+        repo.Rename(list.Id, "Commute");
+        await Sync();
+        Assert.False(File.Exists(file));
+        Assert.True(File.Exists(Path.Combine(Target, "Playlists", "Commute.m3u8")));
+
+        // Deselect: playlist file and its songs removed, folder cleaned up.
+        _preset.Selection = new Selection();
+        await Sync();
+        Assert.False(Directory.Exists(Path.Combine(Target, "Playlists")));
+        Assert.Empty(_store.GetManifest(_preset.Id));
+    }
+
+    [Fact]
+    public async Task Playlist_export_never_overwrites_a_foreign_file_and_can_be_turned_off()
+    {
+        var repo = new PlaylistRepository(_db);
+        var list = repo.Create("Mine", [_tracks.GetByPath(Mp3)!.Id]);
+        var foreign = Path.Combine(Target, "Playlists", "Mine.m3u8");
+        Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
+        File.WriteAllText(foreign, "my own playlist");
+        _preset.Selection = new Selection { Playlists = [list.Id] };
+
+        await Sync();
+        Assert.Equal("my own playlist", File.ReadAllText(foreign));
+        Assert.True(File.Exists(Path.Combine(Target, "Playlists", "Mine (2).m3u8")));
+
+        _preset.ExportPlaylists = false;
+        await Sync();
+        Assert.False(File.Exists(Path.Combine(Target, "Playlists", "Mine (2).m3u8")));
+        Assert.Equal("my own playlist", File.ReadAllText(foreign));
+        Assert.True(File.Exists(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3"))); // songs still synced
+    }
 
     [Fact]
     public async Task Cover_resize_option_shrinks_art_on_copies_only()

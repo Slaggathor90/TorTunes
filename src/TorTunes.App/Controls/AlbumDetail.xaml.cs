@@ -64,7 +64,8 @@ public sealed partial class AlbumDetail : UserControl
 
     private IReadOnlyList<Track> SelectedOrAll()
     {
-        var sel = ListA.SelectedItems.Concat(ListB.SelectedItems).Cast<Track>().ToList();
+        var picked = ListA.SelectedItems.Concat(ListB.SelectedItems).Cast<Track>().ToHashSet();
+        var sel = (_album?.Tracks ?? []).Where(picked.Contains).ToList();
         return sel.Count > 0 ? sel : _album?.Tracks ?? [];
     }
 

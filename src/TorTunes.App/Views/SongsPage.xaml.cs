@@ -52,7 +52,15 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
 
     private void OnLibraryChanged(object? sender, EventArgs e) => Refresh();
 
-    public IReadOnlyList<Track> SelectedTracks => List.SelectedItems.Cast<Track>().ToList();
+    /// <summary>Selected songs in list order (not click order).</summary>
+    public IReadOnlyList<Track> SelectedTracks
+    {
+        get
+        {
+            var sel = List.SelectedItems.Cast<Track>().ToHashSet();
+            return _items.Where(sel.Contains).ToList();
+        }
+    }
 
     private void Refresh()
     {

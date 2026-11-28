@@ -55,7 +55,12 @@ public sealed partial class MainWindow : Window
 
         TrackMenu.Extensions.Add(tracks => TrackMenu.Item(tracks.Count == 1 ? "Get Info" : $"Get Info ({tracks.Count} songs)", "",
             () => _ = TagActions.EditAsync(Content.XamlRoot, tracks)));
+        TrackMenu.Extensions.Add(PlaylistActions.Menu);
+        TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ContentFrame.Content == page
+            ? TrackMenu.Item("Remove from Playlist", "", () => page.Remove(tracks))
+            : null);
         TrackMenu.Extensions.Add(PresetsMenu);
+        App.Library.Playlists.Changed += (_, _) => DispatcherQueue.TryEnqueue(RebuildSidebar);
 
         App.Sync.PresetsChanged += (_, _) => RebuildSidebar();
         App.Sync.ConnectionChanged += (_, _) => RebuildSidebar();
@@ -94,6 +99,12 @@ public sealed partial class MainWindow : Window
 
         void Add(object item) { _dynamicItems.Add(item); Nav.MenuItems.Add(item); }
 
+        Add(new NavigationViewItemHeader { Content = "Playlists" });
+        foreach (var pl in App.Library.Playlists.GetAll())
+            Add(new NavigationViewItem { Content = pl.Name, Tag = "playlist:" + pl.Id, Icon = new FontIcon { Glyph = "" } });
+        Add(new NavigationViewItem { Content = "New playlist…", Tag = "newplaylist", Icon = new FontIcon { Glyph = "" } });
+        Add(new NavigationViewItem { Content = "Import .m3u8…", Tag = "importplaylist", Icon = new FontIcon { Glyph = "" } });
+
         Add(new NavigationViewItemHeader { Content = "Devices" });
         foreach (var p in App.Sync.Presets)
         {
@@ -128,6 +139,12 @@ public sealed partial class MainWindow : Window
         dlg.ApplyTo(preset);
         App.Sync.Save(preset);
         Reveal("preset:" + preset.Id, preset.Id);
+    }
+
+    private async Task NewPlaylistAsync()
+    {
+        var p = await PlaylistActions.NewAsync();
+        if (p != null) Reveal("playlist:" + p.Id, p.Id);
     }
 
     /// <summary>Shows a track's master in the Songs list (from the device view or elsewhere).</summary>
@@ -198,17 +215,21 @@ public sealed partial class MainWindow : Window
         _pendingParameter = null;
         if (args.SelectedItem is not NavigationViewItem item) return;
         var tag = item.Tag as string;
-        if (tag == "newpreset")
+        if (tag is "newpreset" or "newplaylist" or "importplaylist")
         {
-            // Not a page: open the dialog and go back to where we were.
+            // Not pages: run the command and keep the previous page selected.
             _suppressNav = true;
-            Nav.SelectedItem = args.SelectedItem == item && _lastPageItem != null ? _lastPageItem : AlbumsItem;
+            Nav.SelectedItem = _lastPageItem ?? AlbumsItem;
             _suppressNav = false;
-            _ = NewPresetAsync();
+            _ = tag switch
+            {
+                "newpreset" => NewPresetAsync(),
+                "newplaylist" => NewPlaylistAsync(),
+                _ => PlaylistActions.ImportAsync(),
+            };
             return;
         }
         _lastPageItem = item;
-        if (tag?.StartsWith("preset:") == true) parameter ??= tag["preset:".Length..];
         NavigateTo(tag, parameter);
     }
 
@@ -222,9 +243,11 @@ public sealed partial class MainWindow : Window
             "albums" => typeof(AlbumsPage),
             "artists" => typeof(ArtistsPage),
             _ when tag?.StartsWith("preset:") == true => typeof(DevicePage),
+            _ when tag?.StartsWith("playlist:") == true => typeof(PlaylistPage),
             _ => typeof(SongsPage),
         };
         if (page == typeof(DevicePage)) parameter ??= tag!["preset:".Length..];
+        if (page == typeof(PlaylistPage)) parameter ??= long.Parse(tag!["playlist:".Length..]);
         ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
     }
 

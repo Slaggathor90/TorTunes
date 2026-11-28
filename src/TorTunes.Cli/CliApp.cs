@@ -86,7 +86,7 @@ public static class CliApp
         var byId = library.ToDictionary(t => t.Id);
         var target = SyncPlanner.TargetDir(root, preset);
         var manifest = ManifestFile.LoadForSync(store, preset, target, library);
-        var plan = SyncPlanner.Plan(preset, root, library, id => playlists.GetTracks(id, byId), manifest);
+        var plan = SyncPlanner.Plan(preset, root, library, id => playlists.GetTracks(id, byId), manifest, playlistName: id => playlists.Get(id)?.Name);
 
         PrintPlan(plan, verbose || dryRun);
         if (!plan.Fits)
