@@ -33,11 +33,26 @@ New-Item -ItemType Directory -Force dist | Out-Null
 Export-Certificate -Cert $cert -FilePath "dist\TorTunes.cer" | Out-Null
 
 # 3. Build and sign the package
+# Every build gets a higher package version (1.0.<day>.<minute>) so Windows accepts it as an update.
+# The manifest in git stays at 1.0.0.0; it's only changed for the duration of the build.
+$manifest = "src\TorTunes.App\Package.appxmanifest"
+$original = [IO.File]::ReadAllText("$root\$manifest")
+$now = Get-Date
+$day = [int]($now.Date - [datetime]'2026-01-01').TotalDays
+$minute = [int]$now.TimeOfDay.TotalMinutes
+$version = "1.0.$day.$minute"
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
-& $dotnet publish src\TorTunes.App -c Release -r win-x64 -nologo `
-    -p:WindowsPackageType=MSIX -p:PackageCertificateThumbprint=$($cert.Thumbprint) -p:AppxPackageDir="$root\dist\\"
-if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+try {
+    [IO.File]::WriteAllText("$root\$manifest", ($original -replace '(<Identity [^>]*Version=")[^"]+(")', "`${1}$version`${2}"))
+    Write-Host "Package version $version"
+    & $dotnet publish src\TorTunes.App -c Release -r win-x64 -nologo `
+        -p:WindowsPackageType=MSIX -p:PackageCertificateThumbprint=$($cert.Thumbprint) -p:AppxPackageDir="$root\dist\\"
+    if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+}
+finally {
+    [IO.File]::WriteAllText("$root\$manifest", $original)
+}
 $msix = Get-ChildItem dist -Recurse -Filter *.msix | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $msix) { throw "No .msix was produced." }
 Copy-Item $msix.FullName "dist\TorTunes.msix" -Force
@@ -50,6 +65,7 @@ if ($Install) {
         Write-Host "Trusting the TorTunes certificate (Windows will ask for administrator permission)..."
         Start-Process powershell -Verb RunAs -Wait -ArgumentList "-NoProfile -Command Import-Certificate -FilePath '$root\dist\TorTunes.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople"
     }
-    Add-AppxPackage -Path "dist\TorTunes.msix" -ForceUpdateFromAnyVersion
+    # Closes TorTunes if it's running, then updates it (your library and settings are kept).
+    Add-AppxPackage -Path "dist\TorTunes.msix" -ForceUpdateFromAnyVersion -ForceApplicationShutdown
     Write-Host "TorTunes is installed. Find it in the Start menu."
 }
