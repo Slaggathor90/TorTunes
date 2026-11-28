@@ -79,7 +79,7 @@ public sealed partial class AlbumDetail : UserControl
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (ctrl || shift) return;
         _syncingSelection = true;
-        (sender == ListA ? ListB : ListA).SelectedItems.Clear();
+        (ReferenceEquals(sender, ListA) ? ListB : ListA).SelectedItems.Clear();
         _syncingSelection = false;
     }
 

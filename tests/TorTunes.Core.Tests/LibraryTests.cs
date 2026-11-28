@@ -128,6 +128,23 @@ public class LibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task Unavailable_library_folder_keeps_its_songs()
+    {
+        var lib = MakeLibrary();
+        _roots.Add(lib);
+        await _scanner.ScanAllAsync();
+        var moved = lib + "_unplugged";
+        Directory.Move(lib, moved); // simulates the drive being disconnected
+        var r = await _scanner.ScanAllAsync();
+        Assert.Equal(0, r.Removed);
+        Assert.Single(r.Errors);
+        Assert.Equal(3, _tracks.Count());
+        Directory.Move(moved, lib);
+        r = await _scanner.ScanAllAsync();
+        Assert.Equal(3, r.Unchanged);
+    }
+
+    [Fact]
     public async Task Scanning_never_modifies_masters()
     {
         var lib = MakeLibrary();

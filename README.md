@@ -1,0 +1,89 @@
+# TorTunes
+
+A Windows 11 music library app: an iTunes-style player and tag editor, plus one-click mirror sync of a chosen part of the library to an SD card or folder, converting only when the source is higher quality than the device needs. The full spec is in [SPEC.md](SPEC.md).
+
+## Features
+
+- **Library**: watch one or more music folders (FLAC, ALAC/AAC M4A, MP3, WAV, AIFF, Ogg, Opus). Live updates when files change, no duplicates, and nested folders are rejected. If a folder is missing (say the drive is unplugged), its songs are kept.
+- **Player**: Albums grid with covers that expand in place, Artists, Songs, Playlists. Live search, a queue (Play Next / Add to Queue, drag to reorder), shuffle, repeat, and **sample-exact gapless playback**. Output is shared by default, with optional WASAPI exclusive mode.
+- **Tag editor**: edit one or many songs ("Multiple values" fields are left alone unless you type in them). Drop an image onto an album, the editor or a song selection to set the cover, with optional resizing and `cover.jpg`. Writes are atomic, and **Ctrl+Z** undoes the last edit.
+- **Sync presets**: destination (cards are recognised by serial number, so a changed drive letter doesn't matter), a selection tree, and a conversion profile.
+  - Lossy files are always copied as they are.
+  - Lossless files above the limits become FLAC at the highest same-family rate under the limit (for example 24/96 → 16/48), using soxr resampling and triangular dither. Nothing is ever upsampled.
+  - A preview shows the changes first, a storage bar shows the space, a live progress panel runs during the sync, and logs are kept.
+  - The engine only ever deletes files it created itself.
+- **Playlists**: create, reorder, import and export `.m3u8`, and copy them to the device alongside the songs.
+
+## Setup on a new PC
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+winget install Gyan.FFmpeg
+winget install Git.Git
+powershell -ExecutionPolicy Bypass -File scripts\get-native-deps.ps1   # downloads BASS into tools\
+```
+
+BASS ([un4seen.com](https://www.un4seen.com)) is free for non-commercial use. It isn't committed to git; the script fetches it.
+
+If Windows refuses to load the built DLLs ("An Application Control policy has blocked this file"), Smart App Control is on. Turn it off in *Windows Security → App & browser control → Smart App Control*.
+
+## Build, test, run
+
+```powershell
+dotnet build
+dotnet test
+dotnet run --project src/TorTunes.App
+```
+
+To try things on fake data without touching your real library:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\make-sample-library.ps1 -Out C:\Temp\SampleMusic
+$env:TORTUNES_DB = "C:\Temp\tortunes-test\library.db"   # any path: a separate database
+dotnet run --project src/TorTunes.Cli -- library add C:\Temp\SampleMusic
+dotnet run --project src/TorTunes.Cli -- library scan
+dotnet run --project src/TorTunes.App
+```
+
+## Command line (`tortunes-sync`)
+
+```powershell
+dotnet run --project src/TorTunes.Cli -- preset add --name "Test" --dest C:\Temp\FakeCard --all --max-bits 16 --max-rate 48000
+dotnet run --project src/TorTunes.Cli -- --preset "Test" --dry-run    # show what would happen
+dotnet run --project src/TorTunes.Cli -- --preset "Test"              # sync
+dotnet run --project src/TorTunes.Cli -- preset list
+dotnet run --project src/TorTunes.Cli -- --help
+```
+
+## Installer
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1            # builds dist\TorTunes.msix
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Install   # also trusts the certificate and installs
+```
+
+The package is signed with a personal certificate (`CN=TorTunes`) created on first run. Installing needs that certificate trusted on the PC once, which takes administrator permission. ffmpeg and BASS are bundled inside the package.
+
+## Where things are stored
+
+| What | Where |
+|---|---|
+| Library database, settings, presets, manifests | `%LOCALAPPDATA%\TorTunes\library.db` |
+| Cover thumbnails | `%LOCALAPPDATA%\TorTunes\covers\` |
+| Sync logs | `%LOCALAPPDATA%\TorTunes\logs\` |
+| App error log | `%LOCALAPPDATA%\TorTunes\errors.log` |
+| Copy of a preset's manifest | `{device}\Music\.tortunes\manifest.json` (hidden) |
+
+When installed from the MSIX, Windows keeps the app's `%LOCALAPPDATA%` files inside the package's own data folder.
+
+## Project layout
+
+```
+src/TorTunes.Core/      library DB, scanning, tags, audio hash, covers, playlists (no UI)
+src/TorTunes.Sync/      conversion rules, planner, sync engine, manifest (no UI)
+src/TorTunes.Playback/  BASS engine, queue, gapless (no UI)
+src/TorTunes.Cli/       tortunes-sync
+src/TorTunes.App/       WinUI 3 app
+tests/                  xUnit tests (real audio generated with ffmpeg; sync runs against temp folders)
+scripts/                dependency download, sample library, installer
+```

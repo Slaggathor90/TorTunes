@@ -56,7 +56,7 @@ public sealed partial class MainWindow : Window
         TrackMenu.Extensions.Add(tracks => TrackMenu.Item(tracks.Count == 1 ? "Get Info" : $"Get Info ({tracks.Count} songs)", "",
             () => _ = TagActions.EditAsync(Content.XamlRoot, tracks)));
         TrackMenu.Extensions.Add(PlaylistActions.Menu);
-        TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ContentFrame.Content == page
+        TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ReferenceEquals(ContentFrame.Content, page)
             ? TrackMenu.Item("Remove from Playlist", "", () => page.Remove(tracks))
             : null);
         TrackMenu.Extensions.Add(PresetsMenu);
@@ -266,9 +266,26 @@ public sealed partial class MainWindow : Window
 
     private object? _pendingParameter;
 
+    private DispatcherTimer? _searchTimer;
+
+    /// <summary>Filters after a short pause in typing so big libraries stay smooth.</summary>
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        SearchText = sender.Text ?? "";
-        SearchChanged?.Invoke(this, EventArgs.Empty);
+        if (_searchTimer == null)
+        {
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+            _searchTimer.Tick += (_, _) =>
+            {
+                _searchTimer.Stop();
+                var text = SearchBox.Text ?? "";
+                if (text == SearchText) return;
+                SearchText = text;
+                SearchChanged?.Invoke(this, EventArgs.Empty);
+            };
+        }
+        _searchTimer.Stop();
+        if (string.IsNullOrEmpty(sender.Text)) { _searchTimer.Interval = TimeSpan.FromMilliseconds(1); }
+        else _searchTimer.Interval = TimeSpan.FromMilliseconds(180);
+        _searchTimer.Start();
     }
 }

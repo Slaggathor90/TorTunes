@@ -15,7 +15,11 @@ public enum OutputMode
     Decode,
 }
 
-public sealed class PlaybackException(string message) : Exception(message);
+/// <summary>A playback failure. <see cref="IsOutputError"/> means the audio device, not the file, is the problem.</summary>
+public sealed class PlaybackException(string message, bool isOutputError = false) : Exception(message)
+{
+    public bool IsOutputError { get; } = isOutputError;
+}
 
 /// <summary>
 /// BASS-based player with sample-exact gapless playback.
@@ -471,7 +475,7 @@ public sealed class AudioEngine : IDisposable
                 break;
             case OutputMode.Exclusive:
                 if (!_wasapiInit && !InitWasapi(_rate))
-                    throw new PlaybackException($"Exclusive mode is not available on this device ({Bass.LastError}).");
+                    throw new PlaybackException($"Exclusive mode is not available on this device ({Bass.LastError}). Switch back to shared output in Settings.", isOutputError: true);
                 BassWasapi.Start();
                 break;
         }
@@ -517,7 +521,7 @@ public sealed class AudioEngine : IDisposable
 
         // Device can't do this rate exclusively: use its preferred rate and resample.
         if (!BassWasapi.Init(WasapiDevice, 0, Channels, WasapiInitFlags.Exclusive | WasapiInitFlags.AutoFormat | WasapiInitFlags.EventDriven, 0.1f, 0, _wasapiProc))
-            throw new PlaybackException($"Exclusive mode is not available on this device ({Bass.LastError}).");
+            throw new PlaybackException($"Exclusive mode is not available on this device ({Bass.LastError}). Switch back to shared output in Settings.", isOutputError: true);
         _wasapiInit = true;
         CreateStream(BassWasapi.Info.Frequency);
     }

@@ -22,8 +22,9 @@ public sealed class PlaybackController : IDisposable
     /// <summary>Raised (on a background thread) when a track can't be played.</summary>
     public event EventHandler<string>? Error;
 
-    public PlaybackController(OutputMode mode = OutputMode.Shared)
+    public PlaybackController(OutputMode mode = OutputMode.Shared, int wasapiDevice = -1)
     {
+        _wasapiDevice = wasapiDevice;
         _engine = CreateEngine(mode);
         Queue.Changed += (_, _) =>
         {
@@ -36,7 +37,7 @@ public sealed class PlaybackController : IDisposable
 
     private AudioEngine CreateEngine(OutputMode mode)
     {
-        var e = new AudioEngine(mode);
+        var e = new AudioEngine(mode, _wasapiDevice);
         e.NextTrackProvider = () => Queue.PeekNext(auto: true);
         e.Advanced += _ =>
         {
@@ -53,14 +54,17 @@ public sealed class PlaybackController : IDisposable
         return e;
     }
 
-    /// <summary>Switches between shared and exclusive output, keeping the current track and position.</summary>
-    public void SetOutputMode(OutputMode mode)
+    private int _wasapiDevice;
+
+    /// <summary>Switches output mode and/or exclusive-mode device, keeping the current track and position.</summary>
+    public void SetOutputMode(OutputMode mode, int wasapiDevice = -1)
     {
-        if (mode == _engine.Mode) return;
+        if (mode == _engine.Mode && wasapiDevice == _wasapiDevice) return;
         var track = CurrentTrack;
         var pos = _engine.Position;
         var wasPlaying = State == PlayerState.Playing;
         _engine.Dispose();
+        _wasapiDevice = wasapiDevice;
         _engine = CreateEngine(mode);
         _engine.Volume = _volume;
         if (track != null && wasPlaying) PlayCurrent(pos);
@@ -91,6 +95,12 @@ public sealed class PlaybackController : IDisposable
                 _engine.Play(t, startAt);
                 SetState(PlayerState.Playing);
                 return;
+            }
+            catch (PlaybackException ex) when (ex.IsOutputError)
+            {
+                // The device is the problem, not the file: don't skip through the queue.
+                Error?.Invoke(this, ex.Message);
+                break;
             }
             catch (PlaybackException ex)
             {

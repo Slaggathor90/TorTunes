@@ -16,3 +16,7 @@ TestResults/
 
 # Local Claude settings
 .claude/settings.local.json
+
+# Installer output
+dist/
+AppPackages/

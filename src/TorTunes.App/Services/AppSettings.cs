@@ -19,6 +19,13 @@ public sealed class AppSettings(LibraryDb db)
         set => db.SetSetting("output_mode", value == OutputMode.Exclusive ? "exclusive" : "shared");
     }
 
+    /// <summary>Exclusive mode: WASAPI device index, -1 = default device.</summary>
+    public int WasapiDevice
+    {
+        get => int.TryParse(db.GetSetting("wasapi_device"), out var v) ? v : -1;
+        set => db.SetSetting("wasapi_device", value.ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Tag editor: also write cover.jpg into the album folder when embedding art.</summary>
     public bool WriteFolderCover
     {

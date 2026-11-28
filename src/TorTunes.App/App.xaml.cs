@@ -46,7 +46,7 @@ public partial class App : Application
         Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);
         try
         {
-            Player = new PlayerService(ui, Settings.OutputMode) { Volume = Settings.Volume };
+            Player = new PlayerService(ui, Settings.OutputMode, Settings.WasapiDevice) { Volume = Settings.Volume };
         }
         catch (Exception ex)
         {

@@ -34,6 +34,9 @@ Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
 - Test: `dotnet test`
 - Run app: from Visual Studio (F5) or `dotnet run --project src/TorTunes.App`
 - Sync dry run: `dotnet run --project src/TorTunes.Cli -- --preset "<name>" --dry-run`
+- First-time setup: `powershell -ExecutionPolicy Bypass -File scripts\get-native-deps.ps1` (BASS DLLs into `tools\`, not committed)
+- Installer: `powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1` → `dist\TorTunes.msix`
+- Test against fake data: `scripts\make-sample-library.ps1 -Out <folder>` and set `TORTUNES_DB` to a throwaway database path
 
 ## Non-negotiable rules
 

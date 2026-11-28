@@ -6,14 +6,32 @@
     xmlns:models="using:TorTunes.Core.Models"
     Background="Transparent">
 
+    <Page.Resources>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="0,12,0,0" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+    </Page.Resources>
+
     <ScrollViewer>
-        <StackPanel Padding="24,8,24,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
+        <StackPanel Padding="24,8,24,24" Spacing="10" MaxWidth="900" HorizontalAlignment="Left">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
 
-            <TextBlock Text="Library folders" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            <!-- Library -->
+            <TextBlock Text="Library folders" Style="{StaticResource Section}" />
+            <TextBlock Style="{StaticResource Hint}"
                        Text="Folders TorTunes watches. Your music files here are the masters: TorTunes only changes them when you edit tags." />
-
             <ListView x:Name="RootsList" SelectionMode="None" BorderThickness="1" CornerRadius="8"
                       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <ListView.ItemTemplate>
@@ -31,12 +49,63 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-
+            <TextBlock x:Name="NoRoots" Text="No folders yet." Style="{StaticResource Hint}" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Content="Add folder…" Style="{StaticResource AccentButtonStyle}" Click="AddRoot_Click" />
                 <Button Content="Rescan" Click="Rescan_Click" />
                 <Button Content="Full rescan" Click="FullRescan_Click" ToolTipService.ToolTip="Re-read every file, even unchanged ones" />
             </StackPanel>
+
+            <!-- Playback -->
+            <TextBlock Text="Playback" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <RadioButtons x:Name="OutputMode" Header="Audio output" SelectionChanged="Output_Changed">
+                        <RadioButton Content="Shared (normal; other apps can play sound too)" />
+                        <RadioButton Content="Exclusive (WASAPI; bit-perfect, plays each track at its own sample rate)" />
+                    </RadioButtons>
+                    <ComboBox x:Name="DeviceBox" Header="Exclusive mode device" MinWidth="360" SelectionChanged="Device_Changed" />
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="In exclusive mode TorTunes takes over the device while playing, and switching between tracks with different sample rates can't be gapless." />
+                </StackPanel>
+            </Border>
+
+            <!-- Tag editor -->
+            <TextBlock Text="Cover art in the tag editor" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <ToggleSwitch x:Name="ResizeToggle" Header="Resize images when embedding" Toggled="Resize_Toggled" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <NumberBox x:Name="MaxPxBox" Header="Max size (px)" Minimum="200" Maximum="4000" SmallChange="100" LargeChange="500"
+                                   SpinButtonPlacementMode="Compact" ValueChanged="MaxPx_Changed" MinWidth="150" />
+                        <NumberBox x:Name="QualityBox" Header="JPEG quality" Minimum="50" Maximum="100" SmallChange="5"
+                                   SpinButtonPlacementMode="Compact" ValueChanged="Quality_Changed" MinWidth="150" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="FolderCoverToggle" Header="Also save cover.jpg in the album folder" Toggled="FolderCover_Toggled" />
+                </StackPanel>
+            </Border>
+
+            <!-- Sync -->
+            <TextBlock Text="Sync" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <ToggleSwitch x:Name="PreviewToggle" Header="Show a preview of the changes before syncing" Toggled="Preview_Toggled" />
+            </Border>
+
+            <!-- Tools -->
+            <TextBlock Text="Tools and data" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="FfmpegText" TextWrapping="Wrap" />
+                    <TextBlock x:Name="BassText" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DataText" TextWrapping="Wrap" Style="{StaticResource Hint}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Open data folder" Click="OpenData_Click" />
+                        <Button Content="Open sync logs" Click="OpenLogs_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="0,12,0,0" />
         </StackPanel>
     </ScrollViewer>
 </Page>

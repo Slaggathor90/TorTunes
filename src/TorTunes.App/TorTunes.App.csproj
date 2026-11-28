@@ -6,6 +6,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>TorTunes.App</RootNamespace>
     <AssemblyName>TorTunes</AssemblyName>
+    <Version>1.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\TorTunes.ico</ApplicationIcon>
     <Platforms>x64;ARM64</Platforms>
@@ -34,6 +35,18 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Bundled ffmpeg (copied into tools\ by scripts\build-installer.ps1; not committed). Falls back to PATH when absent. -->
+    <Content Include="..\..\tools\ffmpeg.exe" Link="tools\ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\tools\ffmpeg.exe')" />
   </ItemGroup>
+
+  <!-- Installer builds: scripts\build-installer.ps1 passes WindowsPackageType=MSIX. -->
+  <PropertyGroup Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxBundle>Never</AppxBundle>
+    <UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
+    <AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+    <GenerateTestArtifacts>false</GenerateTestArtifacts>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+  </PropertyGroup>
 
 </Project>

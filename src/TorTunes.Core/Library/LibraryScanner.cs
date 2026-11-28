@@ -35,12 +35,14 @@ public sealed class LibraryScanner(LibraryDb db)
 
     private ScanResult ScanRoot(LibraryRoot root, IProgress<ScanProgress>? progress, CancellationToken ct, bool force)
     {
+        // A missing folder usually means an unplugged drive: leave its songs (and playlists) alone until it's back.
+        if (!Directory.Exists(root.Path))
+            return new ScanResult(0, 0, 0, 0, [(root.Path, "Folder not available (drive disconnected?); its songs were kept.")]);
+
         var known = _tracks.GetByRoot(root.Id).ToDictionary(t => PathUtil.Key(t.Path));
-        var onDisk = Directory.Exists(root.Path)
-            ? Directory.EnumerateFiles(root.Path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System })
-                .Where(TagReader.IsSupported)
-                .ToList()
-            : [];
+        var onDisk = Directory.EnumerateFiles(root.Path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System })
+            .Where(TagReader.IsSupported)
+            .ToList();
 
         var seen = new HashSet<string>();
         var toRead = new List<string>();

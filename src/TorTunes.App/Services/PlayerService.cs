@@ -34,12 +34,12 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     /// <summary>Tracks after the current one, for the Up Next list.</summary>
     public ObservableCollection<Track> UpNext { get; } = [];
 
-    public PlayerService(DispatcherQueue ui, OutputMode mode)
+    public PlayerService(DispatcherQueue ui, OutputMode mode, int wasapiDevice = -1)
     {
         _ui = ui;
         try
         {
-            Controller = new PlaybackController(mode);
+            Controller = new PlaybackController(mode, wasapiDevice);
         }
         catch (PlaybackException) when (mode == OutputMode.Exclusive)
         {
@@ -65,6 +65,22 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
             if (Math.Abs(Controller.Volume - value) < 0.0001) return;
             Controller.Volume = value;
             OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Changes shared/exclusive output on the fly; keeps playing where it was.</summary>
+    public bool SetOutput(OutputMode mode, int device)
+    {
+        try
+        {
+            Controller.SetOutputMode(mode, device);
+            return true;
+        }
+        catch (PlaybackException ex)
+        {
+            LastError = ex.Message;
+            Controller.SetOutputMode(OutputMode.Shared);
+            return false;
         }
     }
 
