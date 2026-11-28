@@ -86,16 +86,16 @@
                             <Grid x:Name="QueueNowRow" Padding="12,4,12,10" ColumnSpacing="10"
                                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Width="52" Height="52" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                <Border Grid.Column="1" Width="52" Height="52" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                                     <Grid>
                                         <FontIcon Glyph="&#xE8D6;" FontSize="18" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                         <Image x:Name="QueueNowCover" Stretch="UniformToFill" />
                                     </Grid>
                                 </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Now playing" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
