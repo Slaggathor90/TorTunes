@@ -3,7 +3,8 @@
     x:Class="TorTunes.App.Controls.NowPlayingBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:models="using:TorTunes.Core.Models">
+    xmlns:models="using:TorTunes.Core.Models"
+    xmlns:local="using:TorTunes.App.Controls">
 
     <Grid Height="84" Padding="16,0" ColumnSpacing="16"
           Background="{ThemeResource LayerFillColorDefaultBrush}"
@@ -78,13 +79,28 @@
                         <Grid Width="380" Height="480" RowSpacing="8">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <Grid>
+                            <!-- The song playing now: the list below only holds what comes after it. -->
+                            <Grid x:Name="QueueNowRow" Padding="12,4,12,10" ColumnSpacing="10"
+                                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <local:EqMeter x:Name="QueueNowMeter" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Now playing" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    <TextBlock x:Name="QueueNowTitle" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock x:Name="QueueNowArtist" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid Grid.Row="1">
                                 <TextBlock Text="Up Next" Style="{StaticResource SubtitleTextBlockStyle}" />
                                 <Button Content="Clear" HorizontalAlignment="Right" Click="ClearQueue_Click" />
                             </Grid>
-                            <ListView x:Name="QueueList" Grid.Row="1" CanReorderItems="True" AllowDrop="True" CanDragItems="True"
+                            <ListView x:Name="QueueList" Grid.Row="2" CanReorderItems="True" AllowDrop="True" CanDragItems="True"
                                       SelectionMode="Single" IsItemClickEnabled="True" ItemClick="QueueList_ItemClick"
                                       DragItemsCompleted="QueueList_DragItemsCompleted">
                                 <ListView.ItemTemplate>
@@ -105,7 +121,7 @@
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                            <TextBlock x:Name="QueueEmpty" Grid.Row="1" Text="Nothing queued" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <TextBlock x:Name="QueueEmpty" Grid.Row="2" Text="Nothing queued" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         </Grid>
                     </Flyout>

@@ -70,6 +70,10 @@ public sealed partial class NowPlayingBar : UserControl
         RepeatIcon.Glyph = P.Repeat == RepeatMode.One ? "" : "";
         ToolTipService.SetToolTip(RepeatButton, P.Repeat switch { RepeatMode.All => "Repeat all", RepeatMode.One => "Repeat one", _ => "Repeat off" });
         QueueEmpty.Visibility = P.UpNext.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        QueueNowRow.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible;
+        QueueNowMeter.Track = t;
+        QueueNowTitle.Text = t?.DisplayTitle ?? "";
+        QueueNowArtist.Text = t?.GroupArtist ?? "";
         UpdatePosition();
     }
 
