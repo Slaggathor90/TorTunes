@@ -107,7 +107,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
 
         if (!isNew)
         {
-            var delete = new HyperlinkButton { Content = "Delete this preset", Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
+            var delete = new HyperlinkButton { Content = "Delete this preset", Foreground = ThemeBrushes.Critical };
             delete.Click += async (_, _) =>
             {
                 Hide();

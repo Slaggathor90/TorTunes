@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using TorTunes.App.Services;
 using TorTunes.Core.Audio;
+using TorTunes.Core.Library;
 using TorTunes.Core.Lookup;
 using TorTunes.Core.Models;
 using TorTunes.Core.Tags;
@@ -47,6 +48,8 @@ public sealed partial class LookupDialog : ContentDialog
 
     private sealed record AlbumField(CheckBox Check, Func<string> Get, FontIcon? Warn, Func<Track, int, string>? Current);
     private readonly List<AlbumField> _fields = [];
+
+    private bool _resultsFocused; // the results list got keyboard focus once (never again, so it can't jump while you work)
 
     public LookupDialog(IReadOnlyList<Track> tracks)
     {
@@ -316,6 +319,7 @@ public sealed partial class LookupDialog : ContentDialog
         if (ReferenceEquals(ResultsList.SelectedItem, pick)) return;
         ResultsList.SelectedItem = pick; // loads it
         ResultsList.ScrollIntoView(pick);
+        if (!_resultsFocused) { _resultsFocused = true; KeyboardFocus.FocusList(ResultsList); } // arrow keys go through the results
     }
 
     private void ShowStatus(string text, bool busy = false)
@@ -402,12 +406,16 @@ public sealed partial class LookupDialog : ContentDialog
             YearBox.Text = d.Year > 0 ? d.Year.ToString() : "";
             YearCheck.IsChecked = d.Year > 0;
 
-            // Genres MusicBrainz lists (most votes first), plus whatever your files say now, to keep it easily.
-            var genres = d.Genres.Concat(_files.Select(f => f.Genre).Where(g => g.Length > 0))
+            // Genres MusicBrainz lists (most votes first, spelled the way your library spells them where it has them),
+            // then whatever your files say now, then every other genre in your library.
+            var library = Grouping.GenreNames(App.Library.AllTracks);
+            var spelling = library.ToDictionary(g => g, StringComparer.OrdinalIgnoreCase);
+            var suggested = d.Genres.Select(g => spelling.GetValueOrDefault(g.Trim(), g)).ToList();
+            var genres = suggested.Concat(_files.Select(f => f.Genre.Trim()).Where(g => g.Length > 0)).Concat(library)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             GenreBox.ItemsSource = genres;
             // Select the item rather than setting Text: an editable ComboBox can drop Text when its items are replaced.
-            var top = d.Genres.FirstOrDefault();
+            var top = suggested.FirstOrDefault();
             GenreBox.SelectedIndex = top == null ? -1 : genres.FindIndex(g => string.Equals(g, top, StringComparison.OrdinalIgnoreCase));
             if (top == null) GenreBox.Text = "";
             GenreCheck.IsChecked = d.Genres.Count > 0;

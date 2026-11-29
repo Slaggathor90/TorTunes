@@ -29,10 +29,26 @@ public sealed class Artist
     public string Summary => $"{Albums.Count} {(Albums.Count == 1 ? "album" : "albums")} · {TrackCount} {(TrackCount == 1 ? "song" : "songs")}";
 }
 
+public sealed class Genre
+{
+    public string Name { get; init; } = "";
+    public IReadOnlyList<Album> Albums { get; init; } = [];
+    public int TrackCount => Albums.Sum(a => a.Tracks.Count);
+    public string Summary => $"{Albums.Count} {(Albums.Count == 1 ? "album" : "albums")} · {TrackCount} {(TrackCount == 1 ? "song" : "songs")}";
+}
+
+/// <summary>A titled run of albums, like "Today" in Recently Added.</summary>
+public sealed class AlbumSection
+{
+    public string Title { get; init; } = "";
+    public IReadOnlyList<Album> Albums { get; init; } = [];
+}
+
 public static class Grouping
 {
     public const string UnknownArtist = "Unknown Artist";
     public const string UnknownAlbum = "Unknown Album";
+    public const string NoGenre = "No Genre";
 
     private static readonly StringComparer Cmp = StringComparer.CurrentCultureIgnoreCase;
 
@@ -58,6 +74,56 @@ public static class Grouping
             .Select(g => new Artist { Name = g.First().Artist, Albums = g.OrderBy(a => a.Year).ThenBy(a => a.Title, Cmp).ToList() })
             .OrderBy(a => SortName(a.Name), Cmp)
             .ToList();
+
+    /// <summary>
+    /// Songs grouped by genre (ignoring case and spaces around it; the most common spelling names the group), each with
+    /// the albums that have songs in it. Sorted by name, with songs without a genre last.
+    /// </summary>
+    public static List<Genre> Genres(IEnumerable<Track> tracks) =>
+        tracks.GroupBy(t => t.Genre?.Trim() ?? "", Cmp)
+            .Select(g => new Genre
+            {
+                Name = g.Key.Length == 0 ? NoGenre : MostCommon(g.Select(t => t.Genre.Trim())),
+                Albums = Albums(g),
+            })
+            .OrderBy(g => g.Name == NoGenre).ThenBy(g => g.Name, Cmp)
+            .ToList();
+
+    /// <summary>The genres in use, one spelling each (the most common), sorted: for picking a genre when editing tags.</summary>
+    public static List<string> GenreNames(IEnumerable<Track> tracks) =>
+        tracks.Select(t => t.Genre?.Trim() ?? "").Where(g => g.Length > 0)
+            .GroupBy(g => g, Cmp).Select(MostCommon)
+            .OrderBy(g => g, Cmp).ToList();
+
+    /// <summary>When the album was last added to (its newest song's date added), in UTC ticks.</summary>
+    public static long AddedTicks(Album a) => a.Tracks.Max(t => t.AddedTicks);
+
+    /// <summary>
+    /// The <paramref name="max"/> most recently added albums, newest first, in sections: Today, Yesterday, This Week,
+    /// This Month, then one per month ("October 2026"). <paramref name="now"/> is local time.
+    /// </summary>
+    public static List<AlbumSection> RecentlyAdded(IEnumerable<Album> albums, DateTime now, int max)
+    {
+        var today = now.Date;
+        string SectionOf(Album a)
+        {
+            var day = new DateTime(AddedTicks(a), DateTimeKind.Utc).ToLocalTime().Date;
+            if (day >= today) return "Today";
+            if (day == today.AddDays(-1)) return "Yesterday";
+            if (day > today.AddDays(-7)) return "This Week";
+            if (day > today.AddDays(-30)) return "This Month";
+            return day.ToString("MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
+        }
+        return albums.Where(a => a.Tracks.Count > 0 && AddedTicks(a) > 0)
+            .OrderByDescending(AddedTicks).ThenBy(a => a.Title, Cmp)
+            .Take(max)
+            .GroupBy(SectionOf) // keeps the newest-first order, both of the sections and inside them
+            .Select(g => new AlbumSection { Title = g.Key, Albums = g.ToList() })
+            .ToList();
+    }
+
+    private static string MostCommon(IEnumerable<string> values) =>
+        values.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).First().Key;
 
     public static List<Track> SortTracks(IEnumerable<Track> tracks) =>
         tracks.OrderBy(t => Math.Max(1, t.DiscNo)).ThenBy(t => t.TrackNo == 0 ? int.MaxValue : t.TrackNo)

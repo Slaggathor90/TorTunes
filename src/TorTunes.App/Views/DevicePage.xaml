@@ -153,7 +153,7 @@
                                 </StackPanel>
                                 <Border Grid.Column="1" Style="{StaticResource BadgeBorder}" Background="{x:Bind local:DevicePage.BadgeBrush(Status)}"
                                         ToolTipService.ToolTip="{x:Bind Note}">
-                                    <TextBlock Text="{x:Bind Badge}" FontSize="11" Foreground="{x:Bind local:DevicePage.BadgeForeground(Status)}" />
+                                    <TextBlock Text="{x:Bind Badge}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                 </Border>
                                 <TextBlock Grid.Column="2" Text="{x:Bind Size}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

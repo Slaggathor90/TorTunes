@@ -40,8 +40,8 @@ public sealed partial class StorageBar : UserControl
         FreeText.Text = plan.ProjectedFree >= 0
             ? $"Free after sync {Format.Bytes(plan.ProjectedFree)} of {Format.Bytes(plan.TotalBytes)}"
             : $"Over by {Format.Bytes(-plan.ProjectedFree)}";
-        FreeText.Foreground = plan.Fits ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
-                                        : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        if (plan.Fits) FreeText.ClearValue(TextBlock.ForegroundProperty); // the normal text colour
+        else FreeText.Foreground = ThemeBrushes.Critical;
     }
 
     private static void Set(ColumnDefinition c, long value, long total) =>

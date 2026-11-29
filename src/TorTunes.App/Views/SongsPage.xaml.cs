@@ -18,6 +18,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     public SongsPage()
     {
         InitializeComponent();
+        _sortDesc = SortToggle.Descending;
         TrackMenu.Attach(List, () => SelectedTracks, PlayFromSelection);
     }
 
@@ -44,6 +45,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
             List.SelectedItem = target;
             DispatcherQueue.TryEnqueue(() => List.ScrollIntoView(target, ScrollIntoViewAlignment.Leading));
         }
+        KeyboardFocus.FocusList(List);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -112,6 +114,15 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         var key = (string)((Button)sender).Tag;
         if (key == _sortKey) _sortDesc = !_sortDesc;
         else { _sortKey = key; _sortDesc = false; }
+        SortToggle.Descending = _sortDesc;
+        App.Settings.SetSortDescending("songs", _sortDesc);
+        Refresh();
+    }
+
+    /// <summary>The A–Z / Z–A button: flips the order of the column the list is sorted by.</summary>
+    private void Sort_Changed(object? sender, EventArgs e)
+    {
+        _sortDesc = SortToggle.Descending;
         Refresh();
     }
 

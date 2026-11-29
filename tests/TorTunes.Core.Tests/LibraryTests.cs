@@ -185,4 +185,44 @@ public class LibraryTests : IDisposable
             await Task.Delay(100);
         }
     }
+
+    [Fact]
+    public void Date_added_comes_from_the_file_and_survives_later_updates()
+    {
+        var lib = MakeLibrary();
+        var root = _roots.Add(lib);
+        var path = Path.Combine(lib, "Artist A", "Album 1", "01.flac");
+        var created = new DateTime(2025, 3, 1, 12, 0, 0, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(path, created);
+
+        var t = new Track { RootId = root.Id, Path = path, RelPath = "Artist A/Album 1/01.flac", Title = "One" };
+        _tracks.Upsert([t]);
+        Assert.Equal(created.Ticks, t.AddedTicks);
+
+        // A later rescan or tag edit (even with a newer creation time) keeps the original date.
+        File.SetCreationTimeUtc(path, created.AddDays(10));
+        var again = new Track { RootId = root.Id, Path = path, RelPath = "Artist A/Album 1/01.flac", Title = "One (edited)" };
+        _tracks.Upsert([again]);
+        Assert.Equal(created.Ticks, again.AddedTicks);
+        Assert.Equal(created.Ticks, _tracks.GetByPath(path)!.AddedTicks);
+    }
+
+    [Fact]
+    public void Upgrading_an_old_database_fills_in_date_added_from_the_files()
+    {
+        var lib = MakeLibrary();
+        var root = _roots.Add(lib);
+        var path = Path.Combine(lib, "Artist B", "Single", "01.mp3");
+        _tracks.Upsert([new Track { RootId = root.Id, Path = path, RelPath = "Artist B/Single/01.mp3" }]);
+        var created = new DateTime(2024, 6, 1, 8, 0, 0, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(path, created);
+
+        // Make it look like a version 1 database (no date added yet), then open it again.
+        using (var c = _db.Open())
+        {
+            Dapper.SqlMapper.Execute(c, "ALTER TABLE tracks DROP COLUMN added_ticks; PRAGMA user_version = 1;");
+        }
+        var reopened = new TrackRepository(new LibraryDb(_db.FilePath));
+        Assert.Equal(created.Ticks, reopened.GetByPath(path)!.AddedTicks);
+    }
 }

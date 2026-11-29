@@ -9,14 +9,6 @@ namespace TorTunes.App.Views;
 
 public sealed partial class SettingsPage : Page
 {
-    /// <summary>
-    /// Tor's f-bombs in the build chats, counted from the transcripts. Running total:
-    /// 2026-11-28: 3 ("fucking errors and fucking windows can go suck a fucking dick") + 1 ("build the whole fucking thing")
-    /// + 3 said out loud + 2 in another chat (Tor's count) = 7.
-    /// + 1 ("so the file names and folder structure doesn't get fucked") = 8.
-    /// </summary>
-    private const int FBombs = 8;
-
     private bool _loading;
 
     public SettingsPage()
@@ -58,7 +50,6 @@ public sealed partial class SettingsPage : Page
         // The installer script stamps every package with its own version (1.0.<day>.<minute>); a dev build stays 1.0.0.
         var v = typeof(App).Assembly.GetName().Version;
         VersionText.Text = v is { Build: > 0 } ? $"TorTunes {v.ToString(4)}" : $"TorTunes {v?.ToString(3)} (development build)";
-        FBombText.Text = $"{FBombs} f-bombs dropped during production";
         _loading = false;
     }
 

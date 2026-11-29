@@ -119,6 +119,59 @@ public static class TagActions
     }
 
     /// <summary>
+    /// Edit Artist Tags: artist, album artist, genre, composer and comment for every song by the artist.
+    /// <paramref name="renamed"/> is told the artist's new name first, so the page can stay on the artist after a rename.
+    /// </summary>
+    public static async Task<bool> EditArtistAsync(XamlRoot root, string artist, IReadOnlyList<Track> tracks, Action<string>? renamed = null)
+    {
+        if (tracks.Count == 0) return false;
+        var dlg = new Views.TagEditorDialog(tracks, artist, artistFields: true) { XamlRoot = root };
+        if (await dlg.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary) return false;
+        var changes = dlg.GetChanges();
+        if (changes.Artist != null || changes.AlbumArtist != null)
+        {
+            // The name the page lists the artist under: the album artist of most songs, else the artist.
+            var name = tracks.Select(t => changes.ApplyTo(t).GroupArtist).GroupBy(n => n)
+                .OrderByDescending(g => g.Count()).First().Key;
+            if (!string.IsNullOrWhiteSpace(name)) renamed?.Invoke(name);
+        }
+        return dlg.MoveFeatured
+            ? await ApplyEachAsync(WithFeaturedMoved(tracks, changes))
+            : await ApplyAsync(tracks, changes);
+    }
+
+    /// <summary>
+    /// Edit Album Tags: the album-by-album editor from Import, for library albums, saved as one undoable batch.
+    /// Only one dialog can be open at a time, so the dialog hides for Look Up Online (which only collects the edits
+    /// here) and is shown again with the results.
+    /// </summary>
+    public static async Task<bool> EditAlbumsAsync(XamlRoot root, string title, IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0) return false;
+        try
+        {
+            var dlg = new Views.AlbumTagsDialog(tracks, title) { XamlRoot = root };
+            while (true)
+            {
+                await dlg.ShowAsync();
+                if (dlg.PendingLookup is not { Count: > 0 } pending) break;
+                var lookup = new Views.LookupDialog(pending) { XamlRoot = root, CollectOnly = true };
+                await lookup.ShowAsync();
+                await lookup.Finished;
+                dlg.UseLookup(lookup.Collected, lookup.CollectedFolderCover);
+            }
+            if (!dlg.Saved) return false;
+            return await ApplyEachAsync(dlg.Edits(), CoverOptionsFromSettings(dlg.WriteFolderCover));
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            App.MainWindow.ShowError(ex.Message, "Couldn't edit album tags");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Per-song changes: the shared edits plus, for each song whose artist says "feat. X", the artist cut to the main
     /// artist and "(feat. X)" added to the title. Songs left with nothing to change are skipped.
     /// </summary>

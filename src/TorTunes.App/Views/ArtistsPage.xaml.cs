@@ -31,6 +31,7 @@ public sealed partial class ArtistsPage : Page
         App.MainWindow.SearchChanged += OnChanged;
         if (e.Parameter is string name) _selectedName = name;
         Reload();
+        KeyboardFocus.FocusList(ArtistList);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -41,13 +42,15 @@ public sealed partial class ArtistsPage : Page
 
     private void OnChanged(object? sender, EventArgs e) => Reload();
 
+    private void Sort_Changed(object? sender, EventArgs e) => Reload();
+
     private void Reload()
     {
         var query = App.MainWindow.SearchText;
         var all = LiveList.ReuseAlbums(_allAlbums, Grouping.Albums(App.Library.AllTracks));
         _allAlbums = all;
         var albums = string.IsNullOrWhiteSpace(query) ? all : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
-        var artists = LiveList.Reuse(_artists, Grouping.Artists(albums), a => a.Name,
+        var artists = LiveList.Reuse(_artists, SortToggle.Apply(Grouping.Artists(albums)), a => a.Name,
             (o, n) => o.Albums.Count == n.Albums.Count && o.Albums.Zip(n.Albums).All(p => ReferenceEquals(p.First, p.Second)));
 
         _reloading = true;
@@ -79,7 +82,7 @@ public sealed partial class ArtistsPage : Page
         _shownName = a?.Name;
         ArtistName.Text = a?.Name ?? "";
         LiveList.Update(_shownAlbums, a?.Albums ?? [], x => x.Key);
-        PlayAllButton.Visibility = ShuffleAllButton.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
+        PlayAllButton.Visibility = ShuffleAllButton.Visibility = MoreButton.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
         if (resetScroll) Scroller.ChangeView(null, 0, null, true);
     }
 
@@ -93,4 +96,20 @@ public sealed partial class ArtistsPage : Page
 
     private void ArtistList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e) =>
         App.Player.PlayTracks(SelectedTracks());
+
+    private async void EditArtist_Click(object sender, RoutedEventArgs e)
+    {
+        if (ArtistList.SelectedItem is not Artist a) return;
+        await TagActions.EditArtistAsync(XamlRoot, a.Name, AllTracksOf(a), name => _selectedName = name);
+    }
+
+    private async void EditAlbums_Click(object sender, RoutedEventArgs e)
+    {
+        if (ArtistList.SelectedItem is not Artist a) return;
+        await TagActions.EditAlbumsAsync(XamlRoot, a.Name, AllTracksOf(a));
+    }
+
+    /// <summary>Every song by the artist, not just those matching the search.</summary>
+    private List<Core.Models.Track> AllTracksOf(Artist a) =>
+        _allAlbums.Where(x => string.Equals(x.Artist, a.Name, StringComparison.CurrentCultureIgnoreCase)).SelectMany(x => x.Tracks).ToList();
 }

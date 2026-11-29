@@ -1,0 +1,216 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using TorTunes.Core;
+using TorTunes.Core.Data;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
+
+namespace TorTunes.App.Views;
+
+/// <summary>
+/// Tag editing album by album: a list of albums on the left, the <see cref="TagEditorPanel"/> on the right and a
+/// Look Up Online button. Edits are only collected here (per song, by path); the owner decides what to do with them:
+/// Import writes them into the new copies, Edit Album Tags saves them to the library files.
+/// Look Up Online is its own dialog, so the owner hides its dialog when <see cref="LookUpClicked"/> fires, runs the
+/// lookup on <see cref="CurrentTracks"/> and hands the results to <see cref="UseLookup"/>.
+/// </summary>
+public sealed partial class AlbumTagsPanel : UserControl
+{
+    /// <summary>One album and the tag edits collected for its songs so far.</summary>
+    private sealed class AlbumGroup(List<Track> sources)
+    {
+        public List<Track> Sources { get; } = sources;
+        public Dictionary<string, TagChanges> Edits { get; } = [];   // by path key
+        public bool Edited => Edits.Count > 0;
+
+        /// <summary>The songs as they'll look once the edits are written.</summary>
+        public List<Track> Current => Sources.Select(t => Edits.TryGetValue(PathUtil.Key(t.Path), out var c) ? c.ApplyTo(t) : t).ToList();
+
+        /// <summary>New art every song will get, if they all get the same.</summary>
+        public byte[]? PendingCover
+        {
+            get
+            {
+                var covers = Sources.Select(t => Edits.TryGetValue(PathUtil.Key(t.Path), out var c) ? c.Cover : null).Distinct().ToList();
+                return covers.Count == 1 ? covers[0] : null;
+            }
+        }
+
+        public void Add(Track t, TagChanges changes)
+        {
+            var key = PathUtil.Key(t.Path);
+            var merged = Edits.TryGetValue(key, out var old) ? old.MergedWith(changes) : changes;
+            if (merged.IsEmpty) Edits.Remove(key);
+            else Edits[key] = merged;
+        }
+    }
+
+    private readonly ListView _albumList = new() { Width = 200, SelectionMode = ListViewSelectionMode.Single };
+    private readonly TagEditorPanel _editor = new();
+    private readonly TextBlock _note = new() { FontSize = 12, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private List<AlbumGroup> _albums = [];
+    private int _album = -1;
+    private bool _suppressAlbumChange;
+    private bool _lookupFolderCover;
+
+    /// <summary>Look Up Online was pressed (the current album's edits are already saved).</summary>
+    public event Action? LookUpClicked;
+
+    /// <summary>Small text next to the Look Up Online button.</summary>
+    public string Note { get => _note.Text; set => _note.Text = value; }
+
+    public int AlbumCount => _albums.Count;
+    public bool HasEdits => _albums.Any(a => a.Edited);
+    public bool WriteFolderCover => _editor.WriteFolderCover || _lookupFolderCover;
+
+    /// <summary>The album in the editor, as it looks with the edits so far.</summary>
+    public IReadOnlyList<Track> CurrentTracks => _album >= 0 ? _albums[_album].Current : [];
+
+    public AlbumTagsPanel()
+    {
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 16 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _albumList.SelectionChanged += AlbumList_SelectionChanged;
+        grid.Children.Add(_albumList);
+        Grid.SetColumn(_editor, 1);
+        grid.Children.Add(_editor);
+
+        var lookUp = new Button { Content = Labelled("", "Look Up Online…") };
+        lookUp.Click += (_, _) =>
+        {
+            if (_album < 0 || !Validate()) return;
+            Save();
+            LookUpClicked?.Invoke();
+        };
+        var footer = new Grid();
+        footer.Children.Add(lookUp);
+        footer.Children.Add(_note);
+        Grid.SetRow(footer, 1);
+        Grid.SetColumn(footer, 1);
+        grid.Children.Add(footer);
+        Content = grid;
+    }
+
+    /// <summary>Shows these songs grouped by album, with no edits, starting with the first album.</summary>
+    public void Load(IEnumerable<Track> tracks)
+    {
+        _albums = tracks.GroupBy(Grouping.AlbumKey)
+            .OrderBy(g => g.First().GroupArtist, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(g => g.First().Album, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => new AlbumGroup(g.OrderBy(t => t.DiscNo).ThenBy(t => t.TrackNo).ToList())).ToList();
+        _album = -1;
+        _lookupFolderCover = false;
+        _albumList.Visibility = _albums.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshAlbumList();
+        if (_albums.Count > 0) ShowAlbum(0);
+    }
+
+    public bool Validate() => _editor.Validate();
+
+    /// <summary>Folds what's typed in the editor into the current album's edits (and shows the result).</summary>
+    public void Save(bool reload = true)
+    {
+        if (_album < 0) return;
+        var a = _albums[_album];
+        var changes = _editor.GetChanges();
+        var moveFeatured = _editor.MoveFeatured;
+        var current = a.Current;
+        for (int i = 0; i < a.Sources.Count; i++)
+        {
+            var c = changes.Clone();
+            if (moveFeatured)
+            {
+                var artist = c.Artist ?? current[i].Artist;
+                var title = c.Title ?? current[i].Title;
+                var (newArtist, newTitle) = Featuring.MoveToTitle(artist, title);
+                if (newArtist != artist) c.Artist = newArtist;
+                if (newTitle != title) c.Title = newTitle;
+            }
+            if (!c.IsEmpty) a.Add(a.Sources[i], c);
+        }
+        RefreshAlbumList();
+        if (reload) ShowAlbum(_album);
+    }
+
+    /// <summary>The edits Look Up Online collected for <see cref="CurrentTracks"/> (nothing has been written).</summary>
+    public void UseLookup(IEnumerable<(Track Track, TagChanges Changes)> edits, bool folderCover)
+    {
+        var byKey = _albums.SelectMany(a => a.Sources.Select(t => (a, t))).ToDictionary(x => PathUtil.Key(x.t.Path));
+        foreach (var (t, c) in edits)
+            if (byKey.TryGetValue(PathUtil.Key(t.Path), out var x)) x.a.Add(x.t, c);
+        _lookupFolderCover |= folderCover;
+        RefreshAlbumList();
+        if (_album >= 0) ShowAlbum(_album);
+    }
+
+    /// <summary>Every song's collected changes, by path key.</summary>
+    public Dictionary<string, TagChanges> AllEdits() =>
+        _albums.SelectMany(a => a.Edits).ToDictionary(kv => kv.Key, kv => kv.Value);
+
+    /// <summary>Every changed song with its changes.</summary>
+    public List<(Track Track, TagChanges Changes)> EditedTracks() =>
+        _albums.SelectMany(a => a.Sources.Where(t => a.Edits.ContainsKey(PathUtil.Key(t.Path))).Select(t => (t, a.Edits[PathUtil.Key(t.Path)]))).ToList();
+
+    private void RefreshAlbumList()
+    {
+        _suppressAlbumChange = true;
+        _albumList.Items.Clear();
+        foreach (var a in _albums)
+        {
+            var t = a.Current[0];
+            var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 6, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var album = string.IsNullOrWhiteSpace(t.Album) ? "Unknown album" : t.Album;
+            var artist = string.IsNullOrWhiteSpace(t.GroupArtist) ? "Unknown artist" : t.GroupArtist;
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = album, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = $"{artist} · {a.Sources.Count}", FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Children.Add(text);
+            var check = new FontIcon { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = a.Edited ? Visibility.Visible : Visibility.Collapsed };
+            Grid.SetColumn(check, 1);
+            row.Children.Add(check);
+            ToolTipService.SetToolTip(row, $"{album}\n{artist}");
+            _albumList.Items.Add(new ListViewItem { Content = row });
+        }
+        _albumList.SelectedIndex = _album;
+        _suppressAlbumChange = false;
+    }
+
+    private void ShowAlbum(int index)
+    {
+        _album = index;
+        var a = _albums[index];
+        _editor.Load(a.Current, a.PendingCover);
+        _suppressAlbumChange = true;
+        _albumList.SelectedIndex = index;
+        _suppressAlbumChange = false;
+    }
+
+    private void AlbumList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressAlbumChange || _albumList.SelectedIndex < 0 || _albumList.SelectedIndex == _album) return;
+        var next = _albumList.SelectedIndex;
+        if (!_editor.Validate())
+        {
+            _suppressAlbumChange = true;
+            _albumList.SelectedIndex = _album;
+            _suppressAlbumChange = false;
+            return;
+        }
+        Save(reload: false);
+        ShowAlbum(next);
+    }
+
+    private static StackPanel Labelled(string glyph, string text)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        p.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14 });
+        p.Children.Add(new TextBlock { Text = text });
+        return p;
+    }
+}

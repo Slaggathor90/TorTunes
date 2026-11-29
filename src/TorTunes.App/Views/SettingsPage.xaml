@@ -122,7 +122,6 @@
             </Border>
 
             <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="0,12,0,0" />
-            <TextBlock x:Name="FBombText" Style="{StaticResource Hint}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

@@ -37,6 +37,33 @@ public sealed class TagChanges
 
     public TagChanges Clone() => (TagChanges)MemberwiseClone();
 
+    /// <summary>These changes with <paramref name="over"/> laid on top: every field <paramref name="over"/> sets wins.</summary>
+    public TagChanges MergedWith(TagChanges over)
+    {
+        var c = Clone();
+        c.Title = over.Title ?? Title;
+        c.Artist = over.Artist ?? Artist;
+        c.AlbumArtist = over.AlbumArtist ?? AlbumArtist;
+        c.Album = over.Album ?? Album;
+        c.Year = over.Year ?? Year;
+        c.Genre = over.Genre ?? Genre;
+        c.TrackNo = over.TrackNo ?? TrackNo;
+        c.TrackTotal = over.TrackTotal ?? TrackTotal;
+        c.DiscNo = over.DiscNo ?? DiscNo;
+        c.DiscTotal = over.DiscTotal ?? DiscTotal;
+        c.Composer = over.Composer ?? Composer;
+        c.Comment = over.Comment ?? Comment;
+        c.Publisher = over.Publisher ?? Publisher;
+        c.MusicBrainzReleaseId = over.MusicBrainzReleaseId ?? MusicBrainzReleaseId;
+        c.MusicBrainzReleaseGroupId = over.MusicBrainzReleaseGroupId ?? MusicBrainzReleaseGroupId;
+        c.MusicBrainzTrackId = over.MusicBrainzTrackId ?? MusicBrainzTrackId;
+        c.MusicBrainzArtistId = over.MusicBrainzArtistId ?? MusicBrainzArtistId;
+        c.MusicBrainzReleaseArtistId = over.MusicBrainzReleaseArtistId ?? MusicBrainzReleaseArtistId;
+        if (over.Cover != null) { c.Cover = over.Cover; c.RemoveCover = false; }
+        else if (over.RemoveCover) { c.Cover = null; c.RemoveCover = true; }
+        return c;
+    }
+
     /// <summary>A copy of the song as it will look once these changes are written (for naming files before writing).</summary>
     public Models.Track ApplyTo(Models.Track t)
     {

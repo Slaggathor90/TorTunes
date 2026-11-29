@@ -255,9 +255,6 @@ public sealed partial class DevicePage : Page
         _ => ColorHelper.FromArgb(0x38, 0xE5, 0x48, 0x4D),
     });
 
-    public static Brush BadgeForeground(ContentStatus s) =>
-        (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-
     // ---------------- sync ----------------
 
     private async void Sync_Click(object sender, RoutedEventArgs e)

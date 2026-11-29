@@ -14,192 +14,258 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace TorTunes.App.Views;
 
-public enum ImportCleanup { None, LookUp, TagEditor }
-
 /// <summary>
-/// Import to Library: pick a folder or files, choose copy as is / copy converted to FLAC / add the folder as a
-/// library folder, and whether to clean up the tags first.
-/// When copying with a clean-up, the dialog closes so Look Up Online or the tag editor can open (only one dialog can
-/// be open at a time), collects the edits without writing anything, and then opens again to run: the edits are
-/// written into the new copies, which are named and filed by the cleaned-up tags. See <see cref="ImportActions"/>.
+/// Import to Library, in three steps: Source (pick a folder or files), Tags (the tag editor, album by album, with
+/// Look Up Online), Options (format, library folder), then the copy itself.
+/// Tag edits are only collected, never written to the source files: they go into the new copies, which are named and
+/// filed by the edited tags. Look Up Online is its own dialog and only one dialog can be open at a time, so this one
+/// hides while it runs and <see cref="ImportActions"/> shows it again on the Tags step with the results filled in.
 /// </summary>
 public sealed partial class ImportDialog : ContentDialog
 {
-    private enum Step { Pick, Running, Done }
+    private enum Step { Source, Tags, Options }
+
+    private const double NarrowWidth = 760, WideWidth = 984;
 
     private readonly CancellationTokenSource _life = new();
-    private CancellationTokenSource? _readCts, _runCts;
-    private Step _step = Step.Pick;
-    private bool _comingBack;            // closed only to clean up tags: keep everything for the second visit
+    private CancellationTokenSource? _readCts;
+    private Step _step = Step.Source;
+    private bool _comingBack;            // hidden only for Look Up Online: keep everything for when it comes back
 
     // What was picked
     private List<string> _picked = [];
-    private string? _folder;            // set when exactly one folder was picked: only then can it be added as is
     private List<Track> _sources = [];
-    private int _unreadable;
     private ImportPlan? _plan;
-    private Dictionary<string, TagChanges>? _edits;  // tag clean-up collected before copying (by source path key)
-    private bool _writeFolderCover;
+    private Task? _hashing;              // audio hashes being computed in the background
+    private int _hashed;
+    private readonly DispatcherTimer _hashProgress = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
-    // Pick step controls
-    private readonly StackPanel _pickPanel = new() { Spacing = 14 };
-    private readonly StackPanel _pickRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly Grid _content = new() { Width = NarrowWidth, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), AllowDrop = true };
+    private readonly TextBlock[] _crumbs = new[] { "Source", "Tags", "Options" }.Select(s => new TextBlock { Text = s }).ToArray();
+    private readonly StackPanel _crumbRow = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 16) };
+
+    // Step 1: source
+    private readonly StackPanel _sourcePanel = new() { Spacing = 16 };
     private readonly TextBlock _sourceText = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _sourceDetail = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75 };
-    private readonly StackPanel _options = new() { Spacing = 10, Visibility = Visibility.Collapsed };
-    private readonly RadioButton _copyRadio = new() { Content = "Copy into my library folder, as is", GroupName = "importmode", IsChecked = true };
-    private readonly RadioButton _convertRadio = new() { Content = "Copy into my library folder, converted to FLAC", GroupName = "importmode" };
-    private readonly ComboBox _quality = new() { MinWidth = 300, Margin = new Thickness(28, 0, 0, 0) };
-    private readonly TextBlock _convertNote = new()
-    {
-        Text = "WAV, AIFF and ALAC become FLAC. MP3 and AAC are copied as they are (never re-encoded). Nothing is ever raised in quality.",
-        TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75, Margin = new Thickness(28, 0, 0, 0),
-    };
-    private readonly RadioButton _addRadio = new() { Content = "Add this folder as a library folder (nothing is copied)", GroupName = "importmode" };
-    private readonly TextBlock _addNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75, Margin = new Thickness(28, 0, 0, 0) };
-    private readonly StackPanel _rootRow = new() { Spacing = 6 };
-    private readonly ComboBox _root = new() { Header = "Library folder", MinWidth = 300 };
-    private readonly Button _chooseRoot = new() { Content = "Choose library folder…" };
-    private readonly TextBlock _noRoot = new() { Text = "You don't have a library folder yet. Choose one to copy the songs into.", TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _tagsPanel = new() { Spacing = 10 };
-    private readonly RadioButton _tagsKeep = new() { Content = "Keep the tags as they are", GroupName = "importtags", IsChecked = true };
-    private readonly RadioButton _tagsLookUp = new() { Content = "Clean up with Look Up Online first", GroupName = "importtags" };
-    private readonly RadioButton _tagsEditor = new() { Content = "Clean up with the tag editor first", GroupName = "importtags" };
-    private readonly TextBlock _tagsNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75 };
-    private readonly TextBlock _editedText = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-    private readonly CheckBox _deleteOriginals = new() { Content = "Delete the originals after importing (they go to the Recycle Bin)" };
+    private readonly TextBlock _sourceDetail = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly HyperlinkButton _addMore = new() { Content = "Add more folders…", Padding = new Thickness(0), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+
+    // Step 2: tags
+    private readonly AlbumTagsPanel _tags = new() { Visibility = Visibility.Collapsed };
+
+    // Step 3: options
+    private readonly StackPanel _optionsPanel = new() { Spacing = 20, Visibility = Visibility.Collapsed };
+    private readonly RadioButton _originalRadio = new() { Content = "Original files", GroupName = "importformat", IsChecked = true, MinWidth = 0 };
+    private readonly RadioButton _flacRadio = new() { Content = "Convert to FLAC", GroupName = "importformat", MinWidth = 0 };
+    private readonly ComboBox _quality = new() { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _sourceFormat = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 };
+    private readonly TextBlock _formatNote = new() { Text = "Lossy files are never re-encoded.", FontSize = 12, Opacity = 0.7 };
+    private readonly StackPanel _libraryRow = new() { Spacing = 6 };
+    private readonly ComboBox _root = new() { MinWidth = 320 };
+    private readonly StackPanel _noRootRow = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
+    private readonly CheckBox _recycle = new() { Content = "Move originals to the Recycle Bin" };
     private readonly TextBlock _planText = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _exampleText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75 };
+    private readonly TextBlock _skippedText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 };
+    private readonly TextBlock _exampleText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 };
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    // Running / done controls
-    private readonly StackPanel _runPanel = new() { Spacing = 10, Visibility = Visibility.Collapsed };
-    private readonly ProgressBar _bar = new() { Maximum = 1 };
-    private readonly TextBlock _runText = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _timeLeft = new() { FontSize = 12, Opacity = 0.75 };
-    private readonly TextBlock _failures = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Visibility = Visibility.Collapsed };
+    /// <summary>Set when the dialog hid for Look Up Online: the songs to look up (as they look with the edits so far).</summary>
+    public IReadOnlyList<Track>? PendingLookup { get; private set; }
 
-    /// <summary>
-    /// Set when the dialog closed so the tags can be cleaned up before copying: collect the edits for
-    /// <see cref="TracksToImport"/>, call <see cref="UseEdits"/> and show the dialog again.
-    /// </summary>
-    public ImportCleanup CleanupBeforeCopy { get; private set; }
-    /// <summary>The songs that will be copied (before any clean-up).</summary>
-    public IReadOnlyList<Track> TracksToImport => _plan?.ToImport.Select(i => i.Source).ToList() ?? [];
-
-    /// <summary>After adding a folder: clean up its songs (now library songs, edited in place).</summary>
-    public ImportCleanup CleanupAfterAdd { get; private set; }
-    public IReadOnlyList<Track> AddedTracks { get; private set; } = [];
+    /// <summary>Set when Import was pressed: the import to run in the background (see <see cref="ImportRunner"/>).</summary>
+    public ImportRequest? Request { get; private set; }
 
     public ImportDialog()
     {
         Title = "Import to library";
-        PrimaryButtonText = "Import";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
-        IsPrimaryButtonEnabled = false;
-        Resources["ContentDialogMaxWidth"] = 720.0;
+        Resources["ContentDialogMaxWidth"] = WideWidth + 60;
 
-        _quality.Items.Add(new ComboBoxItem { Content = "Keep the original quality", Tag = ImportQuality.Original });
-        _quality.Items.Add(new ComboBoxItem { Content = "At most 24-bit / 96 kHz", Tag = ImportQuality.Max24x96 });
-        _quality.Items.Add(new ComboBoxItem { Content = "At most 16-bit / 44.1 kHz (CD quality)", Tag = ImportQuality.Max16x44 });
-        _quality.SelectedIndex = 0;
-        _error.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
-        _failures.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
         var strong = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        _error.Foreground = ThemeBrushes.Critical;
 
-        // ---- step 1: pick ----
-        var folderBtn = new Button { Content = Labelled("", "Choose folder…") };
-        var filesBtn = new Button { Content = Labelled("", "Choose files…") };
-        folderBtn.Click += async (_, _) => { if (await FolderActions.PickFolderAsync() is { } f) Pick([f]); };
+        // ---- breadcrumb ----
+        for (int i = 0; i < _crumbs.Length; i++)
+        {
+            if (i > 0) _crumbRow.Children.Add(new FontIcon { Glyph = "", FontSize = 10, Opacity = 0.5, VerticalAlignment = VerticalAlignment.Center });
+            _crumbRow.Children.Add(_crumbs[i]);
+        }
+
+        // ---- step 1: source ----
+        var folderBtn = new Button { Content = Labelled("", "Choose folders…") };
+        var filesBtn = new Button { Content = Labelled("", "Choose files…") };
+        // Several folders at once: Ctrl or Shift + click in the dialog. "Add more…" adds folders from somewhere else.
+        folderBtn.Click += (_, _) => { if (PickFolders() is { Count: > 0 } folders) Pick(folders); };
         filesBtn.Click += async (_, _) => { if (await PickFilesAsync() is { Count: > 0 } files) Pick(files); };
-        _pickRow.Children.Add(folderBtn);
-        _pickRow.Children.Add(filesBtn);
-        _pickRow.Children.Add(new TextBlock { Text = "or drop files or folders here", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(6, 0, 0, 0) });
-        _pickPanel.Children.Add(_pickRow);
-        _pickPanel.Children.Add(Stack(2, _sourceText, _sourceDetail));
+        _addMore.Click += (_, _) => { if (PickFolders() is { Count: > 0 } folders) Pick([.. _picked, .. folders]); };
+        var pickRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        pickRow.Children.Add(folderBtn);
+        pickRow.Children.Add(filesBtn);
+        pickRow.Children.Add(new TextBlock { Text = "or drop here", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(6, 0, 0, 0) });
+        _sourcePanel.Children.Add(pickRow);
+        _sourcePanel.Children.Add(Stack(2, _sourceText, _sourceDetail, _addMore));
 
-        _options.Children.Add(new TextBlock { Text = "How should they go in?", Style = strong });
-        _options.Children.Add(_copyRadio);
-        _options.Children.Add(_convertRadio);
-        _options.Children.Add(_quality);
-        _options.Children.Add(_convertNote);
-        _options.Children.Add(_addRadio);
-        _options.Children.Add(_addNote);
-        _chooseRoot.Click += async (_, _) => await ChooseRootAsync();
-        _rootRow.Children.Add(_noRoot);
-        _rootRow.Children.Add(_root);
-        _rootRow.Children.Add(_chooseRoot);
-        _options.Children.Add(_rootRow);
+        // ---- step 2: tags ----
+        _tags.Note = "Source files are never modified.";
+        _tags.LookUpClicked += () =>
+        {
+            PendingLookup = _tags.CurrentTracks;
+            _comingBack = true;
+            Hide(); // ImportActions runs Look Up Online, calls UseLookup and shows this dialog again
+        };
 
-        _tagsPanel.Children.Add(new TextBlock { Text = "Tags", Style = strong, Margin = new Thickness(0, 6, 0, 0) });
-        _tagsPanel.Children.Add(_tagsKeep);
-        _tagsPanel.Children.Add(_tagsLookUp);
-        _tagsPanel.Children.Add(_tagsEditor);
-        _tagsPanel.Children.Add(_tagsNote);
-        _options.Children.Add(_tagsPanel);
-        _options.Children.Add(_editedText);
+        // ---- step 3: options ----
+        _quality.Items.Add(new ComboBoxItem { Content = "Original quality", Tag = ImportQuality.Original });
+        _quality.Items.Add(new ComboBoxItem { Content = "Up to 24-bit / 96 kHz", Tag = ImportQuality.Max24x96 });
+        _quality.Items.Add(new ComboBoxItem { Content = "Up to 16-bit / 44.1 kHz", Tag = ImportQuality.Max16x44 });
+        _quality.SelectedIndex = 0;
+        var formatRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        formatRow.Children.Add(_originalRadio);
+        formatRow.Children.Add(_flacRadio);
+        formatRow.Children.Add(_quality);
+        _optionsPanel.Children.Add(Stack(6, new TextBlock { Text = "Format", Style = strong }, _sourceFormat, formatRow, _formatNote));
 
-        _options.Children.Add(_deleteOriginals);
-        _options.Children.Add(Stack(2, _planText, _exampleText));
-        _pickPanel.Children.Add(_options);
-        _pickPanel.Children.Add(_error);
+        var chooseRoot = new Button { Content = "Choose library folder…" };
+        chooseRoot.Click += async (_, _) => await ChooseRootAsync();
+        _noRootRow.Children.Add(new TextBlock { Text = "No library folder yet.", VerticalAlignment = VerticalAlignment.Center });
+        _noRootRow.Children.Add(chooseRoot);
+        _libraryRow.Children.Add(new TextBlock { Text = "Library", Style = strong });
+        _libraryRow.Children.Add(_root);
+        _libraryRow.Children.Add(_noRootRow);
+        _optionsPanel.Children.Add(_libraryRow);
+        _optionsPanel.Children.Add(_recycle);
+        _optionsPanel.Children.Add(Stack(4, _planText, _skippedText, _exampleText));
+        _optionsPanel.Children.Add(_error);
 
-        foreach (var r in new[] { _copyRadio, _convertRadio, _addRadio, _tagsKeep, _tagsLookUp, _tagsEditor }) r.Checked += (_, _) => Replan();
+        _originalRadio.Checked += (_, _) => Replan();
+        _flacRadio.Checked += (_, _) => Replan();
         _quality.SelectionChanged += (_, _) => Replan();
         _root.SelectionChanged += (_, _) => Replan();
-        _deleteOriginals.Click += (_, _) => Replan();
 
-        // ---- step 2/3: running, done ----
-        _runPanel.Children.Add(_runText);
-        _runPanel.Children.Add(_bar);
-        _runPanel.Children.Add(_timeLeft);
-        _runPanel.Children.Add(_failures);
-
-        var content = new Grid { Width = 640, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), AllowDrop = true };
-        content.Children.Add(_pickPanel);
-        content.Children.Add(_runPanel);
-        content.DragOver += (_, e) =>
+        var steps = new Grid();
+        steps.Children.Add(_sourcePanel);
+        steps.Children.Add(_tags);
+        steps.Children.Add(_optionsPanel);
+        _content.Children.Add(Stack(0, _crumbRow, steps));
+        _content.DragOver += (_, e) =>
         {
-            if (CanPick && e.DataView.Contains(StandardDataFormats.StorageItems))
+            if (_step == Step.Source && e.DataView.Contains(StandardDataFormats.StorageItems))
             {
                 e.AcceptedOperation = DataPackageOperation.Copy;
                 e.DragUIOverride.Caption = "Import";
             }
         };
-        content.Drop += async (_, e) =>
+        _content.Drop += async (_, e) =>
         {
-            if (!CanPick || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            if (_step != Step.Source || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
             var items = await e.DataView.GetStorageItemsAsync();
             var paths = items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
             if (paths.Count > 0) Pick(paths);
         };
-        Content = new ScrollViewer { Content = content, MaxHeight = 640 };
+        Content = new ScrollViewer { Content = _content, MaxHeight = 680 };
 
         LoadRoots();
         PrimaryButtonClick += OnPrimary;
-        Closing += OnClosing;
+        _hashProgress.Tick += (_, _) =>
+        {
+            if (_step != Step.Options) { _hashProgress.Stop(); return; }
+            if (HashingDone) Replan(); // (stops the timer)
+            else _planText.Text = $"Checking for duplicates… {_hashed} of {_sources.Count}";
+        };
+        SecondaryButtonClick += OnBack;
         Closed += (_, _) =>
         {
             if (!_comingBack) _life.Cancel();
             _comingBack = false;
         };
+        GoTo(Step.Source);
     }
 
-    /// <summary>Picking something else is only allowed before tags were cleaned up for the current pick.</summary>
-    private bool CanPick => _step == Step.Pick && _edits == null;
+    // ---------------- navigation ----------------
 
-    // ---------------- step 1: what to import ----------------
+    private void GoTo(Step step)
+    {
+        _step = step;
+        _sourcePanel.Visibility = Vis(step == Step.Source);
+        _tags.Visibility = Vis(step == Step.Tags);
+        _optionsPanel.Visibility = Vis(step == Step.Options);
+        for (int i = 0; i < _crumbs.Length; i++)
+        {
+            var current = i == (int)step;
+            _crumbs[i].FontWeight = current ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            _crumbs[i].Opacity = current ? 1 : 0.55;
+        }
+        _content.Width = step == Step.Tags && _tags.AlbumCount > 1 ? WideWidth : NarrowWidth;
+
+        switch (step)
+        {
+            case Step.Source:
+                PrimaryButtonText = "Next";
+                SecondaryButtonText = "";
+                IsPrimaryButtonEnabled = _sources.Count > 0;
+                break;
+            case Step.Tags:
+                PrimaryButtonText = "Next";
+                SecondaryButtonText = "Back";
+                IsPrimaryButtonEnabled = true;
+                break;
+            case Step.Options:
+                PrimaryButtonText = "Import";
+                SecondaryButtonText = "Back";
+                Replan();
+                break;
+        }
+    }
+
+    private void OnPrimary(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true; // the dialog only closes with Cancel / Close
+        switch (_step)
+        {
+            case Step.Source:
+                if (_sources.Count == 0) return;
+                GoTo(Step.Tags);
+                break;
+            case Step.Tags:
+                if (!_tags.Validate()) return;
+                _tags.Save();
+                GoTo(Step.Options);
+                break;
+            case Step.Options:
+                if (BuildRequest()) args.Cancel = false; // close: the import runs in the background
+                break;
+        }
+    }
+
+    private void OnBack(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+        switch (_step)
+        {
+            case Step.Tags:
+                if (!_tags.Validate()) return;
+                _tags.Save();
+                GoTo(Step.Source);
+                break;
+            case Step.Options:
+                GoTo(Step.Tags);
+                break;
+        }
+    }
+
+    // ---------------- step 1: source ----------------
 
     private void Pick(IReadOnlyList<string> paths)
     {
-        _picked = paths.Select(PathUtil.Normalize).ToList();
-        _folder = _picked.Count == 1 && Directory.Exists(_picked[0]) ? _picked[0] : null;
+        // No duplicates, and nothing inside another picked folder (its songs are already included).
+        var normalized = paths.Select(PathUtil.Normalize).DistinctBy(PathUtil.Key).ToList();
+        _picked = normalized.Where(p => !normalized.Any(other => other != p && Directory.Exists(other) && PathUtil.IsSameOrInside(p, other))).ToList();
+        _addMore.Visibility = Visibility.Visible;
         _sources = [];
+        _tags.Load([]);
         _plan = null;
-        _options.Visibility = Visibility.Collapsed;
         IsPrimaryButtonEnabled = false;
-        _error.Visibility = Visibility.Collapsed;
         _ = ReadSourcesAsync();
     }
 
@@ -207,13 +273,15 @@ public sealed partial class ImportDialog : ContentDialog
     {
         _readCts?.Cancel();
         var cts = _readCts = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
-        _sourceText.Text = "Looking for music…";
-        _sourceDetail.Text = _folder ?? (_picked.Count == 1 ? _picked[0] : $"{_picked.Count} items");
-        var progress = new Progress<(int Done, int Total)>(p => _sourceText.Text = $"Reading {p.Done} of {p.Total} songs…");
+        _sourceText.Text = "Scanning…";
+        _sourceDetail.Text = _picked.Count == 1 ? _picked[0] : SourceNames(_picked);
+        var progress = new Progress<(int Done, int Total)>(p => _sourceText.Text = $"Reading {p.Done} of {p.Total}…");
+        List<Track> tracks;
+        int unreadable;
         try
         {
             var picked = _picked;
-            var (tracks, unreadable) = await Task.Run(() =>
+            (tracks, unreadable) = await Task.Run(() =>
             {
                 var files = ImportPlanner.FindAudio(picked);
                 var list = new List<Track>();
@@ -222,41 +290,67 @@ public sealed partial class ImportDialog : ContentDialog
                 {
                     cts.Token.ThrowIfCancellationRequested();
                     ((IProgress<(int, int)>)progress).Report((i, files.Count));
-                    try { list.Add(TagReader.Read(files[i])); }
+                    try { list.Add(TagReader.Read(files[i], hashAudio: false)); } // hashed afterwards, in the background
                     catch (Exception) { bad++; }
                 }
                 return (list, bad);
             }, cts.Token);
             if (cts.IsCancellationRequested) return;
-            _sources = tracks;
-            _unreadable = unreadable;
         }
         catch (OperationCanceledException) { return; }
 
+        _sources = tracks;
         if (_sources.Count == 0)
         {
-            _sourceText.Text = _unreadable > 0 ? $"None of the {_unreadable} music files could be read." : "No music files found there.";
+            _sourceText.Text = unreadable > 0 ? $"None of the {unreadable} music files could be read." : "No music files found.";
             return;
         }
         _sourceText.Text = $"{_sources.Count} {(_sources.Count == 1 ? "song" : "songs")} · {Format.Bytes(_sources.Sum(t => t.Size))} · {Formats(_sources)}";
-        if (_unreadable > 0) _sourceText.Text += $" · {_unreadable} couldn't be read and will be left out";
+        if (unreadable > 0) _sourceText.Text += $" · {unreadable} unreadable, skipped";
 
-        // Adding as a library folder only works for one whole folder that isn't inside/around a library folder.
-        var roots = App.Library.Roots.GetAll();
-        string? addProblem = _folder == null
-            ? "Only for a whole folder. Single files must be copied into a library folder."
-            : roots.FirstOrDefault(r => PathUtil.IsSameOrInside(_folder, r.Path)) is { } inside
-                ? $"This folder is already part of the library folder \"{inside.Path}\"."
-                : roots.FirstOrDefault(r => PathUtil.IsSameOrInside(r.Path, _folder)) is { } around
-                    ? $"This folder contains the library folder \"{around.Path}\", so it can't be added on top."
-                    : null;
-        _addRadio.IsEnabled = addProblem == null;
-        _addNote.Text = addProblem ?? "The songs stay where they are, and TorTunes keeps watching the folder for changes.";
-        if (addProblem != null && _addRadio.IsChecked == true) _copyRadio.IsChecked = true;
-
-        _options.Visibility = Visibility.Visible;
-        Replan();
+        _tags.Load(_sources);
+        if (_step == Step.Source) IsPrimaryButtonEnabled = true;
+        _hashing = HashSourcesAsync(_sources, cts.Token);
     }
+
+    /// <summary>
+    /// The audio hashes (used to spot songs already in the library under other tags, and to check each copy) read
+    /// whole files, so they're computed here in the background while you edit the tags. The Options step waits for them.
+    /// Each drive is read at its own pace (one file at a time from a spinning disk, a few from an SSD), all drives at once.
+    /// </summary>
+    private async Task HashSourcesAsync(List<Track> tracks, CancellationToken ct)
+    {
+        _hashed = 0;
+        try
+        {
+            var byDrive = tracks.GroupBy(t => Path.GetPathRoot(t.Path) ?? "", StringComparer.OrdinalIgnoreCase);
+            await Task.WhenAll(byDrive.Select(drive => Task.Run(() =>
+            {
+                var parallel = DriveKind.ReadParallelism(drive.First().Path);
+                // Disk order: a spinning disk reads folder by folder, file by file, with the least head movement.
+                var files = drive.OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+                Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, t =>
+                {
+                    try { t.AudioHash = AudioHasher.Compute(t.Path); }
+                    catch (Exception) { /* no hash: the duplicate check falls back to the tags */ }
+                    Interlocked.Increment(ref _hashed);
+                });
+            }, ct)));
+        }
+        catch (OperationCanceledException) { return; }
+        if (ReferenceEquals(tracks, _sources)) Replan();
+    }
+
+    private bool HashingDone => _hashing is not { IsCompleted: false };
+
+    /// <summary>The edits Look Up Online collected for <see cref="PendingLookup"/> (nothing has been written).</summary>
+    public void UseLookup(IEnumerable<(Track Track, TagChanges Changes)> edits, bool folderCover)
+    {
+        PendingLookup = null;
+        _tags.UseLookup(edits, folderCover);
+    }
+
+    // ---------------- step 3: options ----------------
 
     private void LoadRoots()
     {
@@ -284,261 +378,81 @@ public sealed partial class ImportDialog : ContentDialog
         Replan();
     }
 
-    private ImportMode Mode => _convertRadio.IsChecked == true ? ImportMode.Convert : ImportMode.Copy;
-    private bool AddingFolder => _addRadio.IsChecked == true && _addRadio.IsEnabled;
+    private ImportMode Mode => _flacRadio.IsChecked == true ? ImportMode.Convert : ImportMode.Copy;
     private ImportQuality Quality => (_quality.SelectedItem as ComboBoxItem)?.Tag is ImportQuality q ? q : ImportQuality.Original;
-    private ImportCleanup TagChoice => _tagsLookUp.IsChecked == true ? ImportCleanup.LookUp : _tagsEditor.IsChecked == true ? ImportCleanup.TagEditor : ImportCleanup.None;
+    private bool WriteFolderCover => _tags.WriteFolderCover;
 
     private void Replan()
     {
-        if (_sources.Count == 0 || _step != Step.Pick) return;
-        var copying = !AddingFolder;
-        _quality.IsEnabled = _convertRadio.IsChecked == true;
-        _quality.Opacity = _convertNote.Opacity = _convertRadio.IsChecked == true ? 1 : 0.5;
-        _rootRow.Visibility = copying ? Visibility.Visible : Visibility.Collapsed;
-        _noRoot.Visibility = _root.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _chooseRoot.Visibility = _noRoot.Visibility; // only needed when there is no library folder yet
-        _root.Visibility = _root.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        _deleteOriginals.Visibility = copying ? Visibility.Visible : Visibility.Collapsed;
+        if (_step != Step.Options) return;
+        var convert = Mode == ImportMode.Convert;
+        _sourceFormat.Text = $"Source: {Formats(_sources)}";
+        _quality.Visibility = _formatNote.Visibility = Vis(convert);
+        // The library folder only needs a choice when there's more than one, or none yet.
+        _root.Visibility = Vis(_root.Items.Count > 1);
+        _noRootRow.Visibility = Vis(_root.Items.Count == 0);
+        _libraryRow.Visibility = Vis(_root.Items.Count != 1);
 
-        var albums = _sources.Select(Grouping.AlbumKey).Distinct().Count();
-        _tagsNote.Text = (copying
-                ? "The clean-up is written into the new copies, which are then named and filed by the cleaned-up tags. Your originals are never changed."
-                : "The clean-up runs after the folder is added and edits the files in that folder.") +
-            (albums > 1 ? $" This import has {albums} albums: Look Up Online goes through them one at a time, the tag editor edits all songs at once." : "");
-
-        if (!copying)
-        {
-            _plan = null;
-            _planText.Text = $"\"{_folder}\" becomes a library folder with its {_sources.Count} songs.";
-            _exampleText.Text = "";
-            PrimaryButtonText = "Add folder";
-            IsPrimaryButtonEnabled = true;
-            return;
-        }
-
-        PrimaryButtonText = NeedsCleanupFirst ? "Next: clean up tags" : "Import";
+        _skippedText.Text = "";
+        _exampleText.Text = "";
         if ((_root.SelectedItem as ComboBoxItem)?.Tag is not string root)
         {
             _plan = null;
             _planText.Text = "";
-            _exampleText.Text = "";
             IsPrimaryButtonEnabled = false;
             return;
         }
 
+        if (!HashingDone)
+        {
+            // The plan needs the audio hashes (duplicates); show how far the background check is and try again soon.
+            _plan = null;
+            _planText.Text = $"Checking for duplicates… {_hashed} of {_sources.Count}";
+            IsPrimaryButtonEnabled = false;
+            _hashProgress.Start();
+            return;
+        }
+        _hashProgress.Stop();
+
         var roots = App.Library.Roots.GetAll().Select(r => r.Path).ToList();
-        _plan = ImportPlanner.Plan(_sources, root, Mode, Quality, App.Library.AllTracks, roots, edits: _edits, writeFolderCover: _writeFolderCover);
+        _plan = ImportPlanner.Plan(_sources, root, Mode, Quality, App.Library.AllTracks, roots, edits: _tags.AllEdits(), writeFolderCover: WriteFolderCover);
         var n = _plan.ToImport.Count();
         var converts = _plan.ToImport.Count(i => i.Decision?.Action == FileAction.Convert);
-        var text = n == 0
-            ? "Nothing to import: these songs are already in your library."
-            : $"{n} {(n == 1 ? "song" : "songs")} (about {Format.Bytes(_plan.EstimatedBytes)}) will be {(Mode == ImportMode.Convert ? converts == 0 ? $"copied into {root} (none of them need converting)." : $"copied into {root}, {converts} of them converted to FLAC." : $"copied into {root}.")}";
+        _planText.Text = n == 0
+            ? "These songs are already in your library."
+            : $"{n} {(n == 1 ? "song" : "songs")} · about {Format.Bytes(_plan.EstimatedBytes)} → {root}" +
+              (convert && converts > 0 ? $" · {converts} converted to FLAC" : "");
         if (_plan.SkippedCount > 0)
         {
-            var reasons = _plan.Items.Where(i => i.Skipped).GroupBy(i => i.SkipReason!.StartsWith("Same song") ? "listed twice" : "already in your library")
+            var reasons = _plan.Items.Where(i => i.Skipped)
+                .GroupBy(i => i.SkipReason!.StartsWith("Same song") ? "duplicate" : "already in library")
                 .Select(g => $"{g.Count()} {g.Key}");
-            text += $" Skipped: {string.Join(", ", reasons)}.";
+            _skippedText.Text = $"Skipped: {string.Join(", ", reasons)}.";
         }
-        if (_deleteOriginals.IsChecked == true && n > 0)
-            text += " The originals go to the Recycle Bin once their copies are safely in place.";
-        _planText.Text = text;
-        var first = _plan.ToImport.FirstOrDefault();
-        _exampleText.Text = first == null ? "" : NeedsCleanupFirst
-            ? $"Named by their tags after the clean-up, like Artist\\Year Album\\01 Title{first.Decision!.OutExtension}"
-            : $"Named by their tags, e.g. {first.DestRelPath.Replace('/', '\\')}";
+        if (_plan.ToImport.FirstOrDefault() is { } first)
+            _exampleText.Text = first.DestRelPath.Replace('/', '\\');
         IsPrimaryButtonEnabled = n > 0;
     }
 
-    /// <summary>Copying with a clean-up chosen, and the clean-up hasn't happened yet.</summary>
-    private bool NeedsCleanupFirst => !AddingFolder && TagChoice != ImportCleanup.None && _edits == null;
+    // ---------------- import ----------------
 
-    /// <summary>
-    /// The tag clean-up collected for the songs to import (nothing has been written). They go into the copies, so names
-    /// and folders follow the cleaned-up tags. Call before showing the dialog again.
-    /// </summary>
-    public void UseEdits(IEnumerable<(Track Track, TagChanges Changes)> edits, bool writeFolderCover)
+    /// <summary>Checks the import can run and sets <see cref="Request"/>. False (with the reason shown) if it can't.</summary>
+    private bool BuildRequest()
     {
-        _edits = new Dictionary<string, TagChanges>();
-        foreach (var (t, c) in edits)
-            if (!c.IsEmpty) _edits[PathUtil.Key(t.Path)] = c;
-        _writeFolderCover = writeFolderCover;
-        CleanupBeforeCopy = ImportCleanup.None;
-
-        // The pick and the mode are settled now: the edits belong to these songs and to copying.
-        _pickRow.Visibility = Visibility.Collapsed;
-        _tagsPanel.Visibility = Visibility.Collapsed;
-        _addRadio.IsEnabled = false;
-        _addNote.Text = "Not available after cleaning up tags for copying.";
-        var n = _edits.Count;
-        _editedText.Text = n == 0
-            ? "No tag changes were made, so the songs are copied with their tags as they are."
-            : $"✓ Cleaned-up tags for {n} {(n == 1 ? "song" : "songs")} will be written into the copies. Your originals stay as they are.";
-        _editedText.Visibility = Visibility.Visible;
-        Title = "Import to library: ready";
-        Replan();
-    }
-
-    // ---------------- step 2: run ----------------
-
-    private void OnPrimary(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        if (_step == Step.Done)
+        if (_plan is not { } plan) return false;
+        if (ImportRunner.IsRunning)
         {
-            CleanupAfterAdd = TagChoice; // close and let ImportActions open the clean-up
-            return;
+            ShowError("Another import is still running. Wait for it to finish.");
+            return false;
         }
-        if (NeedsCleanupFirst)
-        {
-            // Close for now so the clean-up dialog can open; ImportActions shows this dialog again afterwards.
-            CleanupBeforeCopy = TagChoice;
-            _comingBack = true;
-            return;
-        }
-        args.Cancel = true; // keep the dialog open while it works
-        _ = AddingFolder ? AddFolderAsync() : CopyAsync();
-    }
-
-    private void StartRunning(string text)
-    {
-        _step = Step.Running;
-        _pickPanel.Visibility = Visibility.Collapsed;
-        _runPanel.Visibility = Visibility.Visible;
-        _runText.Text = text;
-        _bar.IsIndeterminate = true;
-        Title = "Importing…";
-        IsPrimaryButtonEnabled = false;
-        PrimaryButtonText = "";
-        CloseButtonText = "Stop";
-        _runCts = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
-    }
-
-    private async Task CopyAsync()
-    {
-        if (_plan is not { } plan) return;
         string? ffmpeg = null;
         if (plan.NeedsFfmpeg && (ffmpeg = FfmpegLocator.Find()) == null)
         {
-            ShowError("ffmpeg.exe is needed to convert. Install it with: winget install Gyan.FFmpeg (or choose \"as is\").");
-            return;
+            ShowError("Converting needs ffmpeg. Install it with: winget install Gyan.FFmpeg");
+            return false;
         }
-        var deleteOriginals = _deleteOriginals.IsChecked == true;
-        StartRunning($"Copying {plan.ToImport.Count()} songs into {plan.LibraryRoot}…");
-        var progress = new Progress<ImportProgress>(p =>
-        {
-            _bar.IsIndeterminate = false;
-            _bar.Value = p.Total == 0 ? 0 : (double)p.Done / p.Total;
-            _runText.Text = p.CurrentFile == null ? $"{p.Done} of {p.Total}" : $"{p.Done} of {p.Total} · {p.CurrentFile.Replace('/', '\\')}";
-            _timeLeft.Text = p.Remaining is { } left
-                ? (p.BytesPerSecond > 0 ? $"{SyncEta.Describe(left)} · {Format.Bytes((long)p.BytesPerSecond)}/s" : SyncEta.Describe(left))
-                : "";
-        });
-
-        ImportResult result;
-        try
-        {
-            result = await new LibraryImporter(ffmpeg != null ? new Converter(ffmpeg) : null).RunAsync(plan, progress, _runCts!.Token);
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            Finish($"The import failed: {ex.Message}", "Import failed");
-            return;
-        }
-
-        _bar.IsIndeterminate = true;
-        _timeLeft.Text = "";
-        _runText.Text = "Adding the songs to the library…";
-        await App.Library.RefreshFilesAsync(result.Imported.Select(f => f.Path));
-
-        var summary = result.Summary.Replace("Imported", "Copied").TrimEnd('.') + $" into {plan.LibraryRoot}.";
-        var edited = result.Imported.Count(f => f.Item.Changes != null);
-        if (edited > 0) summary += $" {edited} of them with cleaned-up tags.";
-        if (deleteOriginals && result.Imported.Count > 0)
-        {
-            _runText.Text = "Moving the originals to the Recycle Bin…";
-            var roots = App.Library.Roots.GetAll().Select(r => r.Path).ToList();
-            var originals = LibraryImporter.DeletableOriginals(result, roots);
-            var picked = _picked;
-            var gone = await Task.Run(() =>
-            {
-                var n = RecycleBin.Send(originals);
-                foreach (var top in picked.Where(Directory.Exists)) RecycleBin.RemoveEmptyFolders(originals, top);
-                return n;
-            });
-            summary += gone == result.Imported.Count
-                ? " The originals are in the Recycle Bin."
-                : $" {gone} of {result.Imported.Count} originals went to the Recycle Bin; the rest were kept.";
-        }
-
-        if (result.Failed.Count > 0)
-        {
-            _failures.Text = string.Join("\n", result.Failed.Take(8).Select(f => $"✗ {Path.GetFileName(f.Item.Source.Path)}: {f.Error}")) +
-                             (result.Failed.Count > 8 ? $"\n…and {result.Failed.Count - 8} more" : "");
-            _failures.Visibility = Visibility.Visible;
-        }
-        Finish(summary, result.Cancelled ? "Import stopped" : null);
-    }
-
-    private async Task AddFolderAsync()
-    {
-        var folder = _folder!;
-        StartRunning($"Adding {folder} and reading its songs…");
-        var progress = new Progress<ScanProgress>(p =>
-        {
-            if (p.Total <= 0) return;
-            _bar.IsIndeterminate = false;
-            _bar.Value = (double)p.Processed / p.Total;
-            _runText.Text = $"Reading {p.Processed} of {p.Total} songs…";
-        });
-        try
-        {
-            var root = await App.Library.AddRootAndScanAsync(folder, progress, _runCts!.Token);
-            AddedTracks = await Task.Run(() => App.Library.Tracks.GetByRoot(root.Id).ToList());
-            Finish($"Added {folder} as a library folder with {AddedTracks.Count} songs.");
-            if (AddedTracks.Count > 0 && TagChoice != ImportCleanup.None)
-            {
-                PrimaryButtonText = TagChoice == ImportCleanup.LookUp ? "Look Up Online" : "Open tag editor";
-                IsPrimaryButtonEnabled = true;
-                CloseButtonText = "Skip";
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            await App.Library.ReloadAsync();
-            Finish($"Stopped. {folder} is a library folder now; the rest of its songs are read in on the next scan.", "Import stopped");
-        }
-        catch (NestedRootException ex)
-        {
-            Finish(ex.Message, "Couldn't add the folder");
-        }
-    }
-
-    // ---------------- step 3: done ----------------
-
-    private void Finish(string summary, string? title = null)
-    {
-        _step = Step.Done;
-        Title = title ?? "Import complete";
-        _bar.IsIndeterminate = false;
-        _bar.Visibility = Visibility.Collapsed;
-        _timeLeft.Text = "";
-        _runText.Text = summary;
-        PrimaryButtonText = "";
-        CloseButtonText = "Close";
-    }
-
-    private void OnClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
-    {
-        if (_step != Step.Running) return;
-        // Stop rather than close: the dialog shows the result once the current file is finished.
-        args.Cancel = true;
-        if (_runCts is { IsCancellationRequested: false } cts)
-        {
-            cts.Cancel();
-            _runText.Text = "Stopping after the current file…";
-            CloseButtonText = "";
-        }
+        Request = new ImportRequest(plan, ffmpeg, _recycle.IsChecked == true, _picked);
+        return true;
     }
 
     // ---------------- helpers ----------------
@@ -547,6 +461,31 @@ public sealed partial class ImportDialog : ContentDialog
     {
         _error.Text = message;
         _error.Visibility = Visibility.Visible;
+    }
+
+    private static Visibility Vis(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private static IReadOnlyList<string> PickFolders()
+    {
+        try
+        {
+            return MultiFolderPicker.Pick(WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow), "Choose folders to import");
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            App.MainWindow.ShowError(ex.Message, "Couldn't open the folder picker");
+            return [];
+        }
+    }
+
+    /// <summary>"Folder A, Folder B and 3 more": the names of what was picked.</summary>
+    private static string SourceNames(IReadOnlyList<string> paths)
+    {
+        var names = paths.Select(p => Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } n ? n : p).ToList();
+        var folders = paths.All(Directory.Exists) ? "folders" : "items";
+        var shown = string.Join(", ", names.Take(5));
+        return $"{paths.Count} {folders}: {shown}" + (names.Count > 5 ? $" and {names.Count - 5} more" : "");
     }
 
     private static async Task<IReadOnlyList<string>> PickFilesAsync()

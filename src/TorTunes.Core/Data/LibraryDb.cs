@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -108,9 +108,29 @@ public sealed class LibraryDb
                     value TEXT NOT NULL
                 );
                 """, transaction: tx);
+            c.Execute("PRAGMA user_version = 1;", transaction: tx);
+            tx.Commit();
+            version = 1;
+        }
+        if (version < 2)
+        {
+            // Date added. Songs already in the library get their file's creation time (on Windows that's when the file
+            // was copied there), or its modified time if the file can't be found.
+            using var tx = c.BeginTransaction();
+            c.Execute("ALTER TABLE tracks ADD COLUMN added_ticks INTEGER NOT NULL DEFAULT 0;", transaction: tx);
+            var rows = c.Query<(long Id, string Path, long MtimeTicks)>("SELECT id, path, mtime_ticks FROM tracks", transaction: tx).AsList();
+            foreach (var (id, path, mtime) in rows)
+                c.Execute("UPDATE tracks SET added_ticks = @ticks WHERE id = @id", new { id, ticks = CreatedTicks(path) ?? mtime }, tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }
+    }
+
+    /// <summary>The file's creation time in UTC ticks, or null if it can't be read.</summary>
+    public static long? CreatedTicks(string path)
+    {
+        try { return File.Exists(path) ? File.GetCreationTimeUtc(path).Ticks : null; }
+        catch (Exception) { return null; }
     }
 
     public string? GetSetting(string key)

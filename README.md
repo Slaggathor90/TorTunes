@@ -5,14 +5,15 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
 ## Features
 
 - **Library**: watch one or more music folders (FLAC, ALAC/AAC M4A, MP3, WAV, AIFF, Ogg, Opus). Live updates when files change, no duplicates, and nested folders are rejected. If a folder is missing (say the drive is unplugged), its songs are kept.
-- **Import to library** (the **+** next to "Library" in the left menu): pick a folder or files, or drop them in. Then choose one of three:
-  - **Copy as is** into a library folder.
-  - **Copy and convert to FLAC**: keep the original quality, or cap it at 24/96 or 16/44.1. MP3/AAC are never re-encoded, and nothing is ever raised in quality.
-  - **Add the folder as a library folder**: only for a whole folder. Single files must be copied.
+- **Import to library** (the **+** next to "Library" in the left menu) copies music into a library folder in three steps:
+  1. **Source**: pick one or more folders (Ctrl or Shift + click, and "Add more folders…" for folders elsewhere) or files, or drop them in.
+  2. **Tags**: the tag editor, album by album, with **Look Up Online…** to fill it in from MusicBrainz and adjust by hand afterwards. Edits go into the new copies only; source files are never modified.
+  3. **Options**: original files, or converted to FLAC (original quality, or capped at 24/96 or 16/44.1; lossy files are never re-encoded and nothing is raised in quality), and optionally move the originals to the Recycle Bin.
 
-  You can clean up the tags first, with Look Up Online (one album at a time) or the tag editor. The edits are written into the new copies, never into the originals. Copies are named and filed from the cleaned-up tags, like `Karnivool/2026 In Verses/01 Ghost.flac`. Songs already in the library are skipped, and the originals can go to the Recycle Bin afterwards.
-- **Player**: Albums grid with covers that expand in place, Artists, Songs, Playlists. Live search, a queue (Play Next / Add to Queue, drag to reorder), shuffle, repeat, and **sample-exact gapless playback**. Output is shared by default, with optional WASAPI exclusive mode.
-- **Tag editor**: edit one or many songs ("Multiple values" fields are left alone unless you type in them). Drop an image onto an album, the editor or a song selection to set the cover, with optional resizing and `cover.jpg`. Writes are atomic, and **Ctrl+Z** undoes the last edit.
+  Import runs in the background, with progress and a Stop button at the bottom of the sidebar. Copies are named and filed from the tags, like `Karnivool/2026 In Verses/01 Ghost.flac`. Songs already in the library are skipped. To use a folder where it is instead, add it in **Settings → Library folders**.
+- **Player**: Albums as a grid of covers that expand in place (with a size slider), a list with songs, or a gallery (the album big, a strip of covers below), plus Recently Added, Artists, Genres, Songs, Playlists. A–Z / Z–A button on Albums, Artists, Genres and Songs. Live search, a queue (Play Next / Add to Queue, drag to reorder), shuffle, repeat, and **sample-exact gapless playback**. Output is shared by default, with optional WASAPI exclusive mode.
+- **Tag editor**: edit one or many songs ("Multiple values" fields are left alone unless you type in them). Genre suggests the genres already in your library, so each one is spelled the same way everywhere. Drop an image onto an album, the editor or a song selection to set the cover, with optional resizing and `cover.jpg`. Writes are atomic, and **Ctrl+Z** undoes the last edit.
+- **Artist menu** (⋯ next to Shuffle on an artist): **Edit Artist Tags…** changes artist, album artist, genre, composer and comment on all the artist's songs at once. **Edit Album Tags…** opens the same album-by-album editor as Import, with Look Up Online, and saves everything as one undoable edit.
 - **Look Up Online** (right-click an album or songs, or **Ctrl+L**): finds the album on MusicBrainz by name, or by how the songs sound with AcoustID, and lists every matching release (edition) with country, year, label and track count.
   - Pick a release to see its cover, album fields and track list next to your files. Every album field has a tick box, and a red **!** means writing it would change what your files say now.
   - Every track row can be edited before writing: track number, disc, artist and title. Untick rows you want left alone.

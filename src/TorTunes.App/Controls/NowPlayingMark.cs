@@ -72,7 +72,7 @@ public static class NowPlaying
     private static void Paint(TextBlock tb)
     {
         if (IsCurrent(GetTrack(tb)))
-            tb.Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            tb.Foreground = ThemeBrushes.Accent;
         else
             tb.ClearValue(TextBlock.ForegroundProperty);
     }
@@ -103,7 +103,7 @@ public sealed partial class EqMeter : UserControl
         IsHitTestVisible = false;
         Visibility = Visibility.Collapsed;
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1.5, VerticalAlignment = VerticalAlignment.Bottom };
-        var accent = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+        var accent = ThemeBrushes.Accent;
 
         // Three bars, each with its own rhythm so they never move in step.
         double[][] steps =

@@ -124,7 +124,11 @@ public sealed partial class CoverSearchDialog : ContentDialog
             {
                 HideStatus();
                 InfoText.Text = "Pick a cover and click Apply cover. Only the artwork is written; your other tags stay as they are.";
-                if (!_userPicked) Covers.SelectedIndex = 0; // best match, unless you already clicked one
+                if (!_userPicked)
+                {
+                    Covers.SelectedIndex = 0; // best match, unless you already clicked one
+                    KeyboardFocus.FocusList(Covers); // arrow keys go through the covers
+                }
             }
         }
         catch (OperationCanceledException) { }

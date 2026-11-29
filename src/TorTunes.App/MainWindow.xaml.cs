@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon("Assets/TorTunes.ico");
+        AppWindow.Closing += OnAppClosing;
 
         App.Library.PropertyChanged += (_, e) =>
         {
@@ -250,13 +251,44 @@ public sealed partial class MainWindow : Window
 
     private NavigationViewItem? _lastPageItem;
 
-    /// <summary>Navigates by sidebar tag. Tags: albums, artists, songs.</summary>
+    private bool _closeAfterImport;
+
+    /// <summary>Closing during an import: ask, then stop it cleanly (after the current file) before the app quits.</summary>
+    private async void OnAppClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (!ImportRunner.IsRunning || _closeAfterImport) return;
+        args.Cancel = true;
+        var dlg = new ContentDialog
+        {
+            Title = "Import in progress",
+            Content = "Stop the import and quit? Songs already copied stay in your library.",
+            PrimaryButtonText = "Stop and quit",
+            CloseButtonText = "Keep importing",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        try
+        {
+            if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
+        }
+        catch (Exception) { return; } // another dialog is open
+        _closeAfterImport = true;
+        await ImportRunner.StopAsync();
+        Close();
+    }
+
+    /// <summary>The background import's progress card at the bottom of the sidebar.</summary>
+    public Controls.ImportProgressCard ImportCard => ImportProgress;
+
+    /// <summary>Navigates by sidebar tag. Tags: recent, albums, artists, genres, songs.</summary>
     public void NavigateTo(string? tag, object? parameter = null)
     {
         var page = tag switch
         {
+            "recent" => typeof(RecentPage),
             "albums" => typeof(AlbumsPage),
             "artists" => typeof(ArtistsPage),
+            "genres" => typeof(GenresPage),
             _ when tag?.StartsWith("preset:") == true => typeof(DevicePage),
             _ when tag?.StartsWith("playlist:") == true => typeof(PlaylistPage),
             _ => typeof(SongsPage),

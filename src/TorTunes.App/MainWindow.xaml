@@ -59,10 +59,19 @@
                         </Button>
                     </Grid>
                 </NavigationViewItemHeader>
+                <NavigationViewItem Content="Recently Added" Tag="recent">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE823;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
                 <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
+                <NavigationViewItem Content="Genres" Tag="genres">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8EC;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="SongsItem" Content="Songs" Tag="songs" Icon="MusicInfo" />
             </NavigationView.MenuItems>
+            <NavigationView.PaneFooter>
+                <controls:ImportProgressCard x:Name="ImportProgress" />
+            </NavigationView.PaneFooter>
             <Frame x:Name="ContentFrame" />
         </NavigationView>
 

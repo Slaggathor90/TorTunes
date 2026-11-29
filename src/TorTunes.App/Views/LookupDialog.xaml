@@ -237,7 +237,7 @@
                 <CheckBox x:Name="GenreCheck" Grid.Row="5" Content="Genre" Style="{StaticResource FieldCheck}" />
                 <ComboBox x:Name="GenreBox" Grid.Row="5" Grid.Column="1" IsEditable="True" HorizontalAlignment="Stretch"
                           PlaceholderText="Type or pick a genre"
-                          ToolTipService.ToolTip="Pick one of the genres MusicBrainz lists, or type your own" />
+                          ToolTipService.ToolTip="MusicBrainz suggestions first, then the genres in your library, or type your own" />
                 <FontIcon x:Name="GenreWarn" Grid.Row="5" Grid.Column="2" Style="{StaticResource Warn}" />
             </Grid>
 

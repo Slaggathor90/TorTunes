@@ -9,7 +9,7 @@ public sealed class TrackRepository(LibraryDb db)
     private const string Columns = """
         id, root_id, path, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth, sample_rate, bitrate,
         title, artist, album_artist, album, year, genre, track_no, track_total, disc_no, disc_total,
-        composer, comment, audio_hash, tag_hash, has_cover, cover_hash
+        composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks
         """;
 
     public IReadOnlyList<Track> GetAll()
@@ -57,20 +57,20 @@ public sealed class TrackRepository(LibraryDb db)
         using var c = db.Open();
         using var tx = c.BeginTransaction();
         foreach (var t in tracks)
-            t.Id = UpsertOne(c, tx, t);
+            (t.Id, t.AddedTicks) = UpsertOne(c, tx, t);
         tx.Commit();
     }
 
-    private static long UpsertOne(SqliteConnection c, SqliteTransaction tx, Track t)
+    private static (long Id, long AddedTicks) UpsertOne(SqliteConnection c, SqliteTransaction tx, Track t)
     {
         t.Path = PathUtil.Normalize(t.Path);
-        return c.ExecuteScalar<long>("""
+        return c.QuerySingle<(long, long)>("""
             INSERT INTO tracks (root_id, path, path_key, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth,
                 sample_rate, bitrate, title, artist, album_artist, album, year, genre, track_no, track_total, disc_no,
-                disc_total, composer, comment, audio_hash, tag_hash, has_cover, cover_hash)
+                disc_total, composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks)
             VALUES (@RootId, @Path, @PathKey, @RelPath, @MtimeTicks, @Size, @DurationMs, @Codec, @BitDepth,
                 @SampleRate, @Bitrate, @Title, @Artist, @AlbumArtist, @Album, @Year, @Genre, @TrackNo, @TrackTotal, @DiscNo,
-                @DiscTotal, @Composer, @Comment, @AudioHash, @TagHash, @HasCover, @CoverHash)
+                @DiscTotal, @Composer, @Comment, @AudioHash, @TagHash, @HasCover, @CoverHash, @AddedTicks)
             ON CONFLICT(path_key) DO UPDATE SET
                 root_id = excluded.root_id, path = excluded.path, rel_path = excluded.rel_path,
                 mtime_ticks = excluded.mtime_ticks, size = excluded.size, duration_ms = excluded.duration_ms,
@@ -80,14 +80,16 @@ public sealed class TrackRepository(LibraryDb db)
                 genre = excluded.genre, track_no = excluded.track_no, track_total = excluded.track_total,
                 disc_no = excluded.disc_no, disc_total = excluded.disc_total, composer = excluded.composer,
                 comment = excluded.comment, audio_hash = excluded.audio_hash, tag_hash = excluded.tag_hash,
-                has_cover = excluded.has_cover, cover_hash = excluded.cover_hash
-            RETURNING id
+                has_cover = excluded.has_cover, cover_hash = excluded.cover_hash,
+                added_ticks = CASE WHEN tracks.added_ticks = 0 THEN excluded.added_ticks ELSE tracks.added_ticks END
+            RETURNING id, added_ticks
             """, new
         {
             t.RootId, t.Path, PathKey = PathUtil.Key(t.Path), t.RelPath, t.MtimeTicks, t.Size, t.DurationMs,
             Codec = (int)t.Codec, t.BitDepth, t.SampleRate, t.Bitrate, t.Title, t.Artist, t.AlbumArtist, t.Album,
             t.Year, t.Genre, t.TrackNo, t.TrackTotal, t.DiscNo, t.DiscTotal, t.Composer, t.Comment, t.AudioHash,
             t.TagHash, t.HasCover, t.CoverHash,
+            AddedTicks = t.AddedTicks > 0 ? t.AddedTicks : LibraryDb.CreatedTicks(t.Path) ?? DateTime.UtcNow.Ticks,
         }, tx);
     }
 

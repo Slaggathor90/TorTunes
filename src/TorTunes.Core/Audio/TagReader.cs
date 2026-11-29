@@ -21,7 +21,11 @@ public static class TagReader
     }
 
     /// <summary>Reads file info, tags and hashes into a new <see cref="Track"/> (Id/RootId/RelPath not set).</summary>
-    public static Track Read(string path)
+    /// <param name="hashAudio">
+    /// Also compute <see cref="Track.AudioHash"/>, which reads the whole file. Import skips it while scanning (so the
+    /// scan is quick) and hashes in the background afterwards.
+    /// </param>
+    public static Track Read(string path, bool hashAudio = true)
     {
         var fi = new FileInfo(path);
         var t = new Track
@@ -67,7 +71,7 @@ public static class TagReader
         }
 
         t.TagHash = ComputeTagHash(t);
-        t.AudioHash = AudioHasher.Compute(path);
+        if (hashAudio) t.AudioHash = AudioHasher.Compute(path);
         return t;
     }
 

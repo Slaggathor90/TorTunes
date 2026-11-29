@@ -8,14 +8,38 @@ namespace TorTunes.App.Controls;
 public sealed partial class AlbumTile : UserControl
 {
     private Album? _album;
+    private int _decodeSize;
 
     public AlbumTile()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => Bind(DataContext as Album);
+        ApplySize();
+        // A recycled tile may have been off screen while the size changed.
+        Loaded += (_, _) => { if (Width != Size) ApplySize(); };
+        DataContextChanged += (_, _) =>
+        {
+            if (Width != Size) ApplySize();
+            Bind(DataContext as Album);
+        };
     }
 
     public Album? Album => _album;
+
+    /// <summary>Cover width for every tile (the Albums page size slider).</summary>
+    public static double Size { get; set; } = AppSettings.DefaultTileSize;
+
+    /// <summary>Pixels to decode covers at for a tile size: two steps, so resizing rarely reloads pictures.</summary>
+    private static int DecodeSizeFor(double size) => size <= 200 ? 360 : 640;
+
+    /// <summary>Resizes the tile to <see cref="Size"/>, reloading the cover if it now needs a sharper picture.</summary>
+    public void ApplySize()
+    {
+        Width = Size;
+        CoverBorder.Width = CoverBorder.Height = Size;
+        var decode = DecodeSizeFor(Size);
+        if (decode != _decodeSize && _decodeSize != 0 && _album != null) _ = LoadCover(_album, decode);
+        _decodeSize = decode;
+    }
 
     /// <summary>Key of the album currently expanded on the Albums page; its tile gets an accent outline.</summary>
     public static string? HighlightKey { get; set; }
@@ -36,7 +60,12 @@ public sealed partial class AlbumTile : UserControl
         if (sameCover) return; // only the text changed: keep the picture on screen instead of flashing it
         CoverImage.Source = null;
         if (album == null) return;
-        var src = await CoverLoader.LoadAsync(album.CoverTrack, 360);
+        await LoadCover(album, DecodeSizeFor(Size));
+    }
+
+    private async Task LoadCover(Album album, int decode)
+    {
+        var src = await CoverLoader.LoadAsync(album.CoverTrack, decode);
         if (ReferenceEquals(_album, album)) CoverImage.Source = src; // the tile may have been recycled meanwhile
     }
 

@@ -38,6 +38,9 @@ public sealed class Track
     public bool HasCover { get; set; }
     public string CoverHash { get; set; } = "";
 
+    /// <summary>When the song came into the library (UTC ticks): the file's creation time when first seen, then kept.</summary>
+    public long AddedTicks { get; set; }
+
     /// <summary>Album Artist, falling back to Artist (SPEC §4).</summary>
     public string GroupArtist => string.IsNullOrWhiteSpace(AlbumArtist) ? Artist : AlbumArtist;
 

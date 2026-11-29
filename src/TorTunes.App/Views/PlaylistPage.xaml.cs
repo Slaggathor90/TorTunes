@@ -44,6 +44,7 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
         App.Library.Changed += OnChanged;
         App.Library.Playlists.Changed += OnChanged;
         Reload();
+        KeyboardFocus.FocusList(List);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

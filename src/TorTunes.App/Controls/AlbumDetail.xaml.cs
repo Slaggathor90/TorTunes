@@ -23,6 +23,22 @@ public sealed partial class AlbumDetail : UserControl
 
     public Album? Album => _album;
 
+    private bool _oneColumn;
+
+    /// <summary>
+    /// For the gallery, which shows the cover big next to this: no cover here and the songs in one column.
+    /// </summary>
+    public bool Compact
+    {
+        get => _oneColumn;
+        set
+        {
+            _oneColumn = value;
+            CoverBorder.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            Root.ColumnSpacing = value ? 0 : 28;
+        }
+    }
+
     private async void Bind(Album? album)
     {
         if (ReferenceEquals(album, _album)) return;
@@ -43,7 +59,7 @@ public sealed partial class AlbumDetail : UserControl
 
         // iTunes-style: long albums are split over two columns.
         var tracks = album.Tracks;
-        if (tracks.Count > 8)
+        if (tracks.Count > 8 && !_oneColumn)
         {
             int half = (tracks.Count + 1) / 2;
             ListA.ItemsSource = tracks.Take(half).ToList();

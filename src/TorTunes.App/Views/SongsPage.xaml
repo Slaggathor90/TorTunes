@@ -28,7 +28,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock Text="Songs" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
+        <Grid Margin="0,0,0,12">
+            <TextBlock Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
+            <controls:SortButton x:Name="SortToggle" Page="songs" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
+        </Grid>
 
         <!-- Column header -->
         <Grid Grid.Row="1" Padding="12,4,12,6" ColumnSpacing="12"

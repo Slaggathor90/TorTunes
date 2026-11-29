@@ -39,11 +39,23 @@
                 <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel x:Name="SizePanel" Orientation="Horizontal" Spacing="8" Margin="0,0,16,0" VerticalAlignment="Center"
+                            ToolTipService.ToolTip="Cover size">
+                    <FontIcon Glyph="&#xEB9F;" FontSize="10" Opacity="0.7" />
+                    <Slider x:Name="SizeSlider" Width="140" StepFrequency="10" SmallChange="10" LargeChange="40"
+                            IsThumbToolTipEnabled="False" VerticalAlignment="Center" AutomationProperties.Name="Cover size"
+                            ValueChanged="SizeSlider_ValueChanged" />
+                    <FontIcon Glyph="&#xEB9F;" FontSize="16" Opacity="0.7" />
+                </StackPanel>
+                <controls:SortButton x:Name="SortToggle" Page="albums" Margin="0,0,12,0" Changed="Sort_Changed" />
                 <ToggleButton x:Name="GridViewButton" Click="GridView_Click" ToolTipService.ToolTip="Covers" AutomationProperties.Name="Show albums as covers" Padding="8,6">
                     <FontIcon Glyph="&#xF0E2;" FontSize="14" />
                 </ToggleButton>
                 <ToggleButton x:Name="ListViewButton" Click="ListView_Click" ToolTipService.ToolTip="Albums with songs" AutomationProperties.Name="Show albums with their songs" Padding="8,6">
                     <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </ToggleButton>
+                <ToggleButton x:Name="GalleryViewButton" Click="GalleryView_Click" ToolTipService.ToolTip="Gallery" AutomationProperties.Name="Show albums as a gallery" Padding="8,6">
+                    <FontIcon Glyph="&#xE786;" FontSize="14" />
                 </ToggleButton>
             </StackPanel>
         </Grid>
@@ -81,6 +93,58 @@
                 <TransitionCollection />
             </ListView.ItemContainerTransitions>
         </ListView>
+
+        <!-- Gallery: the selected album big at the top, a strip of covers along the bottom (like Finder's Gallery view) -->
+        <Grid x:Name="Gallery" Grid.Row="1" Visibility="Collapsed" Padding="0,0,24,12" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid x:Name="GalleryTop" ColumnSpacing="28" SizeChanged="GalleryTop_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="GalleryCover" Width="320" Height="320" CornerRadius="8" VerticalAlignment="Top"
+                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
+                        AllowDrop="True" DragOver="GalleryCover_DragOver" DragLeave="GalleryCover_DragLeave" Drop="GalleryCover_Drop"
+                        DoubleTapped="GalleryCover_DoubleTapped" ToolTipService.ToolTip="Double-click to play. Drop an image to set the cover.">
+                    <Grid>
+                        <FontIcon Glyph="&#xE93C;" FontSize="64" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Image x:Name="GalleryImage" Stretch="UniformToFill" />
+                    </Grid>
+                </Border>
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                    <controls:AlbumDetail x:Name="GalleryDetail" VerticalAlignment="Top" />
+                </ScrollViewer>
+            </Grid>
+            <ListView x:Name="Strip" Grid.Row="1" Height="132" SelectionMode="Single"
+                      ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                      SelectionChanged="Strip_SelectionChanged" DoubleTapped="Strip_DoubleTapped" RightTapped="Strip_RightTapped">
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="Padding" Value="4" />
+                        <Setter Property="Margin" Value="0,0,4,0" />
+                        <Setter Property="MinWidth" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection />
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <controls:CoverThumb />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
 
         <TextBlock x:Name="EmptyText" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

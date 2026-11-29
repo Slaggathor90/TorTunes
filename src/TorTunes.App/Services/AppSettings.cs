@@ -66,12 +66,26 @@ public sealed class AppSettings(LibraryDb db)
         set => db.SetSetting("sync_preview", value ? "1" : "0");
     }
 
-    /// <summary>Albums page: show albums as one scrolling list with their songs instead of a grid of covers.</summary>
-    public bool AlbumsAsList
+    /// <summary>Albums page: "grid" (covers), "list" (albums with their songs) or "gallery" (big cover and a strip).</summary>
+    public string AlbumsView
     {
-        get => db.GetSetting("albums_view") == "list";
-        set => db.SetSetting("albums_view", value ? "list" : "grid");
+        get => db.GetSetting("albums_view") is "list" or "gallery" ? db.GetSetting("albums_view")! : "grid";
+        set => db.SetSetting("albums_view", value);
     }
+
+    public const int MinTileSize = 120, MaxTileSize = 360, DefaultTileSize = 180;
+
+    /// <summary>Albums page: width of the covers in the grid, in pixels.</summary>
+    public int AlbumTileSize
+    {
+        get => int.TryParse(db.GetSetting("album_tile_size"), out var v) ? Math.Clamp(v, MinTileSize, MaxTileSize) : DefaultTileSize;
+        set => db.SetSetting("album_tile_size", Math.Clamp(value, MinTileSize, MaxTileSize).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Z to A instead of A to Z on a library page ("albums", "artists", "genres", "songs").</summary>
+    public bool SortDescending(string page) => db.GetSetting("sort_desc_" + page) == "1";
+
+    public void SetSortDescending(string page, bool value) => db.SetSetting("sort_desc_" + page, value ? "1" : "0");
 
     /// <summary>Online lookup: move "feat." artists from the Artist into the title ("Song (feat. X)"). On by default.</summary>
     public bool FeaturedInTitle

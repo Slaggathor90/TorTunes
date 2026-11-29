@@ -40,8 +40,8 @@ public sealed partial class ResultRow(ReleaseCandidate c) : ObservableObject
 /// </summary>
 public sealed partial class TrackRow : ObservableObject
 {
-    private static Brush Normal => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-    private static Brush Warn => (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+    private static Brush Normal => ThemeBrushes.SecondaryText;
+    private static Brush Warn => ThemeBrushes.Critical;
 
     public TrackRow(ReleaseTrack? track, Track? file, bool showDisc, bool featuredInTitle)
     {
