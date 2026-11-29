@@ -33,8 +33,16 @@ public sealed partial class StorageBar : UserControl
 
         OtherText.Text = $"Other {Format.Bytes(other)}";
         SyncedText.Text = $"Music {Format.Bytes(kept)}";
-        AddText.Text = $"To be added ~{Format.Bytes(add)}";
-        RemoveText.Text = $"To be removed {Format.Bytes(remove)}";
+        // Updated songs (tag edits, re-conversions, repairs) are written again, so their old copy shows in the red part
+        // and the new one in the green part. Say so, instead of calling everything "added" and "removed".
+        long added = plan.Of(PlanAction.Add).Sum(i => i.EstimatedSize);
+        long updated = add - added;
+        long deleted = plan.Of(PlanAction.Delete).Sum(i => i.ExistingSize);
+        long replaced = remove - deleted;
+        AddText.Text = Join(added > 0 ? $"To be added ~{Format.Bytes(added)}" : null,
+                            updated > 0 ? $"Updated ~{Format.Bytes(updated)}" : null);
+        RemoveText.Text = Join(deleted > 0 ? $"To be removed {Format.Bytes(deleted)}" : null,
+                               replaced > 0 ? $"Old versions replaced {Format.Bytes(replaced)}" : null);
         AddLegend.Visibility = add > 0 ? Visibility.Visible : Visibility.Collapsed;
         RemoveLegend.Visibility = remove > 0 ? Visibility.Visible : Visibility.Collapsed;
         FreeText.Text = plan.ProjectedFree >= 0
@@ -43,6 +51,8 @@ public sealed partial class StorageBar : UserControl
         if (plan.Fits) FreeText.ClearValue(TextBlock.ForegroundProperty); // the normal text colour
         else FreeText.Foreground = ThemeBrushes.Critical;
     }
+
+    private static string Join(params string?[] parts) => string.Join(" · ", parts.Where(p => p != null));
 
     private static void Set(ColumnDefinition c, long value, long total) =>
         c.Width = new GridLength(Math.Max(0, value) / (double)total * 1000, GridUnitType.Star);
