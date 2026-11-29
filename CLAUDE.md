@@ -55,3 +55,6 @@ Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
 - Write unit tests for every conversion and sync rule before wiring up UI.
 - Test sync against a throwaway folder, never a real SD card, until Tor says otherwise.
 - Prefer small, focused commits with clear messages.
+- **Commit after each completed step** (build and tests passing), and push to GitHub once the repo has a remote.
+- Tell Tor when you start changing files and when you're done, so he doesn't run build scripts in between.
+- Commits use Tor's GitHub no-reply address (set in this repo's git config), never his personal email.
