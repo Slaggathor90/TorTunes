@@ -69,15 +69,22 @@ public sealed partial class AlbumTagsPanel : UserControl
 
     public AlbumTagsPanel()
     {
-        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 16 };
+        var grid = new Grid { ColumnSpacing = 24 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _albumList.SelectionChanged += AlbumList_SelectionChanged;
+        _albumList.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(_albumList);
-        Grid.SetColumn(_editor, 1);
-        grid.Children.Add(_editor);
+
+        // Right side: the editor with the Look Up Online row under it. The album list is kept exactly as tall as this
+        // (and scrolls by itself), so a long list of albums never pushes the button out of view.
+        var right = new Grid { RowSpacing = 16 };
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.SizeChanged += (_, e) => _albumList.Height = e.NewSize.Height;
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+        right.Children.Add(_editor);
 
         var lookUp = new Button { Content = Labelled("", "Look Up Online…") };
         lookUp.Click += (_, _) =>
@@ -90,8 +97,7 @@ public sealed partial class AlbumTagsPanel : UserControl
         footer.Children.Add(lookUp);
         footer.Children.Add(_note);
         Grid.SetRow(footer, 1);
-        Grid.SetColumn(footer, 1);
-        grid.Children.Add(footer);
+        right.Children.Add(footer);
         Content = grid;
     }
 
