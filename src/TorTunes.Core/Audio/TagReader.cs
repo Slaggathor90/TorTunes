@@ -17,8 +17,17 @@ public static class TagReader
         var name = Path.GetFileName(path);
         if (name.StartsWith("._", StringComparison.Ordinal)) return false; // macOS resource-fork files, not audio
         if (name.StartsWith('.') && name.Contains(".tortunes-", StringComparison.Ordinal)) return false; // our own temp files
-        return true;
+        return !InSystemFolder(path);
     }
+
+    /// <summary>Folders macOS and Windows keep for themselves on a disk (Spotlight index, trash, recycle bin…).</summary>
+    private static readonly HashSet<string> SystemFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".Spotlight-V100", ".fseventsd", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100", "$RECYCLE.BIN", "System Volume Information",
+    };
+
+    private static bool InSystemFolder(string path) =>
+        path.Split('\\', '/').SkipLast(1).Any(SystemFolders.Contains);
 
     /// <summary>Reads file info, tags and hashes into a new <see cref="Track"/> (Id/RootId/RelPath not set).</summary>
     /// <param name="hashAudio">

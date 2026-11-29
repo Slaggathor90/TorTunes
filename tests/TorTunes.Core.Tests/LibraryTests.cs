@@ -230,4 +230,22 @@ public class LibraryTests : IDisposable
         var reopened = new TrackRepository(new LibraryDb(_db.FilePath));
         Assert.Equal(created.Ticks, reopened.GetByPath(path)!.AddedTicks);
     }
+
+    [Fact]
+    public void Upgrading_recomputes_path_keys_so_accented_names_still_match()
+    {
+        var root = _roots.Add(_dir.Sub("Music"));
+        var decomposed = Path.Combine(_dir.Sub("Music"), "Sigur Rós", "01.flac");
+        _tracks.Upsert([new Track { RootId = root.Id, Path = decomposed, RelPath = "Sigur Rós/01.flac" }]);
+
+        // Make it look like a version 3 database, with the old kind of key (case folded only).
+        using (var c = _db.Open())
+        {
+            Dapper.SqlMapper.Execute(c, "UPDATE tracks SET path_key = @old; PRAGMA user_version = 3;",
+                new { old = PathUtil.Normalize(decomposed).ToUpperInvariant() });
+        }
+        var reopened = new TrackRepository(new LibraryDb(_db.FilePath));
+        var composed = Path.Combine(_dir.Sub("Music"), "Sigur Rós", "01.flac");
+        Assert.NotNull(reopened.GetByPath(composed));
+    }
 }

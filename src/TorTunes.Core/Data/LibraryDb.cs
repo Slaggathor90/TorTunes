@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -133,6 +133,22 @@ public sealed class LibraryDb
                 ALTER TABLE roots ADD COLUMN volume_id   TEXT NOT NULL DEFAULT '';
                 ALTER TABLE roots ADD COLUMN volume_path TEXT NOT NULL DEFAULT '';
                 """, transaction: tx);
+            c.Execute("PRAGMA user_version = 3;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 4)
+        {
+            // Path keys now ignore how accented letters are stored (see PathUtil.Key): recompute the saved ones.
+            using var tx = c.BeginTransaction();
+            foreach (var table in new[] { "roots", "tracks" })
+            {
+                var rows = c.Query<(long Id, string Path, string PathKey)>($"SELECT id, path, path_key FROM {table}", transaction: tx).AsList();
+                foreach (var (id, path, oldKey) in rows)
+                {
+                    var key = PathUtil.Key(path);
+                    if (key != oldKey) c.Execute($"UPDATE OR IGNORE {table} SET path_key = @key WHERE id = @id", new { key, id }, tx);
+                }
+            }
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }

@@ -107,7 +107,7 @@ public sealed class TrackRepository(LibraryDb db)
     {
         var key = PathUtil.Key(folder);
         using var c = db.Open();
-        return c.Execute("DELETE FROM tracks WHERE path_key = @key OR substr(path_key, 1, @len) = @prefix",
-            new { key, prefix = key.TrimEnd('\\') + "\\", len = key.TrimEnd('\\').Length + 1 });
+        return c.Execute("DELETE FROM tracks WHERE path_key = @key OR substr(path_key, 1, length(@prefix)) = @prefix",
+            new { key, prefix = PathUtil.FolderPrefix(key) });
     }
 }

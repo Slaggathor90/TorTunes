@@ -117,7 +117,7 @@ public static class ManifestFile
                        card.Entries.Count != db.Count && card.UpdatedAt.ToUniversalTime() >= dbNewest;
         if (!useCard) return db;
 
-        var byRel = library.GroupBy(t => t.RelPath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var byRel = library.GroupBy(t => t.RelPath, PathUtil.RelComparer).ToDictionary(g => g.Key, g => g.First(), PathUtil.RelComparer);
         var entries = card.Entries.Select(e =>
         {
             var c = e.Clone();

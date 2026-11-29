@@ -60,6 +60,34 @@ public sealed class SyncStore
                 errors      INTEGER NOT NULL DEFAULT 0
             );
             """);
+        FoldKeysOnce();
+    }
+
+    /// <summary>
+    /// Path keys now ignore how accented letters are stored (see PathUtil.Key). Recomputes the saved manifest keys
+    /// once, so songs synced before aren't seen as different files.
+    /// </summary>
+    private void FoldKeysOnce()
+    {
+        if (_db.GetSetting("sync_keys_folded") == "1") return;
+        using (var c = _db.Open())
+        using (var tx = c.BeginTransaction())
+        {
+            var rows = c.Query<(string PresetId, string DestKey, string DestPath, string MasterKey)>(
+                "SELECT preset_id, dest_key, dest_path, master_key FROM sync_manifest", transaction: tx).AsList();
+            foreach (var (presetId, oldDest, destPath, oldMaster) in rows)
+            {
+                var destKey = DestKey(destPath);
+                var masterKey = PathUtil.Fold(oldMaster);
+                if (destKey == oldDest && masterKey == oldMaster) continue;
+                c.Execute("""
+                    UPDATE OR IGNORE sync_manifest SET dest_key = @destKey, master_key = @masterKey
+                    WHERE preset_id = @presetId AND dest_key = @oldDest
+                    """, new { destKey, masterKey, presetId, oldDest }, tx);
+            }
+            tx.Commit();
+        }
+        _db.SetSetting("sync_keys_folded", "1");
     }
 
     public event EventHandler? PresetsChanged;
@@ -125,7 +153,7 @@ public sealed class SyncStore
         c.Execute("DELETE FROM sync_manifest WHERE preset_id = @presetId AND dest_key = @key", new { presetId, key = DestKey(destPath) });
     }
 
-    public static string DestKey(string destPath) => destPath.Replace('\\', '/').ToUpperInvariant();
+    public static string DestKey(string destPath) => PathUtil.Fold(destPath.Replace('\\', '/'));
 
     /// <summary>
     /// A library folder moved (e.g. its drive letter changed): point the synced songs' masters at the new path, so
@@ -133,8 +161,8 @@ public sealed class SyncStore
     /// </summary>
     public int RemapMasters(string oldRoot, string newRoot)
     {
-        var oldKey = PathUtil.Key(oldRoot).TrimEnd('\\') + "\\";
-        var newKey = PathUtil.Key(newRoot).TrimEnd('\\') + "\\";
+        var oldKey = PathUtil.FolderPrefix(PathUtil.Key(oldRoot));
+        var newKey = PathUtil.FolderPrefix(PathUtil.Key(newRoot));
         using var c = _db.Open();
         using var tx = c.BeginTransaction();
         var rows = c.Query<(string PresetId, string DestKey, string MasterKey)>(

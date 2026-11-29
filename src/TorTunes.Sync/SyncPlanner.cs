@@ -37,7 +37,7 @@ public sealed class PlanItem
     public long ExistingSize { get; init; }
     public string Reason { get; init; } = "";
 
-    public bool PathChanged => Existing != null && !string.Equals(Existing.DestPath, DestPath, StringComparison.OrdinalIgnoreCase);
+    public bool PathChanged => Existing != null && !PathUtil.RelComparer.Equals(Existing.DestPath, DestPath);
     public bool WritesFile => Action is PlanAction.Add or PlanAction.Replace or PlanAction.Repair or PlanAction.UpdateTags;
     public bool NeedsConversion => Action is PlanAction.Add or PlanAction.Replace or PlanAction.Repair && Decision?.Action == FileAction.Convert;
 }
@@ -160,7 +160,7 @@ public static class SyncPlanner
             else if (e.MasterAudioHash != t.AudioHash) { action = PlanAction.Replace; reason = "Audio changed"; }
             else if (e.ProfileHash != sig) { action = PlanAction.Replace; reason = "Profile change affects this file"; }
             else if (e.MasterTagHash != t.TagHash) { action = PlanAction.UpdateTags; reason = "Tags or art changed"; }
-            else if (!string.Equals(e.DestPath, dest, StringComparison.OrdinalIgnoreCase)) { action = PlanAction.Move; reason = "Destination name changed"; }
+            else if (!PathUtil.RelComparer.Equals(e.DestPath, dest)) { action = PlanAction.Move; reason = "Destination name changed"; }
             else { action = PlanAction.Unchanged; reason = ""; }
 
             items.Add(new PlanItem
@@ -219,7 +219,7 @@ public static class SyncPlanner
                 var hash = PlaylistHash(PlaylistContent(target, rel, tracks, planned));
                 PlanAction action;
                 if (prev == null) action = PlanAction.Add;
-                else if (!string.Equals(prev.DestPath, rel, StringComparison.OrdinalIgnoreCase) || prev.ProfileHash != hash || snap.Size(prev.DestPath) != prev.OutSize)
+                else if (!PathUtil.RelComparer.Equals(prev.DestPath, rel) || prev.ProfileHash != hash || snap.Size(prev.DestPath) != prev.OutSize)
                     action = PlanAction.Replace;
                 else action = PlanAction.Unchanged;
                 result.Add(new PlanPlaylist { Id = id, Name = name, DestPath = rel, Tracks = tracks, Action = action, Existing = prev });
@@ -237,10 +237,10 @@ public static class SyncPlanner
     /// <summary>The .m3u8 text: paths relative to the playlist file, for tracks that are (or will be) on the destination.</summary>
     public static string PlaylistContent(string target, string playlistRel, IReadOnlyList<Track> tracks, IReadOnlyDictionary<string, string> destByMasterKey)
     {
-        var playlistDir = Path.GetDirectoryName(Path.Combine(target, playlistRel.Replace('/', '\\')))!;
+        var playlistDir = Path.GetDirectoryName(Path.Combine(target, PathUtil.FromRelative(playlistRel)))!;
         var entries = tracks
             .Where(t => destByMasterKey.ContainsKey(PathUtil.Key(t.Path)))
-            .Select(t => (Path.Combine(target, destByMasterKey[PathUtil.Key(t.Path)].Replace('/', '\\')), (Track?)t));
+            .Select(t => (Path.Combine(target, PathUtil.FromRelative(destByMasterKey[PathUtil.Key(t.Path)])), (Track?)t));
         return M3u8.Write(entries, playlistDir);
     }
 
