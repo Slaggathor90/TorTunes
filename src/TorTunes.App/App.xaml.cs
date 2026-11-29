@@ -44,6 +44,8 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
+        Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
         Library = new LibraryService(ui);
         Settings = new AppSettings(Library.Db);
         Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);

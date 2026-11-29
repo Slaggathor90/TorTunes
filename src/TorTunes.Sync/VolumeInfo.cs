@@ -95,3 +95,18 @@ public sealed class DriveStorageInfo : IStorageInfo
         return (d.AvailableFreeSpace, d.TotalSize);
     }
 }
+
+/// <summary>Windows: a disk is identified by its volume serial number (it changes only when the disk is formatted).</summary>
+public sealed class WindowsVolumeLocator : TorTunes.Core.Library.IVolumeLocator
+{
+    private const string Prefix = "win-serial:";
+
+    public string? IdOf(string path) => VolumeInfo.GetSerial(path) is { } serial ? Id(serial) : null;
+
+    public string? RootOf(string volumeId) =>
+        volumeId.StartsWith(Prefix, StringComparison.Ordinal)
+            ? VolumeInfo.List().FirstOrDefault(v => Id(v.Serial) == volumeId)?.RootPath
+            : null;
+
+    private static string Id(uint serial) => Prefix + serial.ToString("X8");
+}

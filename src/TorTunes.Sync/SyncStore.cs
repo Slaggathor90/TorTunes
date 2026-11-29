@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
+using TorTunes.Core;
 using TorTunes.Core.Data;
 using TorTunes.Sync.Models;
 
@@ -125,6 +126,30 @@ public sealed class SyncStore
     }
 
     public static string DestKey(string destPath) => destPath.Replace('\\', '/').ToUpperInvariant();
+
+    /// <summary>
+    /// A library folder moved (e.g. its drive letter changed): point the synced songs' masters at the new path, so
+    /// the next sync sees them as the same songs instead of removing and copying them all again.
+    /// </summary>
+    public int RemapMasters(string oldRoot, string newRoot)
+    {
+        var oldKey = PathUtil.Key(oldRoot).TrimEnd('\\') + "\\";
+        var newKey = PathUtil.Key(newRoot).TrimEnd('\\') + "\\";
+        using var c = _db.Open();
+        using var tx = c.BeginTransaction();
+        var rows = c.Query<(string PresetId, string DestKey, string MasterKey)>(
+            "SELECT preset_id, dest_key, master_key FROM sync_manifest WHERE master_key <> ''", transaction: tx).AsList();
+        int n = 0;
+        foreach (var (presetId, destKey, masterKey) in rows)
+        {
+            if (!masterKey.StartsWith(oldKey, StringComparison.Ordinal)) continue;
+            c.Execute("UPDATE sync_manifest SET master_key = @key WHERE preset_id = @presetId AND dest_key = @destKey",
+                new { key = newKey + masterKey[oldKey.Length..], presetId, destKey }, tx);
+            n++;
+        }
+        tx.Commit();
+        return n;
+    }
 
     private static void UpsertCore(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction? tx, string presetId, ManifestEntry e)
     {

@@ -220,7 +220,12 @@ public class LibraryTests : IDisposable
         // Make it look like a version 1 database (no date added yet), then open it again.
         using (var c = _db.Open())
         {
-            Dapper.SqlMapper.Execute(c, "ALTER TABLE tracks DROP COLUMN added_ticks; PRAGMA user_version = 1;");
+            Dapper.SqlMapper.Execute(c, """
+                ALTER TABLE tracks DROP COLUMN added_ticks;
+                ALTER TABLE roots DROP COLUMN volume_id;
+                ALTER TABLE roots DROP COLUMN volume_path;
+                PRAGMA user_version = 1;
+                """);
         }
         var reopened = new TrackRepository(new LibraryDb(_db.FilePath));
         Assert.Equal(created.Ticks, reopened.GetByPath(path)!.AddedTicks);

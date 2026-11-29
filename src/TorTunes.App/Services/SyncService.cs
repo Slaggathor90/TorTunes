@@ -35,6 +35,11 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         Store.PresetsChanged += (_, _) => _ui.TryEnqueue(() => { _includedCache = null; PresetsChanged?.Invoke(this, EventArgs.Empty); });
         Playlists.Changed += (_, _) => _includedCache = null;
         App.Library.Changed += (_, _) => _includedCache = null;
+        // A library folder moved to a new drive letter: synced songs follow it, so they aren't copied again.
+        App.Library.Scanner.RootsMoved += (_, moves) =>
+        {
+            foreach (var m in moves) Store.RemapMasters(m.OldPath, m.NewPath);
+        };
 
         _poll = ui.CreateTimer();
         _poll.Interval = TimeSpan.FromSeconds(3);

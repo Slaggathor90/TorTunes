@@ -42,6 +42,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Tags = new Core.Tags.TagEditService(Scanner);
         Playlists = new PlaylistRepository(Db);
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
+        Scanner.RootsMoved += (_, _) => _ui.TryEnqueue(Watcher.Restart); // watch the folders at their new paths
     }
 
     public async Task StartAsync()

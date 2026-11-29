@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -121,6 +121,18 @@ public sealed class LibraryDb
             var rows = c.Query<(long Id, string Path, long MtimeTicks)>("SELECT id, path, mtime_ticks FROM tracks", transaction: tx).AsList();
             foreach (var (id, path, mtime) in rows)
                 c.Execute("UPDATE tracks SET added_ticks = @ticks WHERE id = @id", new { id, ticks = CreatedTicks(path) ?? mtime }, tx);
+            c.Execute("PRAGMA user_version = 2;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 3)
+        {
+            // Library folders remember their disk, so they're found again if the drive letter changes. Filled in for
+            // existing folders the next time their disk is connected (see RootRepository.Relocate).
+            using var tx = c.BeginTransaction();
+            c.Execute("""
+                ALTER TABLE roots ADD COLUMN volume_id   TEXT NOT NULL DEFAULT '';
+                ALTER TABLE roots ADD COLUMN volume_path TEXT NOT NULL DEFAULT '';
+                """, transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }

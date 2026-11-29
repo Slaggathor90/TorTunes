@@ -17,8 +17,15 @@ public sealed class LibraryScanner(LibraryDb db)
 
     public event EventHandler? LibraryChanged;
 
+    /// <summary>Library folders were found on their disk under a new path (raised before scanning, off the UI thread).</summary>
+    public event EventHandler<IReadOnlyList<RootMove>>? RootsMoved;
+
     public async Task<ScanResult> ScanAllAsync(IProgress<ScanProgress>? progress = null, CancellationToken ct = default, bool force = false)
     {
+        // First follow folders whose drive letter changed, so their songs aren't seen as removed and re-added.
+        var moves = await Task.Run(_roots.Relocate, ct);
+        if (moves.Count > 0) RootsMoved?.Invoke(this, moves);
+
         int added = 0, updated = 0, removed = 0, unchanged = 0;
         var errors = new List<(string, string)>();
         foreach (var root in _roots.GetAll())
