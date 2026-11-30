@@ -14,8 +14,22 @@ public sealed class LibraryScanner(LibraryDb db)
 {
     private readonly TrackRepository _tracks = new(db);
     private readonly RootRepository _roots = new(db);
+    private readonly RemovedPathsRepository _removed = new(db);
 
     public event EventHandler? LibraryChanged;
+
+    /// <summary>
+    /// Takes songs out of the library (and with them their playlist entries and play history). With
+    /// <paramref name="keepOut"/>, the files are still on disk and are remembered so scans don't add them back.
+    /// Never touches the files themselves.
+    /// </summary>
+    public void RemoveFromLibrary(IReadOnlyList<string> paths, bool keepOut)
+    {
+        if (paths.Count == 0) return;
+        if (keepOut) _removed.Add(paths, DateTime.UtcNow);
+        _tracks.DeleteByPaths(paths);
+        LibraryChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Library folders were found on their disk under a new path (raised before scanning, off the UI thread).</summary>
     public event EventHandler<IReadOnlyList<RootMove>>? RootsMoved;
@@ -53,10 +67,12 @@ public sealed class LibraryScanner(LibraryDb db)
 
         var seen = new HashSet<string>();
         var toRead = new List<string>();
+        var removed = _removed.Keys();
         int unchanged = 0;
         foreach (var path in onDisk)
         {
             var key = PathUtil.Key(path);
+            if (removed.Contains(key)) continue; // deleted from the library, file kept
             if (!seen.Add(key)) continue;
             if (!force && known.TryGetValue(key, out var existing))
             {
@@ -108,6 +124,8 @@ public sealed class LibraryScanner(LibraryDb db)
         var roots = _roots.GetAll();
         var upserts = new List<Track>();
         var deletes = new List<string>();
+        var removed = _removed.Keys();
+        bool Wanted(string f) => TagReader.IsSupported(f) && !removed.Contains(PathUtil.Key(f));
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var root = roots.FirstOrDefault(r => PathUtil.IsSameOrInside(path, r.Path));
@@ -115,7 +133,7 @@ public sealed class LibraryScanner(LibraryDb db)
             if (Directory.Exists(path))
             {
                 // A folder appeared or was renamed: pick up everything inside.
-                foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(TagReader.IsSupported))
+                foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(Wanted))
                     TryRead(f, root, upserts);
                 continue;
             }
@@ -124,7 +142,7 @@ public sealed class LibraryScanner(LibraryDb db)
                 deletes.Add(path);
                 continue;
             }
-            if (TagReader.IsSupported(path)) TryRead(path, root, upserts);
+            if (Wanted(path)) TryRead(path, root, upserts);
         }
 
         foreach (var d in deletes)

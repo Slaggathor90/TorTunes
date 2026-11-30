@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 6;
+    private const int SchemaVersion = 7;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -175,6 +175,20 @@ public sealed class LibraryDb
             using var tx = c.BeginTransaction();
             var hasColumn = c.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('plays') WHERE name = 'counted'", transaction: tx) > 0;
             if (!hasColumn) c.Execute("ALTER TABLE plays ADD COLUMN counted INTEGER NOT NULL DEFAULT 1;", transaction: tx);
+            c.Execute("PRAGMA user_version = 6;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 7)
+        {
+            // Songs deleted from the library while their files were kept: scans skip these paths.
+            using var tx = c.BeginTransaction();
+            c.Execute("""
+                CREATE TABLE IF NOT EXISTS removed_paths (
+                    path_key       TEXT PRIMARY KEY,
+                    path           TEXT NOT NULL,
+                    removed_ticks  INTEGER NOT NULL
+                );
+                """, transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }
