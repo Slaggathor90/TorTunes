@@ -164,6 +164,15 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     public void ClearUpNext() => Controller.Queue.ReplaceUpNext([]);
 
     /// <summary>After a tag edit or rescan, swap in the fresh track objects.</summary>
+    /// <summary>Songs about to be deleted: stops playback if one is playing and takes them out of the queue.</summary>
+    public void Forget(IReadOnlySet<long> trackIds)
+    {
+        var q = Controller.Queue;
+        if (q.Current is { } current && trackIds.Contains(current.Id)) Controller.Stop();
+        for (int i = q.Items.Count - 1; i >= 0; i--)
+            if (trackIds.Contains(q.Items[i].Id)) q.RemoveAt(i);
+    }
+
     public void RefreshTracks(IReadOnlyList<Track> all)
     {
         var byId = all.ToDictionary(t => t.Id);

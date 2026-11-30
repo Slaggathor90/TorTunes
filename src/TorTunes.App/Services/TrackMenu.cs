@@ -9,7 +9,7 @@ public static class TrackMenu
     /// <summary>Extra items other features add (tag editor, presets…). Each gets the current selection.</summary>
     public static readonly List<Func<IReadOnlyList<Track>, MenuFlyoutItemBase?>> Extensions = [];
 
-    public static MenuFlyout Build(Func<IReadOnlyList<Track>> selection, Action<IReadOnlyList<Track>>? play = null)
+    public static MenuFlyout Build(Func<IReadOnlyList<Track>> selection, Action<IReadOnlyList<Track>>? play = null, bool isAlbum = false)
     {
         var menu = new MenuFlyout();
         menu.Opening += (_, _) =>
@@ -32,6 +32,8 @@ public static class TrackMenu
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Item("Show in File Explorer", "", () =>
                 System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));
+            menu.Items.Add(Item(DeleteActions.MenuText(tracks, isAlbum), "", () =>
+                _ = DeleteActions.DeleteAsync(App.MainWindow.Content.XamlRoot, tracks, isAlbum)));
         };
         return menu;
     }

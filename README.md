@@ -22,6 +22,7 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
   - **Move "feat." artists to the title** (on by default): artist "A feat. B" becomes artist "A" and title "Song (feat. B)" on every row at once. Rows you've typed in are left as you wrote them.
   - **Apply cover only** writes just the release's artwork and leaves every other tag alone.
   - Identifying by sound needs a free AcoustID key: *Settings → Online lookup*. The fingerprints are made with the bundled ffmpeg, so no extra tool is needed.
+- **Delete Album / Delete Song** (the ⋯ next to an album, or right-click songs): asks first, then removes the songs from the library, playlists and play history. Tick **Also move the files to the Recycle Bin** to delete the files too (restorable from the Recycle Bin; synced copies go at the next sync). Leave it unticked to keep the files: TorTunes won't add them back on rescans, and *Settings → Restore* (or **Undo** right after) brings them back.
 - **Find Cover Art** (right-click): shows the covers the Cover Art Archive has for each edition of the album (the same artwork is shown once). Pick one and only the artwork is written.
 - **Move Featured Artists to Title** (right-click, shown when some selected songs say "feat." in the artist): fixes all of them in one undoable step. The tag editor offers the same as a tick box.
 - **Sync presets**: destination (cards are recognised by serial number, so a changed drive letter doesn't matter), a selection tree, and a conversion profile.

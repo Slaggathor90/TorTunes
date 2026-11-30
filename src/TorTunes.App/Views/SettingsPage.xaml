@@ -31,7 +31,7 @@
             <!-- Library -->
             <TextBlock Text="Library folders" Style="{StaticResource Section}" />
             <TextBlock Style="{StaticResource Hint}"
-                       Text="Folders TorTunes watches. Your music files here are the masters: TorTunes only changes them when you edit tags." />
+                       Text="Folders TorTunes watches. Your music files here are the masters: TorTunes only changes them when you edit tags, or delete songs and choose to move the files to the Recycle Bin." />
             <ListView x:Name="RootsList" SelectionMode="None" BorderThickness="1" CornerRadius="8"
                       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <ListView.ItemTemplate>
@@ -54,6 +54,12 @@
                 <Button Content="Add folder…" Style="{StaticResource AccentButtonStyle}" Click="AddRoot_Click" />
                 <Button Content="Rescan" Click="Rescan_Click" />
                 <Button Content="Full rescan" Click="FullRescan_Click" ToolTipService.ToolTip="Re-read every file, even unchanged ones" />
+            </StackPanel>
+            <!-- Songs deleted from the library with their files kept: scans skip them until restored. -->
+            <StackPanel x:Name="RemovedPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                <TextBlock x:Name="RemovedText" Style="{StaticResource Hint}" VerticalAlignment="Center" />
+                <Button Content="Restore" Click="RestoreRemoved_Click"
+                        ToolTipService.ToolTip="Add songs deleted from the library (files kept) back in" />
             </StackPanel>
 
             <!-- Playback -->

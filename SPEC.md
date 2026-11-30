@@ -53,6 +53,7 @@
 - **Cover art by drag and drop:** drop an image onto an album in the grid, the editor's art well, or a track selection → embedded in every affected file. Option: also write `cover.jpg` into the album folder. Option: resize on embed (default max 1000 px, JPEG quality 90).
 - Tag edits write to the master files (the only time the app modifies masters). Views update **immediately** after a save; no stale lists.
 - Undo for the most recent tag edit batch.
+- **Delete Album / Delete Song** (album ⋯ menu, song right-click menu): after a confirmation, removes the songs from the library, playlists and play history. A tick box also moves the files to the Recycle Bin; unticked, the files stay on disk and scans skip them until restored (Settings → Restore, or Undo right after).
 
 ## 7. Sync
 

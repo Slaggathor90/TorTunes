@@ -26,9 +26,10 @@ public static class RecycleBin
 
     /// <summary>
     /// Removes folders that are now completely empty, from the deepest up, but never above <paramref name="top"/>
-    /// (the folder that was imported). Folders with anything left in them (cover.jpg, .cue, ...) stay.
+    /// (the folder that was imported), and with <paramref name="keepTop"/> (a library folder) not that folder either.
+    /// Folders with anything left in them (cover.jpg, .cue, ...) stay.
     /// </summary>
-    public static void RemoveEmptyFolders(IEnumerable<string> deletedFiles, string top)
+    public static void RemoveEmptyFolders(IEnumerable<string> deletedFiles, string top, bool keepTop = false)
     {
         var dirs = deletedFiles.Select(Path.GetDirectoryName).OfType<string>()
             .Where(d => Core.PathUtil.IsSameOrInside(d, top))
@@ -39,6 +40,7 @@ public static class RecycleBin
                 return chain;
             })
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(d => !keepTop || Core.PathUtil.Key(d) != Core.PathUtil.Key(top))
             .OrderByDescending(d => d.Length);
         foreach (var d in dirs)
         {

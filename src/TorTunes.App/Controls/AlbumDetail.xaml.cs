@@ -18,7 +18,7 @@ public sealed partial class AlbumDetail : UserControl
         DataContextChanged += (_, _) => Bind(DataContext as Album);
         TrackMenu.Attach(ListA, SelectedOrAll);
         TrackMenu.Attach(ListB, SelectedOrAll);
-        MoreButton.Flyout = TrackMenu.Build(() => _album?.Tracks ?? []);
+        MoreButton.Flyout = TrackMenu.Build(() => _album?.Tracks ?? [], isAlbum: true);
     }
 
     public Album? Album => _album;

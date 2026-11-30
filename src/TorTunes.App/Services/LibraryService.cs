@@ -23,6 +23,8 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public Core.Tags.TagEditService Tags { get; }
     public PlaylistRepository Playlists { get; }
     public PlayHistoryRepository History { get; }
+    /// <summary>Songs deleted from the library with their files kept (scans skip them).</summary>
+    public RemovedPathsRepository Removed { get; }
 
     /// <summary>Raised on the UI thread after a play is recorded (Recently Played / Most Played refresh).</summary>
     public event EventHandler? PlaysChanged;
@@ -73,6 +75,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Tags = new Core.Tags.TagEditService(Scanner);
         Playlists = new PlaylistRepository(Db);
         History = new PlayHistoryRepository(Db);
+        Removed = new RemovedPathsRepository(Db);
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
         Scanner.RootsMoved += (_, _) => _ui.TryEnqueue(Watcher.Restart); // watch the folders at their new paths
     }

@@ -281,7 +281,7 @@ public sealed partial class AlbumsPage : Page
     private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not AlbumTile { Album: { } album } tile) return;
-        TrackMenu.Build(() => album.Tracks).ShowAt(tile, e.GetPosition(tile));
+        TrackMenu.Build(() => album.Tracks, isAlbum: true).ShowAt(tile, e.GetPosition(tile));
         e.Handled = true;
     }
 
@@ -329,7 +329,7 @@ public sealed partial class AlbumsPage : Page
     private void Strip_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not Album album) return;
-        TrackMenu.Build(() => album.Tracks).ShowAt(Strip, e.GetPosition(Strip));
+        TrackMenu.Build(() => album.Tracks, isAlbum: true).ShowAt(Strip, e.GetPosition(Strip));
         e.Handled = true;
     }
 

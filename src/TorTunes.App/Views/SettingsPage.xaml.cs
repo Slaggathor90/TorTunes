@@ -20,6 +20,7 @@ public sealed partial class SettingsPage : Page
     {
         _loading = true;
         LoadRoots();
+        LoadRemoved();
 
         var s = App.Settings;
         OutputMode.SelectedIndex = App.Player.Controller.Mode == Playback.OutputMode.Exclusive ? 1 : 0;
@@ -79,6 +80,21 @@ public sealed partial class SettingsPage : Page
     private void Rescan_Click(object sender, RoutedEventArgs e) => App.Run(App.Library.RescanAsync());
 
     private void FullRescan_Click(object sender, RoutedEventArgs e) => App.Run(App.Library.RescanAsync(force: true));
+
+    private void LoadRemoved()
+    {
+        var n = App.Library.Removed.Count();
+        RemovedText.Text = n == 1 ? "1 song was deleted from the library with its file kept on disk."
+            : $"{n} songs were deleted from the library with their files kept on disk.";
+        RemovedPanel.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void RestoreRemoved_Click(object sender, RoutedEventArgs e)
+    {
+        var paths = App.Library.Removed.RestoreAll();
+        LoadRemoved();
+        await App.Library.RefreshFilesAsync(paths);
+    }
 
     // ---------- playback ----------
 

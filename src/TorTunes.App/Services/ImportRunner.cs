@@ -47,6 +47,8 @@ public static class ImportRunner
             var result = await new LibraryImporter(request.Ffmpeg != null ? new Converter(request.Ffmpeg) : null).RunAsync(plan, progress, cts.Token);
 
             card.Status("Adding to the library…");
+            // Importing a song deleted earlier (files kept) to the same place lets it back in.
+            App.Library.Removed.Restore(result.Imported.Select(f => f.Path));
             await App.Library.RefreshFilesAsync(result.Imported.Select(f => f.Path));
 
             var n = result.Imported.Count;

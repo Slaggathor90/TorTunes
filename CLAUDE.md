@@ -40,7 +40,7 @@ Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
 
 ## Non-negotiable rules
 
-1. **Masters are sacred.** Only the tag editor writes to library files. Sync and conversion never modify, move or delete masters.
+1. **Masters are sacred.** Only the tag editor writes to library files. Sync and conversion never modify, move or delete masters. One exception, approved by Tor: **Delete Album / Delete Song** may move master files to the **Recycle Bin** (never a permanent delete), and only when the user ticks that box in the confirmation dialog. Unticked, the files stay on disk and are kept out of the library (`removed_paths`).
 2. **Sync deletes only what it created**: files listed in that preset's manifest, inside the preset's target folder. Never anything else.
 3. **Atomic writes** on the destination: write to a temp file, then rename. Update the manifest after each completed file. One exception, approved by Tor: **tag-only updates edit the copy in place** for speed, but only after its manifest entry is marked as being edited (`ManifestEntry.EditingSize`), so an interrupted edit is re-created on the next sync. A rename during a tag update records both names first, so no file is ever left unowned.
 4. **Never upsample, never raise bit depth, never transcode lossy sources.** Follow SPEC §7.3 exactly.
