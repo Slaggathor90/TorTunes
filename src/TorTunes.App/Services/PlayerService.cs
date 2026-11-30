@@ -14,7 +14,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     private readonly DispatcherQueue _ui;
     private readonly DispatcherQueueTimer _timer;
     private bool _suppressQueueSync;
-    /// <summary>Decides when a song counts as played, for Recently Played and Most Played.</summary>
+    /// <summary>Reports each song start (Recently Played) and when it counts as played (Most Played).</summary>
     private readonly PlayCounter _plays = new();
 
     public PlaybackController Controller { get; }
@@ -54,7 +54,8 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
             IsPlaying = Controller.State == PlayerState.Playing;
             _plays.SetPlaying(IsPlaying, DateTime.UtcNow);
         });
-        _plays.Counted += (t, at) => App.Library.RecordPlay(t.Id, at);
+        _plays.Started += (t, at) => App.Library.PlayStarted(t.Id, at);
+        _plays.Counted += (t, _) => App.Library.PlayCounted(t.Id);
         Controller.Error += (_, msg) => _ui.TryEnqueue(() => LastError = msg);
         Controller.Queue.Changed += (_, _) => _ui.TryEnqueue(SyncUpNext);
 

@@ -26,37 +26,46 @@ public class PlayHistoryTests : IDisposable
 
     private long Id(int n) => _list[n - 1].Id;
 
-    [Fact]
-    public void Recently_played_is_newest_first_and_lists_each_song_once()
+    /// <summary>Song n starts at <paramref name="at"/>; <paramref name="counted"/> means it was listened to long enough.</summary>
+    private void Play(int n, DateTime at, bool counted = true)
     {
-        _history.Record(Id(1), T0);
-        _history.Record(Id(2), T0.AddMinutes(1));
-        _history.Record(Id(1), T0.AddMinutes(2)); // played again: moves to the top, still once
-        _history.Record(Id(3), T0.AddMinutes(3));
+        var playId = _history.RecordStart(Id(n), at);
+        Assert.NotEqual(0, playId);
+        if (counted) _history.MarkCounted(playId, Id(n));
+    }
+
+    [Fact]
+    public void Recently_played_includes_skipped_songs_newest_first_each_once()
+    {
+        Play(1, T0);
+        Play(2, T0.AddMinutes(1), counted: false); // skipped straight away: still listed
+        Play(1, T0.AddMinutes(2));                 // played again: moves to the top, still once
+        Play(3, T0.AddMinutes(3), counted: false);
 
         var recent = _history.RecentlyPlayed();
         Assert.Equal([Id(3), Id(1), Id(2)], recent.Select(p => p.TrackId));
         Assert.Equal(T0.AddMinutes(2), recent[1].LastPlayedUtc);
-        Assert.Equal(2, recent[1].Plays);
+        Assert.Equal([0, 2, 0], recent.Select(p => p.Plays)); // counted plays only
     }
 
     [Fact]
     public void Recently_played_keeps_only_the_limit()
     {
-        for (int i = 0; i < 4; i++) _history.Record(Id(i + 1), T0.AddMinutes(i));
+        for (int i = 0; i < 4; i++) Play(i + 1, T0.AddMinutes(i), counted: false);
         Assert.Equal([Id(4), Id(3)], _history.RecentlyPlayed(limit: 2).Select(p => p.TrackId));
     }
 
     [Fact]
-    public void Most_played_orders_by_count_then_most_recent()
+    public void Most_played_counts_only_counted_plays_by_count_then_most_recent()
     {
-        _history.Record(Id(1), T0);
-        _history.Record(Id(2), T0.AddMinutes(1));
-        _history.Record(Id(2), T0.AddMinutes(2));
-        _history.Record(Id(3), T0.AddMinutes(3));
-        _history.Record(Id(3), T0.AddMinutes(4));
-        _history.Record(Id(3), T0.AddMinutes(5));
-        _history.Record(Id(4), T0.AddMinutes(6)); // 1 play, but more recent than song 1
+        Play(1, T0);
+        Play(2, T0.AddMinutes(1));
+        Play(2, T0.AddMinutes(2));
+        Play(3, T0.AddMinutes(3));
+        Play(3, T0.AddMinutes(4));
+        Play(3, T0.AddMinutes(5));
+        Play(4, T0.AddMinutes(6));                   // 1 play, but more recent than song 1
+        for (int i = 0; i < 5; i++) Play(1, T0.AddMinutes(7 + i), counted: false); // skips don't count
 
         var most = _history.MostPlayed();
         Assert.Equal([Id(3), Id(2), Id(4), Id(1)], most.Select(p => p.TrackId));
@@ -64,17 +73,32 @@ public class PlayHistoryTests : IDisposable
     }
 
     [Fact]
+    public void A_song_only_ever_skipped_is_not_in_most_played()
+    {
+        Play(1, T0, counted: false);
+        Assert.Contains(_history.RecentlyPlayed(), p => p.TrackId == Id(1));
+        Assert.DoesNotContain(_history.MostPlayed(), p => p.TrackId == Id(1));
+    }
+
+    [Fact]
+    public void Marking_counted_needs_the_matching_song()
+    {
+        var playId = _history.RecordStart(Id(1), T0);
+        _history.MarkCounted(playId, Id(2)); // wrong song: ignored
+        Assert.Empty(_history.MostPlayed());
+    }
+
+    [Fact]
     public void Plays_survive_a_rescan_and_go_when_the_song_leaves_the_library()
     {
-        _history.Record(Id(1), T0);
-        _history.Record(Id(2), T0);
+        Play(1, T0);
+        Play(2, T0);
         _list[0].Title = "T1 edited";
         _tracks.Upsert([_list[0]]); // what a rescan after a tag edit does
         Assert.Contains(_history.RecentlyPlayed(), p => p.TrackId == Id(1));
 
         _tracks.DeleteByPaths([_list[1].Path]);
         Assert.DoesNotContain(_history.RecentlyPlayed(), p => p.TrackId == Id(2));
-        _history.Record(Id(2), T0); // a play for a song that's gone is ignored
-        Assert.DoesNotContain(_history.MostPlayed(), p => p.TrackId == Id(2));
+        Assert.Equal(0, _history.RecordStart(Id(2), T0)); // a song that's gone isn't recorded
     }
 }

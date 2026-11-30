@@ -12,8 +12,8 @@ namespace TorTunes.App.Views;
 public sealed record HistoryRow(Track Track, string Extra);
 
 /// <summary>
-/// Recently Played (the last 100 songs played, newest first) or Most Played (the 100 most played songs).
-/// Parameter: "played" or "mostplayed". A song counts as played after half its length or 4 minutes.
+/// Recently Played (the last 100 songs started, newest first, even ones skipped straight away) or Most Played
+/// (the 100 songs with the most plays; a play counts after half the song or 2 minutes). Parameter: "played" or "mostplayed".
 /// </summary>
 public sealed partial class PlayHistoryPage : Page, ITrackSelectionSource
 {
@@ -83,7 +83,9 @@ public sealed partial class PlayHistoryPage : Page, ITrackSelectionSource
         CountText.Text = _rows.Count > 0 ? $"{_rows.Count} songs" : "";
         var searching = !string.IsNullOrWhiteSpace(query);
         EmptyText.Text = searching ? "No played songs match the search" : "Nothing played yet";
-        EmptyHint.Text = searching ? "" : "A song shows up here once you've listened to half of it, or 4 minutes.";
+        EmptyHint.Text = searching ? "" : _most
+            ? "A song counts once you've listened to half of it, or 2 minutes."
+            : "Songs show up here as soon as they start playing.";
         EmptyState.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

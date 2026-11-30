@@ -27,12 +27,32 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     /// <summary>Raised on the UI thread after a play is recorded (Recently Played / Most Played refresh).</summary>
     public event EventHandler? PlaysChanged;
 
-    /// <summary>Saves a play in the background, then raises <see cref="PlaysChanged"/>.</summary>
-    public void RecordPlay(long trackId, DateTime playedUtc) => App.Run(Task.Run(() =>
+    // Play history is written in the background, one step at a time and in order, so "counted" always lands
+    // on the play that "started" just created.
+    private readonly object _historyLock = new();
+    private Task _historyQueue = Task.CompletedTask;
+    private long _currentPlayId;
+
+    /// <summary>A song started playing: it goes to the top of Recently Played.</summary>
+    public void PlayStarted(long trackId, DateTime startedUtc) =>
+        EnqueueHistory(() => _currentPlayId = History.RecordStart(trackId, startedUtc));
+
+    /// <summary>The song that started last was listened to long enough to count for Most Played.</summary>
+    public void PlayCounted(long trackId) => EnqueueHistory(() =>
     {
-        History.Record(trackId, playedUtc);
-        _ui.TryEnqueue(() => PlaysChanged?.Invoke(this, EventArgs.Empty));
-    }));
+        if (_currentPlayId != 0) History.MarkCounted(_currentPlayId, trackId);
+    });
+
+    private void EnqueueHistory(Action write)
+    {
+        lock (_historyLock)
+            _historyQueue = _historyQueue.ContinueWith(_ =>
+            {
+                try { write(); }
+                catch (Exception ex) { App.LogError(ex); }
+                _ui.TryEnqueue(() => PlaysChanged?.Invoke(this, EventArgs.Empty));
+            }, TaskScheduler.Default);
+    }
 
     /// <summary>Current snapshot of all tracks. Replaced (never mutated) on every change.</summary>
     public IReadOnlyList<Track> AllTracks { get; private set; } = [];

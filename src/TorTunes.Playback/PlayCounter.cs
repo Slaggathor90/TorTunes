@@ -3,13 +3,13 @@ using TorTunes.Core.Models;
 namespace TorTunes.Playback;
 
 /// <summary>
-/// Decides when a song counts as played: once it has actually been playing (not paused) for half its length or
-/// 4 minutes, whichever comes first. Each time a song starts it can count once. Times are passed in so the rule
-/// can be tested without waiting.
+/// Follows what plays. <see cref="Started"/> fires as soon as a song starts (Recently Played). <see cref="Counted"/>
+/// fires once it has actually been playing (not paused) for half its length or 2 minutes, whichever comes first
+/// (Most Played). Each start of a song can count once. Times are passed in so the rules can be tested without waiting.
 /// </summary>
 public sealed class PlayCounter
 {
-    public static readonly TimeSpan MaxThreshold = TimeSpan.FromMinutes(4);
+    public static readonly TimeSpan MaxThreshold = TimeSpan.FromMinutes(2);
     /// <summary>Used when a song's length isn't known.</summary>
     public static readonly TimeSpan UnknownLengthThreshold = TimeSpan.FromSeconds(30);
 
@@ -18,6 +18,8 @@ public sealed class PlayCounter
     private DateTime? _playingSince;
     private bool _counted;
 
+    /// <summary>Raised the moment a song starts, however briefly it then plays.</summary>
+    public event Action<Track, DateTime>? Started;
     /// <summary>Raised once per start of a song, when it has been listened to long enough.</summary>
     public event Action<Track, DateTime>? Counted;
 
@@ -36,6 +38,7 @@ public sealed class PlayCounter
         _listened = TimeSpan.Zero;
         _counted = false;
         _playingSince = playing && track != null ? now : null;
+        if (track != null) Started?.Invoke(track, now);
     }
 
     /// <summary>Playback was resumed (true) or paused/stopped (false).</summary>

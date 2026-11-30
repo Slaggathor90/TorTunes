@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 5;
+    private const int SchemaVersion = 6;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -165,6 +165,16 @@ public sealed class LibraryDb
                 CREATE INDEX IF NOT EXISTS ix_plays_track  ON plays(track_id);
                 CREATE INDEX IF NOT EXISTS ix_plays_played ON plays(played_ticks);
                 """, transaction: tx);
+            c.Execute("PRAGMA user_version = 5;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 6)
+        {
+            // Every start of a song is now a row (for Recently Played); "counted" marks the ones listened to long
+            // enough for Most Played. Rows from before were only written for full listens, so they count.
+            using var tx = c.BeginTransaction();
+            var hasColumn = c.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('plays') WHERE name = 'counted'", transaction: tx) > 0;
+            if (!hasColumn) c.Execute("ALTER TABLE plays ADD COLUMN counted INTEGER NOT NULL DEFAULT 1;", transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }
