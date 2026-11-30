@@ -87,6 +87,11 @@ public sealed class AppSettings(LibraryDb db)
 
     public void SetSortDescending(string page, bool value) => db.SetSetting("sort_desc_" + page, value ? "1" : "0");
 
+    /// <summary>A sidebar section ("Library", "Playlists", "Devices") folded away by clicking its name.</summary>
+    public bool SidebarSectionCollapsed(string section) => db.GetSetting("sidebar_collapsed_" + section) == "1";
+
+    public void SetSidebarSectionCollapsed(string section, bool value) => db.SetSetting("sidebar_collapsed_" + section, value ? "1" : "0");
+
     /// <summary>Online lookup: move "feat." artists from the Artist into the title ("Song (feat. X)"). On by default.</summary>
     public bool FeaturedInTitle
     {

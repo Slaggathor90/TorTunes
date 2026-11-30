@@ -73,6 +73,7 @@ public sealed partial class MainWindow : Window
         App.Sync.PresetsChanged += (_, _) => RebuildSidebar();
         App.Sync.ConnectionChanged += (_, _) => RebuildSidebar();
         App.Sync.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SyncService.SyncingPresetId)) RebuildSidebar(); };
+        LibraryHeaderGrid.Children.Insert(0, SectionToggle("Library"));
         RebuildSidebar();
 
         Nav.SelectedItem = AlbumsItem;
@@ -107,13 +108,13 @@ public sealed partial class MainWindow : Window
 
         void Add(object item) { _dynamicItems.Add(item); Nav.MenuItems.Add(item); }
 
-        Add(new NavigationViewItemHeader { Content = "Playlists" });
+        Add(SectionHeader("Playlists"));
         foreach (var pl in App.Library.Playlists.GetAll())
             Add(new NavigationViewItem { Content = pl.Name, Tag = "playlist:" + pl.Id, Icon = new FontIcon { Glyph = "" } });
         Add(new NavigationViewItem { Content = "New playlist…", Tag = "newplaylist", Icon = new FontIcon { Glyph = "" } });
         Add(new NavigationViewItem { Content = "Import .m3u8…", Tag = "importplaylist", Icon = new FontIcon { Glyph = "" } });
 
-        Add(new NavigationViewItemHeader { Content = "Devices" });
+        Add(SectionHeader("Devices"));
         foreach (var p in App.Sync.Presets)
         {
             var connected = App.Sync.IsConnected(p);
@@ -134,6 +135,83 @@ public sealed partial class MainWindow : Window
         {
             var again = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == selectedTag);
             if (again != null && !ReferenceEquals(Nav.SelectedItem, again)) { _suppressNav = true; Nav.SelectedItem = again; _suppressNav = false; }
+        }
+        ApplySectionVisibility();
+    }
+
+    // ---------- sidebar: collapsible sections ----------
+
+    private readonly Dictionary<string, (Button Toggle, FontIcon Chevron)> _sections = [];
+
+    /// <summary>Which section a sidebar item belongs to, from its tag; null for headers.</summary>
+    private static string? SectionOf(object item) => (item as NavigationViewItem)?.Tag is not string tag ? null : tag switch
+    {
+        "newplaylist" or "importplaylist" => "Playlists",
+        "newpreset" => "Devices",
+        _ when tag.StartsWith("playlist:") => "Playlists",
+        _ when tag.StartsWith("preset:") => "Devices",
+        _ => "Library",
+    };
+
+    /// <summary>A section header (same template as Library's) whose name collapses or expands the section.</summary>
+    private NavigationViewItemHeader SectionHeader(string section) => new()
+    {
+        Template = LibraryHeader.Template,
+        IsEnabled = true,
+        IsTabStop = false,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        Content = new Grid { Width = 198, Children = { SectionToggle(section) } },
+    };
+
+    /// <summary>The clickable section name with a small arrow: down when open, right when collapsed.</summary>
+    private Button SectionToggle(string section)
+    {
+        var chevron = new FontIcon { FontSize = 10, Margin = new Thickness(8, 1, 0, 0), Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NavigationViewItemHeaderForeground"] };
+        var button = new Button
+        {
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(4, 2, 6, 2),
+            Margin = new Thickness(-4, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = section, VerticalAlignment = VerticalAlignment.Center,
+                        Style = (Style)Application.Current.Resources["NavigationViewItemHeaderTextStyle"],
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NavigationViewItemHeaderForeground"],
+                    },
+                    chevron,
+                },
+            },
+        };
+        button.Click += (_, _) =>
+        {
+            App.Settings.SetSidebarSectionCollapsed(section, !App.Settings.SidebarSectionCollapsed(section));
+            ApplySectionVisibility();
+        };
+        _sections[section] = (button, chevron);
+        return button;
+    }
+
+    /// <summary>Hides the items of collapsed sections and turns their arrows.</summary>
+    private void ApplySectionVisibility()
+    {
+        var collapsed = _sections.Keys.Where(App.Settings.SidebarSectionCollapsed).ToHashSet();
+        foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>())
+            if (SectionOf(item) is { } s)
+                item.Visibility = collapsed.Contains(s) ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var (section, (toggle, chevron)) in _sections)
+        {
+            var isCollapsed = collapsed.Contains(section);
+            chevron.Glyph = isCollapsed ? "" : ""; // ChevronRight / ChevronDown
+
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, $"{section}, {(isCollapsed ? "collapsed" : "expanded")}");
         }
     }
 

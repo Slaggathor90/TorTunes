@@ -40,8 +40,9 @@
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
                 <!-- "Library" with a + (Import to library) on the right. Headers are normally disabled text,
-                     so this one gets its own template that can hold a button. -->
-                <NavigationViewItemHeader IsEnabled="True" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                     so this one gets its own template that can hold buttons (the Playlists and Devices headers
+                     reuse it). Clicking a section's name collapses or expands it. -->
+                <NavigationViewItemHeader x:Name="LibraryHeader" IsEnabled="True" IsTabStop="False" HorizontalContentAlignment="Stretch">
                     <NavigationViewItemHeader.Template>
                         <ControlTemplate TargetType="NavigationViewItemHeader">
                             <Grid Height="40" Margin="16,0,8,0">
@@ -49,9 +50,7 @@
                             </Grid>
                         </ControlTemplate>
                     </NavigationViewItemHeader.Template>
-                    <Grid Width="198">
-                        <TextBlock Text="Library" VerticalAlignment="Center" Style="{StaticResource NavigationViewItemHeaderTextStyle}"
-                                   Foreground="{ThemeResource NavigationViewItemHeaderForeground}" />
+                    <Grid x:Name="LibraryHeaderGrid" Width="198">
                         <Button x:Name="ImportButton" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="7,5"
                                 Background="Transparent" BorderThickness="0" Click="Import_Click"
                                 ToolTipService.ToolTip="Import to library…" AutomationProperties.Name="Import to library">
