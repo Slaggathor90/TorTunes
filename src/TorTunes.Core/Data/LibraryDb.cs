@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 4;
+    private const int SchemaVersion = 5;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -149,6 +149,22 @@ public sealed class LibraryDb
                     if (key != oldKey) c.Execute($"UPDATE OR IGNORE {table} SET path_key = @key WHERE id = @id", new { key, id }, tx);
                 }
             }
+            c.Execute("PRAGMA user_version = 4;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 5)
+        {
+            // Play history, for Recently Played and Most Played. A song's plays go when the song leaves the library.
+            using var tx = c.BeginTransaction();
+            c.Execute("""
+                CREATE TABLE IF NOT EXISTS plays (
+                    id            INTEGER PRIMARY KEY,
+                    track_id      INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                    played_ticks  INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS ix_plays_track  ON plays(track_id);
+                CREATE INDEX IF NOT EXISTS ix_plays_played ON plays(played_ticks);
+                """, transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }
