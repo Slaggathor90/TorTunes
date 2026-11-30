@@ -60,6 +60,11 @@ public sealed partial class ImportDialog : ContentDialog
     private readonly ComboBox _quality = new() { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _sourceFormat = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 };
     private readonly TextBlock _formatNote = new() { Text = "Lossy files are never re-encoded.", FontSize = 12, Opacity = 0.7 };
+    // "Convert only these": one checkbox per lossless quality group; unticked groups are copied as they are.
+    private readonly StackPanel _groupPanel = new() { Spacing = 2, Visibility = Visibility.Collapsed };
+    private readonly StackPanel _groupBoxes = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
+    private readonly HashSet<string> _skipGroups = [];
+    private string _groupsShownFor = "";
     private readonly StackPanel _libraryRow = new() { Spacing = 6 };
     private readonly ComboBox _root = new() { MinWidth = 320 };
     private readonly StackPanel _noRootRow = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -124,7 +129,13 @@ public sealed partial class ImportDialog : ContentDialog
         formatRow.Children.Add(_originalRadio);
         formatRow.Children.Add(_flacRadio);
         formatRow.Children.Add(_quality);
-        _optionsPanel.Children.Add(Stack(6, new TextBlock { Text = "Format", Style = strong }, _sourceFormat, formatRow, _formatNote));
+        _groupPanel.Children.Add(new TextBlock { Text = "Convert these (the rest are copied as they are):", FontSize = 12, Opacity = 0.7 });
+        _groupPanel.Children.Add(new ScrollViewer
+        {
+            Content = _groupBoxes, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        _optionsPanel.Children.Add(Stack(6, new TextBlock { Text = "Format", Style = strong }, _sourceFormat, formatRow, _groupPanel, _formatNote));
 
         var chooseRoot = new Button { Content = "Choose library folder…" };
         chooseRoot.Click += async (_, _) => await ChooseRootAsync();
@@ -388,6 +399,7 @@ public sealed partial class ImportDialog : ContentDialog
         var convert = Mode == ImportMode.Convert;
         _sourceFormat.Text = $"Source: {Formats(_sources)}";
         _quality.Visibility = _formatNote.Visibility = Vis(convert);
+        ShowQualityGroups(convert);
         // The library folder only needs a choice when there's more than one, or none yet.
         _root.Visibility = Vis(_root.Items.Count > 1);
         _noRootRow.Visibility = Vis(_root.Items.Count == 0);
@@ -415,7 +427,8 @@ public sealed partial class ImportDialog : ContentDialog
         _hashProgress.Stop();
 
         var roots = App.Library.Roots.GetAll().Select(r => r.Path).ToList();
-        _plan = ImportPlanner.Plan(_sources, root, Mode, Quality, App.Library.AllTracks, roots, edits: _tags.AllEdits(), writeFolderCover: WriteFolderCover);
+        _plan = ImportPlanner.Plan(_sources, root, Mode, Quality, App.Library.AllTracks, roots, edits: _tags.AllEdits(), writeFolderCover: WriteFolderCover,
+            skipConvertGroups: _skipGroups);
         var n = _plan.ToImport.Count();
         var converts = _plan.ToImport.Count(i => i.Decision?.Action == FileAction.Convert);
         _planText.Text = n == 0
@@ -432,6 +445,31 @@ public sealed partial class ImportDialog : ContentDialog
         if (_plan.ToImport.FirstOrDefault() is { } first)
             _exampleText.Text = first.DestRelPath.Replace('/', '\\');
         IsPrimaryButtonEnabled = n > 0;
+    }
+
+    /// <summary>
+    /// When converting songs of more than one lossless quality, a checkbox per quality ("FLAC 24/192 (11)") so only
+    /// some get converted. Rebuilt only when the songs change, so ticks survive switching back and forth.
+    /// </summary>
+    private void ShowQualityGroups(bool convert)
+    {
+        var groups = _sources.Where(t => t.Codec.IsLossless())
+            .GroupBy(ImportPlanner.QualityGroup)
+            .OrderByDescending(g => g.First().BitDepth).ThenByDescending(g => g.First().SampleRate).ThenBy(g => g.Key)
+            .Select(g => (g.Key, Count: g.Count())).ToList();
+        _groupPanel.Visibility = Vis(convert && groups.Count > 1);
+        var signature = string.Join("|", groups.Select(g => $"{g.Key}:{g.Count}"));
+        if (signature == _groupsShownFor) return;
+        _groupsShownFor = signature;
+        _skipGroups.IntersectWith(groups.Select(g => g.Key));
+        _groupBoxes.Children.Clear();
+        foreach (var (key, count) in groups)
+        {
+            var box = new CheckBox { Content = $"{key} ({count})", IsChecked = !_skipGroups.Contains(key), MinWidth = 0, Margin = new Thickness(0, 0, 12, 0) };
+            box.Checked += (_, _) => { _skipGroups.Remove(key); Replan(); };
+            box.Unchecked += (_, _) => { _skipGroups.Add(key); Replan(); };
+            _groupBoxes.Children.Add(box);
+        }
     }
 
     // ---------------- import ----------------

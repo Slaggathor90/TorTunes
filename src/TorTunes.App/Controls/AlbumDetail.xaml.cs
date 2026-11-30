@@ -53,8 +53,7 @@ public sealed partial class AlbumDetail : UserControl
         if (!string.IsNullOrWhiteSpace(album.Genre)) parts.Add(album.Genre);
         if (album.Year > 0) parts.Add(album.Year.ToString());
         parts.Add($"{album.Tracks.Count} {(album.Tracks.Count == 1 ? "song" : "songs")}, {Format.Time(album.DurationMs)}");
-        var fmt = album.Tracks.Select(t => t.FormatLabel).Distinct().ToList();
-        if (fmt.Count == 1) parts.Add(fmt[0]);
+        if (Track.QualitySummary(album.Tracks) is { Length: > 0 } quality) parts.Add(quality);
         MetaText.Text = string.Join(" · ", parts);
 
         // iTunes-style: long albums are split over two columns.

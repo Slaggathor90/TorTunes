@@ -57,4 +57,25 @@ public sealed class Track
         _ when Bitrate > 0 => $"{Codec.ToString().ToUpperInvariant()} {Bitrate} kbps",
         _ => Codec.ToString().ToUpperInvariant(),
     };
+
+    /// <summary>
+    /// One quality line for a set of songs (an album): "FLAC 24/96" when they all match, "MP3 192–320 kbps" for one
+    /// lossy codec at varying bitrates, up to two formats ("FLAC 16/44.1, FLAC 24/96"), else just the codecs.
+    /// </summary>
+    public static string QualitySummary(IEnumerable<Track> tracks)
+    {
+        var list = tracks.ToList();
+        if (list.Count == 0) return "";
+        var labels = list.Select(t => t.FormatLabel).Distinct().OrderBy(l => l, StringComparer.Ordinal).ToList();
+        if (labels.Count == 1) return labels[0];
+        var codecs = list.Select(t => t.Codec).Distinct().ToList();
+        if (codecs.Count == 1 && codecs[0].IsLossy())
+        {
+            var rates = list.Where(t => t.Bitrate > 0).Select(t => t.Bitrate).ToList();
+            var name = codecs[0].ToString().ToUpperInvariant();
+            return rates.Count == 0 ? name : $"{name} {rates.Min()}–{rates.Max()} kbps";
+        }
+        if (labels.Count == 2 && codecs.All(c => c.IsLossless())) return string.Join(", ", labels);
+        return string.Join(", ", codecs.Select(c => c.ToString().ToUpperInvariant()).OrderBy(c => c, StringComparer.Ordinal));
+    }
 }

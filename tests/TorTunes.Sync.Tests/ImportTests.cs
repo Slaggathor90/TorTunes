@@ -109,6 +109,33 @@ public class ImportTests : IDisposable
         Assert.True(plan.NeedsFfmpeg);
     }
 
+    [Fact]
+    public void Convert_can_skip_quality_groups_which_are_then_copied_as_they_are()
+    {
+        var plan = ImportPlanner.Plan([
+            T(title: "Hi", bits: 24, rate: 192000, path: @"C:\In\1.flac"),
+            T(title: "Mid", bits: 24, rate: 48000, path: @"C:\In\2.flac"),
+            T(title: "Wav", codec: AudioCodec.Wav, bits: 24, rate: 192000, path: @"C:\In\3.wav"),
+        ], @"C:\Music", ImportMode.Convert, ImportQuality.Max16x44, [], [@"C:\Music"], _ => false,
+            skipConvertGroups: new HashSet<string> { "FLAC 24/48", "WAV 24/192" });
+        var d = plan.Items.Select(i => i.Decision!).ToList();
+        Assert.Equal((FileAction.Convert, 16, 44100), (d[0].Action, d[0].OutBitDepth, d[0].OutSampleRate));
+        Assert.Equal((FileAction.Copy, 24, 48000), (d[1].Action, d[1].OutBitDepth, d[1].OutSampleRate));
+        Assert.Equal(FileAction.Copy, d[2].Action);
+        Assert.EndsWith(".wav", plan.Items[2].DestRelPath);
+    }
+
+    [Fact]
+    public void Album_quality_summarises_mixed_formats()
+    {
+        Track L(AudioCodec c, int bits, int rate) => new() { Codec = c, BitDepth = bits, SampleRate = rate };
+        Track Y(AudioCodec c, int kbps) => new() { Codec = c, Bitrate = kbps };
+        Assert.Equal("FLAC 24/96", Track.QualitySummary([L(AudioCodec.Flac, 24, 96000), L(AudioCodec.Flac, 24, 96000)]));
+        Assert.Equal("MP3 192–320 kbps", Track.QualitySummary([Y(AudioCodec.Mp3, 320), Y(AudioCodec.Mp3, 192), Y(AudioCodec.Mp3, 256)]));
+        Assert.Equal("FLAC 16/44.1, FLAC 24/96", Track.QualitySummary([L(AudioCodec.Flac, 24, 96000), L(AudioCodec.Flac, 16, 44100), L(AudioCodec.Flac, 16, 44100)]));
+        Assert.Equal("AAC, FLAC", Track.QualitySummary([Y(AudioCodec.Aac, 256), Y(AudioCodec.Aac, 128), L(AudioCodec.Flac, 16, 44100), L(AudioCodec.Flac, 24, 48000)]));
+    }
+
     [Theory]
     [InlineData(ImportQuality.Original, 24, 192000, false, 24, 192000)]
     [InlineData(ImportQuality.Max24x96, 24, 192000, true, 24, 96000)]

@@ -92,9 +92,11 @@ public static class ImportPlanner
     /// <param name="libraryRoots">All library folders: files already inside one are already in the library.</param>
     /// <param name="exists">Whether a file already exists at a full path (the disk, or a fake in tests).</param>
     /// <param name="edits">Tag clean-up per source file (by <see cref="PathUtil.Key"/>): names come from the edited tags.</param>
+    /// <param name="skipConvertGroups">In Convert mode: quality groups (see <see cref="QualityGroup"/>) to copy as they are instead.</param>
     public static ImportPlan Plan(IReadOnlyList<Track> sources, string libraryRoot, ImportMode mode, ImportQuality quality,
         IReadOnlyList<Track> library, IReadOnlyList<string> libraryRoots, Func<string, bool>? exists = null,
-        IReadOnlyDictionary<string, TagChanges>? edits = null, bool writeFolderCover = false)
+        IReadOnlyDictionary<string, TagChanges>? edits = null, bool writeFolderCover = false,
+        IReadOnlySet<string>? skipConvertGroups = null)
     {
         exists ??= File.Exists;
         TagChanges? EditOf(Track t) => edits != null && edits.TryGetValue(PathUtil.Key(t.Path), out var c) && !c.IsEmpty ? c : null;
@@ -123,7 +125,8 @@ public static class ImportPlanner
             }
             if (t.AudioHash.Length > 0) seenAudio[t.AudioHash] = t;
 
-            var decision = mode == ImportMode.Convert
+            var convert = mode == ImportMode.Convert && skipConvertGroups?.Contains(QualityGroup(t)) != true;
+            var decision = convert
                 ? ConversionRules.Decide(t, profile)
                 : new FileDecision(FileAction.Copy, t.Codec, t.BitDepth, t.SampleRate, Path.GetExtension(t.Path).ToLowerInvariant(), "Copied as-is");
             var named = Named(t);
@@ -139,6 +142,12 @@ public static class ImportPlanner
         }
         return new ImportPlan { LibraryRoot = libraryRoot, Mode = mode, Items = items, WriteFolderCover = writeFolderCover };
     }
+
+    /// <summary>
+    /// The quality group a file belongs to for "convert only these": "FLAC 24/192", "WAV 16/44.1". Lossy files share
+    /// their codec's group ("MP3"); they're never converted anyway.
+    /// </summary>
+    public static string QualityGroup(Track t) => t.Codec.IsLossy() ? t.Codec.ToString().ToUpperInvariant() : t.FormatLabel;
 
     public static string RelPathFor(Track t, string extension, bool multiDisc) =>
         PathNaming.Build(Pattern, t, extension, multiDisc);
