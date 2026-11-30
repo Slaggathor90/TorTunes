@@ -181,6 +181,92 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Tag_only_change_edits_the_copy_in_place()
+    {
+        await Sync();
+        var copyPath = DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac");
+        var marker = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(copyPath, marker); // a rewritten file would get a new creation time
+
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Cd)!], new TagChanges { Comment = "in place", Genre = "Folk" });
+        var plan = Plan();
+        Assert.Equal(PlanAction.UpdateTags, plan.Items.Single(i => i.Track?.Path == PathUtil.Normalize(Cd)).Action);
+        var r = await Engine().RunAsync(plan);
+
+        Assert.Equal((1, 0), (r.TagUpdates, r.Failed));
+        Assert.Equal(marker, File.GetCreationTimeUtc(copyPath));
+        var copy = TagReader.Read(copyPath);
+        Assert.Equal(("in place", "Folk"), (copy.Comment, copy.Genre));
+        Assert.Equal(_tracks.GetByPath(Cd)!.AudioHash, copy.AudioHash); // audio untouched
+        Assert.Empty(Directory.GetFiles(Target, SyncEngine.TempPrefix + "*", SearchOption.AllDirectories));
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Tag_only_rename_keeps_the_copy_and_leaves_no_stray_files()
+    {
+        await Sync();
+        var before = Directory.GetFiles(Target, "*", SearchOption.AllDirectories).Length;
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Mp3)!], new TagChanges { Title = "Lossy (Live)" });
+
+        var r = await Engine().RunAsync(Plan());
+
+        Assert.Equal((1, 0), (r.TagUpdates, r.Failed));
+        Assert.False(File.Exists(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3")));
+        Assert.Equal("Lossy (Live)", TagReader.Read(DestFile(Target, "Mina/Trains (2020)/01 - Lossy (Live).mp3")).Title);
+        Assert.Equal(before, Directory.GetFiles(Target, "*", SearchOption.AllDirectories).Length);
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Interrupted_tag_edit_is_repaired_on_the_next_sync()
+    {
+        await Sync();
+        // Simulate a card pulled mid-edit: the entry is marked as being edited and the copy's header is damaged,
+        // with the file size unchanged (the case a size check alone would miss).
+        var entry = _store.GetManifest(_preset.Id).Single(e => e.DestPath.EndsWith("02 - CD.flac"));
+        var copyPath = DestFile(Target, entry.DestPath);
+        using (var fs = new FileStream(copyPath, FileMode.Open, FileAccess.Write)) { fs.Position = 8; fs.Write(new byte[64]); }
+        entry.OutSize = ManifestEntry.EditingSize;
+        _store.Upsert(_preset.Id, entry);
+        ManifestFile.Set(Target, entry);
+
+        var plan = Plan();
+        var item = plan.Items.Single(i => i.Track?.Path == PathUtil.Normalize(Cd));
+        Assert.Equal(PlanAction.Repair, item.Action);
+        var r = await Engine().RunAsync(plan);
+
+        Assert.Equal((1, 0), (r.Repaired, r.Failed));
+        var copy = TagReader.Read(copyPath);
+        Assert.Equal("CD", copy.Title);
+        Assert.Equal(_tracks.GetByPath(Cd)!.AudioHash, copy.AudioHash);
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Interrupted_tag_rename_recovers_without_stray_files()
+    {
+        await Sync();
+        var before = Directory.GetFiles(Target, "*", SearchOption.AllDirectories).Length;
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Mp3)!], new TagChanges { Title = "Lossy (Live)" });
+        // Simulate a stop between "own both names" and the rename: both names in the manifest, file still at the old one.
+        var old = _store.GetManifest(_preset.Id).Single(e => e.DestPath.EndsWith("01 - Lossy.mp3"));
+        var both = old.Clone();
+        both.DestPath = old.DestPath.Replace("01 - Lossy.mp3", "01 - Lossy (Live).mp3");
+        _store.Upsert(_preset.Id, both);
+        ManifestFile.Set(Target, both);
+
+        var r = await Engine().RunAsync(Plan());
+
+        Assert.Equal(0, r.Failed);
+        Assert.False(File.Exists(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3")));
+        Assert.Equal("Lossy (Live)", TagReader.Read(DestFile(Target, "Mina/Trains (2020)/01 - Lossy (Live).mp3")).Title);
+        Assert.Equal(before, Directory.GetFiles(Target, "*", SearchOption.AllDirectories).Length);
+        Assert.Single(_store.GetManifest(_preset.Id), e => e.DestPath.Contains("Lossy"));
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
     public async Task Audio_change_re_encodes()
     {
         await Sync();

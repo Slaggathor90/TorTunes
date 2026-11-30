@@ -158,7 +158,7 @@ public sealed class SyncEngine
 
             // 3. Everything that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
             var writes = todo.Where(i => i.WritesFile).ToList();
-            eta = new SyncEta(writes.Sum(i => i.EstimatedSize));
+            eta = new SyncEta(writes.Sum(EtaBytes));
             eta.Start();
             if (!cancelled && writes.Count > 0)
             {
@@ -199,9 +199,18 @@ public sealed class SyncEngine
                     try
                     {
                         if (job.Error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(job.Error).Throw();
-                        var size = WriteToDestination(job, target, manifest, preset);
-                        bytes += size;
-                        eta.FileDone(item.EstimatedSize, size);
+                        long size;
+                        if (item.Action == PlanAction.UpdateTags)
+                        {
+                            size = UpdateTagsInPlace(item, target, manifest, preset);
+                            eta.FileDone(EtaBytes(item), EtaBytes(item));
+                        }
+                        else
+                        {
+                            size = WriteToDestination(job, target, manifest, preset);
+                            bytes += size;
+                            eta.FileDone(item.EstimatedSize, size);
+                        }
                         switch (item.Action)
                         {
                             case PlanAction.Add: added++; break;
@@ -216,7 +225,7 @@ public sealed class SyncEngine
                     {
                         failed++;
                         Log($"! {item.DestPath}: {ex.Message}");
-                        eta.FileSkipped(item.EstimatedSize);
+                        eta.FileSkipped(EtaBytes(item));
                         log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
                         Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
                     }
@@ -325,18 +334,9 @@ public sealed class SyncEngine
         var d = item.Decision!;
         var tmp = Path.Combine(work, Guid.NewGuid().ToString("N") + d.OutExtension);
 
+        // Tag-only: nothing to prepare. The writer edits the copy on the destination in place (UpdateTagsInPlace).
         if (item.Action == PlanAction.UpdateTags)
-        {
-            // Tag-only: start from the existing copy for conversions (no re-encode), or from the master for copies.
-            var basis = d.Action == FileAction.Copy ? t.Path : SafeFull(target, item.Existing!.DestPath);
-            if (d.Action == FileAction.Copy && preset.CoverMode == CoverMode.KeepAsIs)
-                return new WriteJob { Item = item, Source = t.Path };
-            File.Copy(basis, tmp);
-            File.SetAttributes(tmp, FileAttributes.Normal);
-            if (d.Action == FileAction.Copy) Converter.ResizeCover(tmp, preset.CoverMaxPx);
-            else Converter.WriteTagsFromMaster(t.Path, tmp, preset.CoverMode, preset.CoverMaxPx);
-            return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
-        }
+            return new WriteJob { Item = item };
 
         if (d.Action == FileAction.Copy)
         {
@@ -350,6 +350,61 @@ public sealed class SyncEngine
         await _converter.ConvertAsync(t.Path, tmp, d, ct);
         Converter.WriteTagsFromMaster(t.Path, tmp, preset.CoverMode, preset.CoverMaxPx);
         return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
+    }
+
+    /// <summary>What a tag-only update counts as for the time-left estimate: a small edit, not a whole file.</summary>
+    private const long TagUpdateEtaBytes = 256 * 1024;
+
+    private static long EtaBytes(PlanItem item) => item.Action == PlanAction.UpdateTags ? TagUpdateEtaBytes : item.EstimatedSize;
+
+    /// <summary>
+    /// Tag-only update: rewrites the tags of the existing copy directly on the destination instead of writing the
+    /// whole file again (CLAUDE.md rule 3's one exception). Safety net: the manifest entry is first marked
+    /// <see cref="ManifestEntry.EditingSize"/>, so if the edit is cut short the next sync re-creates the copy.
+    /// A new name (title or track number changed) is recorded under both names before the rename, so a stop
+    /// at any point leaves only files the manifest knows about. Returns the copy's new size.
+    /// </summary>
+    private long UpdateTagsInPlace(PlanItem item, string target, Dictionary<string, ManifestEntry> manifest, Preset preset)
+    {
+        var t = item.Track!;
+        var old = item.Existing!;
+        var oldFull = SafeFull(target, old.DestPath);
+        if (!File.Exists(oldFull)) throw new FileNotFoundException($"\"{old.DestPath}\" is missing on the destination.");
+
+        var final = SafeFull(target, item.DestPath);
+        if (item.PathChanged && File.Exists(final) && !manifest.ContainsKey(SyncStore.DestKey(item.DestPath)))
+            throw new IOException($"\"{item.DestPath}\" already exists and wasn't created by TorTunes; it was left alone.");
+
+        // 1. Mark the copy as being edited, then edit it.
+        var editing = old.Clone();
+        editing.OutSize = ManifestEntry.EditingSize;
+        Commit(preset.Id, target, manifest, editing, oldDestPath: null);
+
+        var attrs = File.GetAttributes(oldFull);
+        if (attrs.HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(oldFull, attrs & ~FileAttributes.ReadOnly);
+        Converter.WriteTagsFromMaster(t.Path, oldFull, preset.CoverMode, preset.CoverMaxPx);
+
+        // 2. Edit finished: record the real size and the new tag hash.
+        var entry = old.Clone();
+        entry.MasterRelPath = t.RelPath;
+        entry.MasterKey = PathUtil.Key(t.Path);
+        entry.MasterAudioHash = t.AudioHash;
+        entry.MasterTagHash = t.TagHash;
+        entry.ProfileHash = item.Signature;
+        entry.OutSize = new FileInfo(oldFull).Length;
+        entry.SyncedAt = DateTime.UtcNow;
+        Commit(preset.Id, target, manifest, entry, oldDestPath: null);
+        if (!item.PathChanged) return entry.OutSize;
+
+        // 3. New name: own both names, rename, then drop the old name.
+        var renamed = entry.Clone();
+        renamed.DestPath = item.DestPath;
+        Commit(preset.Id, target, manifest, renamed, oldDestPath: null);
+        Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        File.Move(oldFull, final, overwrite: true);
+        Commit(preset.Id, target, manifest, renamed, oldDestPath: old.DestPath);
+        RemoveEmptyFolders(target, Path.GetDirectoryName(oldFull)!);
+        return renamed.OutSize;
     }
 
     /// <summary>Copies to a temp name on the destination, renames into place, then records it in the manifest.</summary>

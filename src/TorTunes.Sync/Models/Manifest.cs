@@ -23,6 +23,13 @@ public sealed class ManifestEntry
     public long OutSize { get; set; }
     public DateTime SyncedAt { get; set; }
 
+    /// <summary>
+    /// <see cref="OutSize"/> while a copy's tags are being edited in place on the destination. If a sync stops
+    /// before the edit is finished, the entry keeps this size, no file ever matches it, and the next sync
+    /// re-creates the copy (a repair).
+    /// </summary>
+    public const long EditingSize = -1;
+
     public ManifestEntry Clone() => (ManifestEntry)MemberwiseClone();
 }
 

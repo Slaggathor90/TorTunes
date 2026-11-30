@@ -109,6 +109,7 @@ Several presets can exist; each has its own manifest.
 - **Safety rules:**
   - The engine only deletes files listed in its own manifest. Files it didn't create are never touched, even if they sit in the target folder.
   - Writes go to a temp file on the destination, then rename, so an interrupted sync never leaves half-written tracks.
+  - Exception: a **tag-only update** edits the copy's tags in place (a few KB instead of the whole file). Its manifest entry is marked "being edited" first; if the edit is interrupted, the next sync re-creates that copy.
   - The manifest is updated after every completed file. Interrupted syncs resume cleanly.
   - Empty folders left after deletions are removed (only inside the target folder).
 - Parallel conversion (default: CPU cores − 1); copying to the destination is sequential to keep card writes fast and orderly.

@@ -71,7 +71,7 @@ public sealed class SyncPlan
     public int Count(PlanAction a) => Items.Count(i => i.Action == a);
 
     /// <summary>Music currently on the destination from this preset.</summary>
-    public long SyncedBytes => Manifest.Sum(e => e.OutSize);
+    public long SyncedBytes => Manifest.Sum(e => Math.Max(0, e.OutSize));
     /// <summary>New data to write (adds, replacements, repairs, tag rewrites).</summary>
     public long ToAddBytes => Items.Where(i => i.WritesFile).Sum(i => i.EstimatedSize);
     /// <summary>Existing copies that go away (deletes, plus old versions of replaced/rewritten files).</summary>
@@ -155,7 +155,8 @@ public static class SyncPlanner
             long existingSize = onDisk ?? 0;
             PlanAction action;
             string reason;
-            if (onDisk == null) { action = PlanAction.Repair; reason = "Missing on destination"; }
+            if (e.OutSize == ManifestEntry.EditingSize) { action = PlanAction.Repair; reason = "An earlier tag update was interrupted"; }
+            else if (onDisk == null) { action = PlanAction.Repair; reason = "Missing on destination"; }
             else if (onDisk != e.OutSize) { action = PlanAction.Repair; reason = "Size on destination doesn't match"; }
             else if (e.MasterAudioHash != t.AudioHash) { action = PlanAction.Replace; reason = "Audio changed"; }
             else if (e.ProfileHash != sig) { action = PlanAction.Replace; reason = "Profile change affects this file"; }
