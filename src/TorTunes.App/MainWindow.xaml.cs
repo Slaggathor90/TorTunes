@@ -286,6 +286,7 @@ public sealed partial class MainWindow : Window
         var page = tag switch
         {
             "recent" => typeof(RecentPage),
+            "played" or "mostplayed" => typeof(PlayHistoryPage),
             "albums" => typeof(AlbumsPage),
             "artists" => typeof(ArtistsPage),
             "genres" => typeof(GenresPage),
@@ -295,6 +296,7 @@ public sealed partial class MainWindow : Window
         };
         if (page == typeof(DevicePage)) parameter ??= tag!["preset:".Length..];
         if (page == typeof(PlaylistPage)) parameter ??= long.Parse(tag!["playlist:".Length..]);
+        if (page == typeof(PlayHistoryPage)) parameter ??= tag;
         ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
     }
 

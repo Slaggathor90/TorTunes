@@ -14,6 +14,8 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     private readonly DispatcherQueue _ui;
     private readonly DispatcherQueueTimer _timer;
     private bool _suppressQueueSync;
+    /// <summary>Decides when a song counts as played, for Recently Played and Most Played.</summary>
+    private readonly PlayCounter _plays = new();
 
     public PlaybackController Controller { get; }
 
@@ -47,13 +49,22 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
         }
 
         Controller.TrackChanged += (_, _) => _ui.TryEnqueue(OnTrackChanged);
-        Controller.StateChanged += (_, _) => _ui.TryEnqueue(() => IsPlaying = Controller.State == PlayerState.Playing);
+        Controller.StateChanged += (_, _) => _ui.TryEnqueue(() =>
+        {
+            IsPlaying = Controller.State == PlayerState.Playing;
+            _plays.SetPlaying(IsPlaying, DateTime.UtcNow);
+        });
+        _plays.Counted += (t, at) => App.Library.RecordPlay(t.Id, at);
         Controller.Error += (_, msg) => _ui.TryEnqueue(() => LastError = msg);
         Controller.Queue.Changed += (_, _) => _ui.TryEnqueue(SyncUpNext);
 
         _timer = ui.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(250);
-        _timer.Tick += (_, _) => UpdatePosition();
+        _timer.Tick += (_, _) =>
+        {
+            UpdatePosition();
+            _plays.Update(DateTime.UtcNow);
+        };
         _timer.Start();
     }
 
@@ -169,6 +180,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     private void OnTrackChanged()
     {
         var t = Controller.CurrentTrack;
+        _plays.TrackStarted(t, DateTime.UtcNow, Controller.State == PlayerState.Playing);
         if (t != null && App.Library.AllTracks.FirstOrDefault(x => x.Id == t.Id) is { } fresh) t = fresh;
         CurrentTrack = t;
         Duration = Math.Max(1, Controller.Duration.TotalSeconds);

@@ -62,6 +62,12 @@
                 <NavigationViewItem Content="Recently Added" Tag="recent">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE823;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Recently Played" Tag="played">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Most Played" Tag="mostplayed">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
                 <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
                 <NavigationViewItem Content="Genres" Tag="genres">

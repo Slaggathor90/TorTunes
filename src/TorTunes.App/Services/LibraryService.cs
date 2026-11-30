@@ -22,6 +22,17 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public LibraryWatcher Watcher { get; }
     public Core.Tags.TagEditService Tags { get; }
     public PlaylistRepository Playlists { get; }
+    public PlayHistoryRepository History { get; }
+
+    /// <summary>Raised on the UI thread after a play is recorded (Recently Played / Most Played refresh).</summary>
+    public event EventHandler? PlaysChanged;
+
+    /// <summary>Saves a play in the background, then raises <see cref="PlaysChanged"/>.</summary>
+    public void RecordPlay(long trackId, DateTime playedUtc) => App.Run(Task.Run(() =>
+    {
+        History.Record(trackId, playedUtc);
+        _ui.TryEnqueue(() => PlaysChanged?.Invoke(this, EventArgs.Empty));
+    }));
 
     /// <summary>Current snapshot of all tracks. Replaced (never mutated) on every change.</summary>
     public IReadOnlyList<Track> AllTracks { get; private set; } = [];
@@ -41,6 +52,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Watcher = new LibraryWatcher(Db, Scanner);
         Tags = new Core.Tags.TagEditService(Scanner);
         Playlists = new PlaylistRepository(Db);
+        History = new PlayHistoryRepository(Db);
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
         Scanner.RootsMoved += (_, _) => _ui.TryEnqueue(Watcher.Restart); // watch the folders at their new paths
     }
