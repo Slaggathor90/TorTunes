@@ -137,7 +137,7 @@ public class SyncEngineTests : IDisposable
 
         // Manifest on the destination and in the DB.
         Assert.True(File.Exists(Path.Combine(Target, ".tortunes", "manifest.json")));
-        Assert.Equal(4, _store.GetManifest(_preset.Id).Count);
+        Assert.Equal(4, _store.GetManifest(_preset.Id).Count(e => e.Kind == EntryKind.Track));
         Assert.False(Plan().HasChanges);
     }
 
@@ -419,10 +419,13 @@ public class SyncEngineTests : IDisposable
         var lib = tracks2.GetAll();
         Assert.Empty(store2.GetManifest(_preset.Id));
         var manifest = ManifestFile.LoadForSync(store2, _preset, Target, lib);
-        Assert.Equal(4, manifest.Count);
+        Assert.Equal(4, manifest.Count(e => e.Kind == EntryKind.Track));
         var plan = SyncPlanner.Plan(_preset, _dest, lib, _ => [], manifest, new BigDisk());
-        Assert.False(plan.HasChanges);
-        Assert.Equal(4, store2.GetManifest(_preset.Id).Count);
+        Assert.All(plan.Items, i => Assert.Equal(PlanAction.Unchanged, i.Action)); // songs are recognised, nothing re-copied
+        // Ids live in the database, so a fresh one gives albums new ids: the player covers are re-made under them.
+        Assert.Equal(2, plan.Covers.Count(c => c.Action == PlanAction.Add));
+        Assert.Equal(2, plan.Covers.Count(c => c.Action == PlanAction.Delete));
+        Assert.Equal(4, store2.GetManifest(_preset.Id).Count(e => e.Kind == EntryKind.Track));
     }
 
     [Fact]
@@ -694,5 +697,74 @@ public class SyncEngineTests : IDisposable
         Assert.Equal(4, r.Added);
         Assert.Empty(new WaveformRepository(_db).Get(mp3.AudioHash)!);
         Assert.Contains("waveform", File.ReadAllText(r.LogPath), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ---------- player covers (JM21 step 5) ----------
+
+    private string CoverFile(string albumUid) => Path.Combine(Target, ".tortunes", "covers", albumUid + ".jpg");
+
+    [Fact]
+    public async Task Every_album_on_the_card_gets_a_600px_cover_owned_by_the_manifest()
+    {
+        await Sync();
+        var snow = _tracks.GetByPath(Cd)!.AlbumUid;
+        var trains = _tracks.GetByPath(Mp3)!.AlbumUid; // art from the MP3; the WAV on the same album has none
+        foreach (var uid in new[] { snow, trains })
+        {
+            var data = File.ReadAllBytes(CoverFile(uid));
+            Assert.Equal("image/jpeg", ImageTools.MimeType(data));
+            Assert.Equal((600, 600), ImageTools.Size(data));
+        }
+        var covers = _store.GetManifest(_preset.Id).Where(e => e.Kind == EntryKind.Cover).ToList();
+        Assert.Equal(2, covers.Count);
+        Assert.Contains(covers, e => e.DestPath == $".tortunes/covers/{snow}.jpg");
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task A_cover_is_rewritten_only_when_the_art_changes()
+    {
+        await Sync();
+        var snow = _tracks.GetByPath(Cd)!.AlbumUid;
+        var before = File.ReadAllBytes(CoverFile(snow));
+        var written = File.GetLastWriteTimeUtc(CoverFile(snow));
+
+        // A tag edit that doesn't touch the art leaves the cover alone.
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Cd)!], new TagChanges { Comment = "x" });
+        var plan = Plan();
+        Assert.All(plan.Covers, c => Assert.Equal(PlanAction.Unchanged, c.Action));
+        await Engine().RunAsync(plan);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(CoverFile(snow)));
+
+        // New art on the album: the cover is replaced.
+        var red = TestAudio.MakePng(_dir.Path, 700, "red");
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Cd)!, _tracks.GetByPath(HiRes)!], new TagChanges { Cover = red });
+        Assert.Equal(PlanAction.Replace, Plan().Covers.Single(c => c.AlbumUid == snow).Action);
+        await Sync();
+        Assert.NotEqual(before, File.ReadAllBytes(CoverFile(snow)));
+    }
+
+    [Fact]
+    public async Task Covers_of_albums_no_longer_on_the_card_are_removed()
+    {
+        await Sync();
+        var trains = _tracks.GetByPath(Mp3)!.AlbumUid;
+        var foreign = Path.Combine(Target, ".tortunes", "covers", "mine.jpg");
+        File.WriteAllText(foreign, "not ours");
+        _preset.Selection = new Selection { Albums = [Grouping.AlbumKey(_tracks.GetByPath(Cd)!)] };
+        await Sync();
+        Assert.False(File.Exists(CoverFile(trains)));
+        Assert.Single(_store.GetManifest(_preset.Id), e => e.Kind == EntryKind.Cover);
+        Assert.True(File.Exists(foreign)); // never touch what we didn't create
+    }
+
+    [Fact]
+    public async Task An_album_without_embedded_art_uses_cover_jpg_from_its_folder()
+    {
+        TestAudio.SetTags(Mp3, t => t.Pictures = []);
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(Mp3)!, "cover.jpg"), ImageTools.FitJpeg(TestAudio.MakePng(_dir.Path, 500, "blue"), 500));
+        await _scanner.ScanAllAsync();
+        await Sync();
+        Assert.Equal((600, 600), ImageTools.Size(File.ReadAllBytes(CoverFile(_tracks.GetByPath(Mp3)!.AlbumUid))));
     }
 }

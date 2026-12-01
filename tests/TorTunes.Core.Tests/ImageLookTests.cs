@@ -41,3 +41,21 @@ public class ImageLookTests
     [Fact]
     public void Not_an_image_has_no_fingerprint() => Assert.Null(ImageTools.LookFingerprint([1, 2, 3, 4]));
 }
+
+public class SquareJpegTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    public void Dispose() => _dir.Dispose();
+
+    [Theory]
+    [InlineData(800, 400)]
+    [InlineData(300, 300)] // small art is scaled up to the exact size too
+    public void SquareJpeg_gives_an_exact_square(int w, int h)
+    {
+        var png = _dir.Sub($"r{w}x{h}.png");
+        TestAudio.Run(TestAudio.Ffmpeg, $"-hide_banner -loglevel error -y -f lavfi -i color=c=green:s={w}x{h} -frames:v 1 \"{png}\"");
+        var jpg = TorTunes.Core.Audio.ImageTools.SquareJpeg(File.ReadAllBytes(png), 600);
+        Assert.Equal((600, 600), TorTunes.Core.Audio.ImageTools.Size(jpg));
+        Assert.Equal("image/jpeg", TorTunes.Core.Audio.ImageTools.MimeType(jpg));
+    }
+}

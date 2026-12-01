@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using TorTunes.Core;
+using TorTunes.Core.Audio;
 using TorTunes.Core.Data;
 using TorTunes.Core.Models;
 using TorTunes.Sync.Models;
@@ -17,12 +18,13 @@ public sealed record SyncProgress(int Done, int Total, long BytesWritten, string
     TimeSpan? Remaining = null, double BytesPerSecond = 0);
 
 public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Moved, int Repaired, int Deleted, int Failed,
-    bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0)
+    bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0, int Covers = 0)
 {
     public string Summary =>
         Cancelled ? $"Cancelled. {Done} files done{(Failed > 0 ? $", {Failed} failed" : "")}." :
         $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
         (Playlists > 0 ? $", {Playlists} playlist{(Playlists == 1 ? "" : "s")} updated" : "") +
+        (Covers > 0 ? $", {Covers} cover{(Covers == 1 ? "" : "s")} updated" : "") +
         (Failed > 0 ? $", {Failed} failed" : "") + $" in {Duration:mm\\:ss}.";
 
     public int Done => Added + Replaced + TagUpdates + Moved + Repaired + Deleted;
@@ -92,7 +94,7 @@ public sealed class SyncEngine
             lastFlush.Restart();
         }
 
-        int added = 0, replaced = 0, tags = 0, moved = 0, repaired = 0, deleted = 0, failed = 0, playlistsDone = 0;
+        int added = 0, replaced = 0, tags = 0, moved = 0, repaired = 0, deleted = 0, failed = 0, playlistsDone = 0, coversDone = 0;
         long bytes = 0;
         var todo = plan.Items.Where(i => i.Action != PlanAction.Unchanged).ToList();
         int total = todo.Count, done = 0;
@@ -250,6 +252,10 @@ public sealed class SyncEngine
             if (!cancelled)
                 playlistsDone = SyncPlaylists(plan, manifest, ref failed, Log);
 
+            // 5. Album covers for the player.
+            if (!cancelled && !(cancelled = ct.IsCancellationRequested))
+                coversDone = SyncCovers(plan, manifest, ref failed, Log, ct);
+
             await waveformTask;
         }
         finally
@@ -258,7 +264,7 @@ public sealed class SyncEngine
             try { Directory.Delete(work, recursive: true); } catch { }
         }
 
-        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath, playlistsDone);
+        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath, playlistsDone, coversDone);
         Log(result.Summary);
         _store.FinishRun(runId, result.Summary, cancelled, failed);
         Report(null);
@@ -322,6 +328,77 @@ public sealed class SyncEngine
                 log($"! {p.DestPath}: {ex.Message}");
             }
         }
+        return changed;
+    }
+
+    /// <summary>
+    /// Writes, replaces and removes the player's album covers (JM21 step 5). Same safety rules as songs: temp file then
+    /// rename, manifest updated after each, only our own files deleted. A picture that can't be read is logged and
+    /// recorded as failed (no file), so it isn't retried until the art changes.
+    /// </summary>
+    private int SyncCovers(SyncPlan plan, Dictionary<string, ManifestEntry> manifest, ref int failed, Action<string> log, CancellationToken ct)
+    {
+        var target = plan.TargetDir;
+        int changed = 0;
+        foreach (var c in plan.Covers.Where(c => c.Action != PlanAction.Unchanged))
+        {
+            if (ct.IsCancellationRequested) break;
+            try
+            {
+                if (c.Action == PlanAction.Delete)
+                {
+                    DeleteOwned(plan.Preset.Id, target, c.Existing!, manifest);
+                    log($"- {c.DestPath} (album no longer on the card)");
+                    changed++;
+                    continue;
+                }
+                var final = SafeFull(target, c.DestPath);
+                var key = SyncStore.DestKey(c.DestPath);
+                if (File.Exists(final) && !manifest.ContainsKey(key))
+                    throw new IOException($"\"{c.DestPath}\" already exists and wasn't created by TorTunes; it was left alone.");
+
+                var now = DateTime.UtcNow;
+                var entry = new ManifestEntry
+                {
+                    Kind = EntryKind.Cover, DestPath = c.DestPath, MasterRelPath = SyncPlanner.CoverKey(c.AlbumUid),
+                    ProfileHash = c.Hash, Action = "cover", OutCodec = "JPEG", SyncedAt = now,
+                    FirstSyncedAt = c.Existing?.FirstSyncedAt is { } f && f != default ? f : now,
+                };
+                byte[] jpg;
+                try
+                {
+                    var art = c.Source != null ? TagReader.ReadCover(c.Source.Path) : File.ReadAllBytes(c.FolderArt!);
+                    if (art == null || art.Length == 0) throw new InvalidDataException("no picture found");
+                    jpg = ImageTools.SquareJpeg(art, SyncPlanner.CoverPx);
+                }
+                catch (Exception ex) when (ex is not IOException) // a broken picture; a locked or missing file is a real failure
+                {
+                    log($"! Cover for {c.Source?.RelPath ?? c.FolderArt}: {ex.Message} (skipped until the art changes)");
+                    if (File.Exists(final)) File.Delete(final); // ours (checked above): don't leave an outdated cover
+                    entry.Action = SyncPlanner.CoverFailed;
+                    entry.OutSize = 0;
+                    Commit(plan.Preset.Id, target, manifest, entry, c.Existing?.DestPath);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+                var tmp = Path.Combine(Path.GetDirectoryName(final)!, TempPrefix + Guid.NewGuid().ToString("N")[..12] + ".jpg");
+                File.WriteAllBytes(tmp, jpg);
+                entry.OutSize = jpg.Length;
+                ManifestFile.Begin(target, entry);
+                File.Move(tmp, final, overwrite: true);
+                var old = c.Existing != null && SyncStore.DestKey(c.Existing.DestPath) != key ? c.Existing.DestPath : null;
+                Commit(plan.Preset.Id, target, manifest, entry, old);
+                if (old != null && File.Exists(SafeFull(target, old))) File.Delete(SafeFull(target, old));
+                changed++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                log($"! {c.DestPath}: {ex.Message}");
+            }
+        }
+        if (changed > 0) log($"Covers: {changed} written or removed");
         return changed;
     }
 

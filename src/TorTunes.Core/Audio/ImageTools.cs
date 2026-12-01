@@ -36,6 +36,25 @@ public static class ImageTools
         return encoded.ToArray();
     }
 
+    /// <summary>
+    /// An exact <paramref name="size"/>×<paramref name="size"/> JPEG: non-square art is cropped to its centre square,
+    /// then scaled (up or down) to the size. For the JM21 player's album covers.
+    /// </summary>
+    public static byte[] SquareJpeg(byte[] data, int size, int quality = 88)
+    {
+        using var src = SKBitmap.Decode(data) ?? throw new InvalidDataException("Could not decode image.");
+        int side = Math.Min(src.Width, src.Height);
+        var crop = SKRect.Create((src.Width - side) / 2f, (src.Height - side) / 2f, side, side);
+        using var surface = SKSurface.Create(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.White); // JPEG has no alpha: flatten onto white
+        using var img = SKImage.FromBitmap(src);
+        canvas.DrawImage(img, crop, new SKRect(0, 0, size, size), new SKSamplingOptions(SKCubicResampler.Mitchell));
+        using var snap = surface.Snapshot();
+        using var encoded = snap.Encode(SKEncodedImageFormat.Jpeg, quality);
+        return encoded.ToArray();
+    }
+
     public static string MimeType(byte[] data)
     {
         if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8) return "image/jpeg";

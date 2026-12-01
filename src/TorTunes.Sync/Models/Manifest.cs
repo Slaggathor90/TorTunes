@@ -1,6 +1,7 @@
 namespace TorTunes.Sync.Models;
 
-public enum EntryKind { Track, Playlist }
+/// <summary>What a manifest entry is. Covers are the JM21 player's album covers in .tortunes/covers/.</summary>
+public enum EntryKind { Track, Playlist, Cover }
 
 /// <summary>One file the preset wrote to the destination, and where it came from (SPEC §7.5).</summary>
 public sealed class ManifestEntry

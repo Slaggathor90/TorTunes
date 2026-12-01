@@ -54,9 +54,26 @@ public sealed class PlanPlaylist
     public ManifestEntry? Existing { get; init; }
 }
 
+/// <summary>An album cover for the JM21 player at .tortunes/covers/&lt;albumId&gt;.jpg (JM21 step 5).</summary>
+public sealed class PlanCover
+{
+    public string AlbumUid { get; init; } = "";
+    /// <summary>Path relative to the target folder.</summary>
+    public string DestPath { get; init; } = "";
+    /// <summary>Song whose embedded art is used, or null when the art comes from <see cref="FolderArt"/>.</summary>
+    public Track? Source { get; init; }
+    /// <summary>cover.jpg (or similar) in the album's folder, when no song has embedded art.</summary>
+    public string? FolderArt { get; init; }
+    /// <summary>Identifies the source picture; the cover is rewritten only when this changes.</summary>
+    public string Hash { get; init; } = "";
+    public PlanAction Action { get; init; }
+    public ManifestEntry? Existing { get; init; }
+}
+
 public sealed class SyncPlan
 {
     public List<PlanPlaylist> Playlists { get; init; } = [];
+    public List<PlanCover> Covers { get; init; } = [];
     public required Preset Preset { get; init; }
     public required string TargetDir { get; init; }
     public required List<PlanItem> Items { get; init; }
@@ -81,7 +98,8 @@ public sealed class SyncPlan
     public long OtherBytes => Math.Max(0, TotalBytes - FreeBytes - SyncedBytes);
     public long ProjectedFree => FreeBytes + ToRemoveBytes - ToAddBytes;
     public bool Fits => ProjectedFree >= Margin;
-    public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged) || Playlists.Any(p => p.Action != PlanAction.Unchanged);
+    public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged) || Playlists.Any(p => p.Action != PlanAction.Unchanged) ||
+                              Covers.Any(c => c.Action != PlanAction.Unchanged);
     public long NetChange => ToAddBytes - ToRemoveBytes;
 }
 
@@ -183,9 +201,10 @@ public static class SyncPlanner
         }
 
         var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
+        var covers = PlanCovers(items, manifest, snap);
 
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
-        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Manifest = manifest, FreeBytes = free, TotalBytes = total };
+        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, Manifest = manifest, FreeBytes = free, TotalBytes = total };
     }
 
     public const string PlaylistFolder = "Playlists";
@@ -234,6 +253,55 @@ public static class SyncPlanner
     }
 
     public static string PlaylistKey(long id) => $"playlist:{id}";
+
+    // ---------- JM21 player covers ----------
+
+    public const string CoverFolder = ManifestFile.FolderName + "/covers";
+    public const int CoverPx = 600;
+    /// <summary>Manifest action for a cover whose picture couldn't be read: recorded so it isn't retried every sync.</summary>
+    public const string CoverFailed = "cover-failed";
+
+    public static string CoverKey(string albumUid) => $"album:{albumUid}";
+    public static string CoverPath(string albumUid) => $"{CoverFolder}/{albumUid}.jpg";
+
+    /// <summary>
+    /// One cover per album that will be on the card: from the first song (in album order) with embedded art, else
+    /// cover.jpg or similar in the album's folder. Covers of albums no longer on the card (or without art) go.
+    /// </summary>
+    private static List<PlanCover> PlanCovers(List<PlanItem> items, List<ManifestEntry> manifest, DestinationSnapshot snap)
+    {
+        var existing = manifest.Where(e => e.Kind == EntryKind.Cover).GroupBy(e => e.MasterRelPath).ToDictionary(g => g.Key, g => g.First());
+        var result = new List<PlanCover>();
+        var onCard = items.Where(i => i.Action != PlanAction.Delete && i.Track is { AlbumUid.Length: > 0 }).Select(i => i.Track!);
+        foreach (var album in onCard.GroupBy(t => t.AlbumUid))
+        {
+            var songs = Grouping.SortTracks(album);
+            Track? source = songs.FirstOrDefault(t => t.HasCover && t.CoverHash.Length > 0);
+            string? folderArt = null;
+            string hash;
+            if (source != null) hash = $"{CoverPx}|embedded|{source.CoverHash}";
+            else
+            {
+                folderArt = songs.DistinctBy(t => Path.GetDirectoryName(t.Path), StringComparer.OrdinalIgnoreCase)
+                    .Select(t => CoverCache.FindFolderArt(t.Path)).FirstOrDefault(a => a != null);
+                if (folderArt == null) continue; // no art: no cover (an old one is removed below)
+                var fi = new FileInfo(folderArt);
+                hash = $"{CoverPx}|folder|{PathUtil.Key(folderArt)}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+            }
+            var dest = CoverPath(album.Key);
+            existing.TryGetValue(CoverKey(album.Key), out var prev);
+            PlanAction action;
+            if (prev == null) action = PlanAction.Add;
+            else if (prev.ProfileHash != hash || !PathUtil.RelComparer.Equals(prev.DestPath, dest)) action = PlanAction.Replace;
+            else if (prev.Action != CoverFailed && snap.Size(prev.DestPath) != prev.OutSize) action = PlanAction.Repair;
+            else action = PlanAction.Unchanged;
+            result.Add(new PlanCover { AlbumUid = album.Key, DestPath = dest, Source = source, FolderArt = folderArt, Hash = hash, Action = action, Existing = prev });
+        }
+        var keep = result.Select(c => c.Existing).OfType<ManifestEntry>().ToHashSet();
+        foreach (var e in existing.Values.Where(e => !keep.Contains(e)))
+            result.Add(new PlanCover { AlbumUid = e.MasterRelPath["album:".Length..], DestPath = e.DestPath, Action = PlanAction.Delete, Existing = e });
+        return result;
+    }
 
     /// <summary>The .m3u8 text: paths relative to the playlist file, for tracks that are (or will be) on the destination.</summary>
     public static string PlaylistContent(string target, string playlistRel, IReadOnlyList<Track> tracks, IReadOnlyDictionary<string, string> destByMasterKey)
