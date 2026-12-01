@@ -266,6 +266,10 @@ public sealed class SyncEngine
 
             // 6. All favorites back to the card (also after a cancel: they don't depend on the songs).
             if (!favoritesFileBroken) WriteCardFavorites(target, Log);
+
+            // 7. library.json last, from what is actually on the card, so the player never sees a half-finished sync.
+            if (!cancelled && !(cancelled = ct.IsCancellationRequested))
+                failed += WriteLibrary(plan, manifest, Log) ? 0 : 1;
         }
         finally
         {
@@ -379,6 +383,31 @@ public sealed class SyncEngine
             log($"Wrote {PlayerFiles.FavoritesName} ({all.Count(i => i.Favorite)} favorites)");
         }
         catch (Exception ex) { log($"! Could not write {PlayerFiles.FavoritesName}: {ex.Message}"); }
+    }
+
+    /// <summary>Builds and writes library.json (temp file + rename) from the live manifest. False if it couldn't be written.</summary>
+    private bool WriteLibrary(SyncPlan plan, Dictionary<string, ManifestEntry> manifest, Action<string> log)
+    {
+        try
+        {
+            var byMaster = plan.Items.Where(i => i.Track != null).Select(i => i.Track!)
+                .GroupBy(t => PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
+            var waveforms = new WaveformRepository(_store.Db).GetMany(byMaster.Values.Select(t => t.AudioHash));
+            var repo = new PlaylistRepository(_store.Db);
+            var all = repo.GetAll().ToDictionary(p => p.Id);
+            var playlists = plan.Preset.Selection.Playlists.Distinct().Where(all.ContainsKey)
+                .Select(id => new PlayerFiles.PlaylistInfo(all[id].Uid, all[id].Name, repo.GetTrackIds(id))).ToList();
+            var doc = PlayerFiles.BuildLibrary(plan.Preset.Name, manifest.Values, byMaster, waveforms, playlists, DateTime.UtcNow);
+            PlayerFiles.WriteLibrary(plan.TargetDir, doc);
+            log($"Wrote {PlayerFiles.LibraryName}: {doc.Tracks.Count} songs, {doc.Albums.Count} albums, {doc.Artists.Count} artists, " +
+                $"{doc.Albums.Count(a => a.Cover != null)} covers, {doc.Playlists.Count} playlists");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log($"! Could not write {PlayerFiles.LibraryName}: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>

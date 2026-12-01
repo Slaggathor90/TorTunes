@@ -852,4 +852,160 @@ public class SyncEngineTests : IDisposable
         Assert.True(File.Exists(FavoritesFile));
         Assert.Contains("t_unknown", File.ReadAllText(FavoritesFile)); // ids not in the library are kept too
     }
+
+    // ---------- library.json (JM21 step 7) ----------
+
+    private string LibraryFile => Path.Combine(Target, ".tortunes", "library.json");
+
+    private static List<System.Text.Json.JsonElement> Arr(System.Text.Json.JsonElement e, string name) => e.GetProperty(name).EnumerateArray().ToList();
+    private static string Str(System.Text.Json.JsonElement e, string name) => e.GetProperty(name).GetString()!;
+
+    [Fact]
+    public async Task Library_json_describes_exactly_what_is_on_the_card()
+    {
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        await Sync();
+        var lib = ReadJson(LibraryFile);
+        Assert.Equal(1, lib.GetProperty("formatVersion").GetInt32());
+        Assert.Equal("Test card", Str(lib, "presetName"));
+        Assert.StartsWith("TorTunes Desktop", Str(lib, "generator"));
+        Assert.InRange(DateTime.Parse(Str(lib, "generatedAt"), null, System.Globalization.DateTimeStyles.AdjustToUniversal), before, DateTime.UtcNow.AddSeconds(1));
+        Assert.EndsWith("Z", Str(lib, "generatedAt"));
+
+        var tracks = Arr(lib, "tracks");
+        Assert.Equal(4, tracks.Count);
+        foreach (var t in tracks)
+        {
+            var path = Str(t, "path");
+            Assert.DoesNotContain("\\", path);
+            Assert.False(Path.IsPathRooted(path));
+            Assert.True(File.Exists(Path.Combine(Target, path)), path);
+            Assert.Equal(120, Convert.FromBase64String(Str(t, "waveform")).Length);
+            Assert.Matches("^t_[0-9a-f]{32}$", Str(t, "id"));
+        }
+        var hires = tracks.Single(t => Str(t, "title") == "Hi Res");
+        var mine = _tracks.GetByPath(HiRes)!;
+        Assert.Equal(mine.Uid, Str(hires, "id"));
+        Assert.Equal(HiResRel, Str(hires, "path"));
+        Assert.Equal("Aurora", Str(hires, "artist"));
+        Assert.Equal(mine.ArtistUid, Str(hires, "artistId"));
+        Assert.Equal(mine.AlbumUid, Str(hires, "albumId"));
+        Assert.Equal(1, hires.GetProperty("discNo").GetInt32());
+        Assert.Equal(1, hires.GetProperty("trackNo").GetInt32());
+        Assert.InRange(hires.GetProperty("durationMs").GetInt64(), 1400, 1600);
+        Assert.Equal("FLAC 16/48", Str(hires, "format")); // the converted copy, not the 24/96 master
+        Assert.Equal("MP3 128 kbps", Str(tracks.Single(t => Str(t, "title") == "Lossy"), "format"));
+
+        var albums = Arr(lib, "albums");
+        Assert.Equal(2, albums.Count);
+        var snow = albums.Single(a => Str(a, "id") == mine.AlbumUid);
+        Assert.Equal("Snow", Str(snow, "title"));
+        Assert.Equal(mine.ArtistUid, Str(snow, "artistId"));
+        Assert.Equal(2020, snow.GetProperty("year").GetInt32());
+        Assert.Equal($".tortunes/covers/{mine.AlbumUid}.jpg", Str(snow, "cover"));
+        Assert.True(File.Exists(Path.Combine(Target, Str(snow, "cover"))));
+        Assert.Equal([mine.Uid, _tracks.GetByPath(Cd)!.Uid], Arr(snow, "trackIds").Select(x => x.GetString()));
+
+        var artists = Arr(lib, "artists");
+        Assert.Equal(["Aurora", "Mina"], artists.Select(a => Str(a, "name")).Order());
+        Assert.All(artists, a => Assert.Matches("^ar_[0-9a-f]{32}$", Str(a, "id")));
+
+        var recent = Arr(lib, "recentlyAdded");
+        Assert.Equal(2, recent.Count);
+        var addedAt = recent.Select(r => DateTime.Parse(Str(r, "addedAt"), null, System.Globalization.DateTimeStyles.AdjustToUniversal)).ToList();
+        Assert.True(addedAt[0] >= addedAt[1], "newest first");
+        Assert.Empty(Arr(lib, "playlists"));
+        Assert.False(Directory.EnumerateFiles(Path.Combine(Target, ".tortunes")).Any(f => Path.GetFileName(f).StartsWith(SyncEngine.TempPrefix)));
+    }
+
+    [Fact]
+    public async Task Library_json_ids_stay_the_same_across_syncs_and_tag_edits()
+    {
+        await Sync();
+        string Ids() => string.Join(",", Arr(ReadJson(LibraryFile), "tracks").Select(t => Str(t, "id") + Str(t, "albumId") + Str(t, "artistId")).Order());
+        var first = Ids();
+        await new TagEditService(_scanner).ApplyAsync(_tracks.GetAll().Where(t => t.Album == "Snow").ToList(), new TagChanges { Album = "Snow (Deluxe)" });
+        await Sync();
+        Assert.Equal(first, Ids());
+        Assert.Contains(Arr(ReadJson(LibraryFile), "albums"), a => Str(a, "title") == "Snow (Deluxe)");
+    }
+
+    [Fact]
+    public async Task Library_json_lists_only_songs_on_the_card()
+    {
+        _preset.Selection = new Selection { Albums = [Grouping.AlbumKey(_tracks.GetByPath(Cd)!)] };
+        await Sync();
+        var lib = ReadJson(LibraryFile);
+        Assert.Equal(2, Arr(lib, "tracks").Count);
+        Assert.Single(Arr(lib, "albums"));
+        Assert.Equal("Aurora", Str(Arr(lib, "artists").Single(), "name"));
+    }
+
+    [Fact]
+    public async Task Library_json_has_the_presets_playlists_with_songs_on_the_card()
+    {
+        var repo = new PlaylistRepository(_db);
+        var list = repo.Create("Late night", [_tracks.GetByPath(Mp3)!.Id, _tracks.GetByPath(Cd)!.Id]);
+        repo.Create("Not on this card", [_tracks.GetByPath(Wav)!.Id]);
+        _preset.Selection = new Selection { Playlists = [list.Id] };
+        _preset.ExportPlaylists = false; // the player gets them whether or not .m3u8 files are written
+        await Sync();
+        var p = Arr(ReadJson(LibraryFile), "playlists").Single();
+        Assert.Equal(list.Uid, Str(p, "id"));
+        Assert.Equal("Late night", Str(p, "name"));
+        Assert.Equal([_tracks.GetByPath(Mp3)!.Uid, _tracks.GetByPath(Cd)!.Uid], Arr(p, "trackIds").Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public async Task Recently_added_uses_when_albums_first_came_onto_the_card()
+    {
+        _preset.Selection = new Selection { Albums = [Grouping.AlbumKey(_tracks.GetByPath(Mp3)!)] };
+        await Sync();
+        await Task.Delay(1100); // a later second
+        _preset.Selection = new Selection { All = true };
+        await Sync();
+        var recent = Arr(ReadJson(LibraryFile), "recentlyAdded");
+        Assert.Equal(_tracks.GetByPath(Cd)!.AlbumUid, Str(recent[0], "albumId")); // added second, so newest
+        Assert.Equal(_tracks.GetByPath(Mp3)!.AlbumUid, Str(recent[1], "albumId"));
+        var trainsFirst = _store.GetManifest(_preset.Id).Where(e => e.DestPath.StartsWith("Mina/")).Max(e => e.FirstSyncedAt);
+        Assert.Equal(PlayerFiles.Time(trainsFirst), Str(recent[1], "addedAt"));
+    }
+
+    [Fact]
+    public async Task Preview_counts_what_library_json_and_favorites_json_would_hold_without_writing()
+    {
+        new FavoritesRepository(_db).Set(FavoriteType.Track, _tracks.GetByPath(Cd)!.Uid, true);
+        var plan = Plan();
+        var p = PlayerFiles.Preview(plan, new FavoritesRepository(_db).GetAll());
+        Assert.Equal((4, 2, 2, 2, 1), (p.Tracks, p.Albums, p.Artists, p.Covers, p.Favorites));
+        Assert.False(Directory.Exists(Path.Combine(Target, ".tortunes")));
+    }
+
+    [Fact]
+    public async Task A_card_without_library_json_or_with_an_outdated_one_needs_a_sync()
+    {
+        await Sync();
+        Assert.False(Plan().HasChanges);
+        File.Delete(LibraryFile);
+        var plan = Plan();
+        Assert.True(plan.LibraryNeedsWrite);
+        Assert.True(plan.HasChanges);
+        await Engine().RunAsync(plan);
+        Assert.True(File.Exists(LibraryFile));
+        Assert.False(Plan().HasChanges);
+
+        // A sync that stopped after copying songs but before library.json leaves it older than the manifest.
+        File.SetLastWriteTimeUtc(LibraryFile, DateTime.UtcNow.AddMinutes(-10));
+        Assert.True(Plan().LibraryNeedsWrite);
+    }
+
+    [Fact]
+    public async Task A_cancelled_sync_does_not_write_library_json()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var r = await Engine().RunAsync(Plan(), null, cts.Token);
+        Assert.True(r.Cancelled);
+        Assert.False(File.Exists(LibraryFile));
+    }
 }

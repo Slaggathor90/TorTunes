@@ -99,7 +99,10 @@ public sealed class SyncPlan
     public long ProjectedFree => FreeBytes + ToRemoveBytes - ToAddBytes;
     public bool Fits => ProjectedFree >= Margin;
     public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged) || Playlists.Any(p => p.Action != PlanAction.Unchanged) ||
-                              Covers.Any(c => c.Action != PlanAction.Unchanged) || FavoritesNeedSync;
+                              Covers.Any(c => c.Action != PlanAction.Unchanged) || FavoritesNeedSync || LibraryNeedsWrite;
+
+    /// <summary>library.json is missing, or older than the last change on the card (a sync stopped before writing it).</summary>
+    public bool LibraryNeedsWrite { get; init; }
 
     /// <summary>The card's favorites.json and the desktop's favorites differ (JM21 step 6).</summary>
     public bool FavoritesNeedSync { get; init; }
@@ -207,9 +210,10 @@ public static class SyncPlanner
         var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
         var covers = PlanCovers(items, manifest, snap);
         var favoritesNeedSync = favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
+        var libraryNeedsWrite = PlayerFiles.LibraryNeedsWrite(target, manifest);
 
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
-        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, FavoritesNeedSync = favoritesNeedSync, Manifest = manifest, FreeBytes = free, TotalBytes = total };
+        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, FavoritesNeedSync = favoritesNeedSync, LibraryNeedsWrite = libraryNeedsWrite, Manifest = manifest, FreeBytes = free, TotalBytes = total };
     }
 
     public const string PlaylistFolder = "Playlists";

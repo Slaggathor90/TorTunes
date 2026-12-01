@@ -90,6 +90,11 @@ public static class CliApp
             favorites: new FavoritesRepository(db).GetAll());
 
         PrintPlan(plan, verbose || dryRun);
+        var favorites = new FavoritesRepository(db).GetAll();
+        var player = PlayerFiles.Preview(plan, favorites);
+        Console.WriteLine($"  JM21 player files{(dryRun ? " (would write)" : "")}: library.json with {player.Tracks} tracks, {player.Albums} albums, " +
+                          $"{player.Artists} artists, {player.Covers} covers; favorites.json with {player.Favorites} favorites" +
+                          (plan.FavoritesNeedSync ? " (card and desktop differ)" : ""));
         if (!plan.Fits)
             return Fail($"Not enough space: {Bytes(-plan.ProjectedFree + SyncPlan.Margin)} more is needed. Deselect some music or free up space.");
         if (dryRun) return 0;
