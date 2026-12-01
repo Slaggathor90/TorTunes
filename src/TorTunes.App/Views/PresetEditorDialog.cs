@@ -21,7 +21,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
     private readonly NumberBox _coverPx = new() { Header = "Max size (px)", Minimum = 100, Maximum = 3000, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 140 };
     private readonly TextBox _pattern = new() { Header = "File naming" };
     private readonly CheckBox _playlists = new() { Content = "Copy selected playlists to the device as .m3u8" };
-    private readonly CheckBox _playerFiles = new() { Content = "Write JM21 player files" };
+    private readonly CheckBox _playerFiles = new() { Content = "Write TorTunes player files" };
     private Destination _destination;
 
     public bool Deleted { get; private set; }
@@ -106,7 +106,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
             FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(_playlists);
-        ToolTipService.SetToolTip(_playerFiles, "Library, covers, waveforms and favorites for the TorTunes for JM21 app, in the hidden .tortunes folder");
+        ToolTipService.SetToolTip(_playerFiles, "Library, covers, waveforms and favorites for TorTunes on your device, in the hidden .tortunes folder");
         panel.Children.Add(_playerFiles);
 
         if (!isNew)

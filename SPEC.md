@@ -127,7 +127,7 @@ Several presets can exist; each has its own manifest.
 The exact formats are in `SYNC-FORMAT.md`, the contract with the TorTunes for JM21 Android app. Follow it to the letter; don't change it without asking Tor.
 
 - Tracks, albums, artists and playlists have stable IDs (`t_…`, `al_…`, `ar_…`, `pl_…`) stored in the database. They survive rescans, tag edits, re-conversions, and album or artist renames made in the tag editor.
-- Per preset, the checkbox **"Write JM21 player files"** (on by default). When on, each sync also:
+- Per preset, the checkbox **"Write TorTunes player files"** (on by default). When on, each sync also:
   - calculates a 120-value waveform per song (cached by audio hash; a failure gives an empty waveform, never a failed sync),
   - writes a 600×600 cover per album to `.tortunes/covers/<albumId>.jpg` (rewritten only when the cover changes; covers of albums no longer on the card are removed),
   - **favorites:** at the start, merges `.tortunes/favorites.json` into the database (per item, newer change wins; on a tie the desktop wins; un-favorites are kept so removals sync); at the end, writes all the library's favorites back (temp file + rename). A missing or broken file is logged and skipped,

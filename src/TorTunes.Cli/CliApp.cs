@@ -27,7 +27,7 @@ public static class CliApp
               --max-bits 16|24        Max bit depth (default 24)
               --max-rate <hz>         Max sample rate: 44100, 48000, 88200, 96000 (default 96000)
               --cover-resize <px>     Resize cover art in copies to at most this size
-              --no-player-files       Don't write the JM21 player files (library.json, covers, favorites)
+              --no-player-files       Don't write the TorTunes player files (library.json, covers, favorites)
           preset remove <name>        Delete a preset (files on the destination are left alone)
 
         Library:
@@ -93,7 +93,7 @@ public static class CliApp
         PrintPlan(plan, verbose || dryRun);
         var favorites = new FavoritesRepository(db).GetAll();
         var player = PlayerFiles.Preview(plan, favorites);
-        Console.WriteLine($"  JM21 player files{(dryRun ? " (would write)" : "")}: library.json with {player.Tracks} tracks, {player.Albums} albums, " +
+        Console.WriteLine($"  TorTunes player files{(dryRun ? " (would write)" : "")}: library.json with {player.Tracks} tracks, {player.Albums} albums, " +
                           $"{player.Artists} artists, {player.Covers} covers; favorites.json with {player.Favorites} favorites" +
                           (plan.FavoritesNeedSync ? " (card and desktop differ)" : ""));
         if (!plan.Fits)

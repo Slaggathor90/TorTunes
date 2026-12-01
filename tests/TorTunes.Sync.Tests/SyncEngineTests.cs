@@ -803,8 +803,8 @@ public class SyncEngineTests : IDisposable
         var r = await Engine().RunAsync(plan);
         Assert.Equal(0, r.Failed);
         Assert.Equal(2, r.FavoritesFromCard);
-        Assert.Contains("2 favorites from JM21", r.Summary);
-        Assert.Contains("2 favorites from JM21", File.ReadAllText(r.LogPath));
+        Assert.Contains("2 favorites from TorTunes on your device", r.Summary);
+        Assert.Contains("2 favorites from TorTunes on your device", File.ReadAllText(r.LogPath));
 
         Assert.True(favs.IsFavorite(FavoriteType.Track, lossy.Uid));
         Assert.True(favs.IsFavorite(FavoriteType.Album, lossy.AlbumUid));

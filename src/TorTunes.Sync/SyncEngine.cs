@@ -25,7 +25,7 @@ public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Mov
         $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
         (Playlists > 0 ? $", {Playlists} playlist{(Playlists == 1 ? "" : "s")} updated" : "") +
         (Covers > 0 ? $", {Covers} cover{(Covers == 1 ? "" : "s")} updated" : "") +
-        (FavoritesFromCard > 0 ? $", {FavoritesFromCard} favorite{(FavoritesFromCard == 1 ? "" : "s")} from JM21" : "") +
+        (FavoritesFromCard > 0 ? $", {FavoritesFromCard} favorite{(FavoritesFromCard == 1 ? "" : "s")} from TorTunes on your device" : "") +
         (Failed > 0 ? $", {Failed} failed" : "") + $" in {Duration:mm\\:ss}.";
 
     public int Done => Added + Replaced + TagUpdates + Moved + Repaired + Deleted;
@@ -363,13 +363,13 @@ public sealed class SyncEngine
                 return 0;
             }
             var n = new FavoritesRepository(_store.Db).MergeFrom(card.Items);
-            log($"{n} favorite{(n == 1 ? "" : "s")} from JM21");
+            log($"{n} favorite{(n == 1 ? "" : "s")} from TorTunes on your device");
             return n;
         }
         catch (Exception ex)
         {
             broken = true;
-            log($"! Favorites from JM21: {ex.Message}");
+            log($"! Favorites from TorTunes on your device: {ex.Message}");
             return 0;
         }
     }
