@@ -182,7 +182,7 @@
         <StackPanel x:Name="NoFavorites" Grid.Row="1" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
             <FontIcon Glyph="&#xEB51;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <TextBlock x:Name="NoFavoritesTitle" Text="No favorite songs yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-            <TextBlock x:Name="NoFavoritesHint" Text="Click the heart next to a song, here or on your JM21, to add it." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="NoFavoritesHint" Text="Click the heart next to a song, here or in TorTunes on your device, to add it." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
     </Grid>
 </Page>

@@ -148,9 +148,9 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         if (view != "artists") _favArtistView.Clear();
         (NoFavoritesTitle.Text, NoFavoritesHint.Text) = view switch
         {
-            "albums" => ("No favorite albums yet", "Click the heart next to an album's Play and Shuffle buttons, here or on your JM21."),
-            "artists" => ("No favorite artists yet", "Click the heart at the top of an artist on the Artists page, or on your JM21."),
-            _ => ("No favorite songs yet", "Click the heart next to a song, here or on your JM21, to add it."),
+            "albums" => ("No favorite albums yet", "Click the heart next to an album's Play and Shuffle buttons, here or in TorTunes on your device."),
+            "artists" => ("No favorite artists yet", "Click the heart at the top of an artist on the Artists page, or in TorTunes on your device."),
+            _ => ("No favorite songs yet", "Click the heart next to a song, here or in TorTunes on your device, to add it."),
         };
         if (refresh) Refresh();
     }
