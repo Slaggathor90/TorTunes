@@ -81,6 +81,7 @@ public sealed partial class ArtistsPage : Page
     {
         _shownName = a?.Name;
         ArtistName.Text = a?.Name ?? "";
+        ArtistHeart.Uid = a?.Albums.SelectMany(al => al.Tracks).FirstOrDefault()?.ArtistUid ?? "";
         LiveList.Update(_shownAlbums, a?.Albums ?? [], x => x.Key);
         PlayAllButton.Visibility = ShuffleAllButton.Visibility = MoreButton.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
         if (resetScroll) Scroller.ChangeView(null, 0, null, true);

@@ -63,6 +63,14 @@ public sealed partial class MainWindow : Window
             ? TrackMenu.Item(n == 1 ? "Move Featured Artist to Title" : $"Move Featured Artists to Title ({n} songs)", "",
                 () => _ = TagActions.MoveFeaturedAsync(tracks))
             : null);
+        TrackMenu.Extensions.Add(tracks =>
+        {
+            // All favorites already → offer to remove; otherwise add (the rest).
+            var all = tracks.All(App.Favorites.IsFavorite);
+            var what = tracks.Count == 1 ? "" : $" ({tracks.Count} songs)";
+            return TrackMenu.Item(all ? $"Remove from Favorites{what}" : $"Add to Favorites{what}", all ? "" : "",
+                () => App.Favorites.Set(Core.Data.FavoriteType.Track, tracks.Select(t => t.Uid), !all));
+        });
         TrackMenu.Extensions.Add(PlaylistActions.Menu);
         TrackMenu.Extensions.Add(tracks => PlaylistPage.Current is { } page && ReferenceEquals(ContentFrame.Content, page)
             ? TrackMenu.Item("Remove from Playlist", "", () => page.Remove(tracks))
@@ -463,7 +471,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The background import's progress card at the bottom of the sidebar.</summary>
     public Controls.ImportProgressCard ImportCard => ImportProgress;
 
-    /// <summary>Navigates by sidebar tag. Tags: recent, albums, artists, genres, songs.</summary>
+    /// <summary>Navigates by sidebar tag. Tags: recent, played, mostplayed, favorites, albums, artists, genres, songs.</summary>
     public void NavigateTo(string? tag, object? parameter = null)
     {
         var page = tag switch
@@ -480,6 +488,7 @@ public sealed partial class MainWindow : Window
         if (page == typeof(DevicePage)) parameter ??= tag!["preset:".Length..];
         if (page == typeof(PlaylistPage)) parameter ??= long.Parse(tag!["playlist:".Length..]);
         if (page == typeof(PlayHistoryPage)) parameter ??= tag;
+        if (tag == "favorites") parameter ??= "favorites"; // the Songs list, favorites only
         ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
     }
 

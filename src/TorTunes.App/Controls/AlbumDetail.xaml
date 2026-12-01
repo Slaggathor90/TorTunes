@@ -14,7 +14,9 @@
                     <ColumnDefinition Width="28" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <local:HeartButton Grid.Column="3" Uid="{x:Bind Uid}" Kind="track" Margin="-6,0,-4,0" />
                 <!-- EQ meter (only on the song that's playing) to the left of the track number -->
                 <local:EqMeter Track="{x:Bind}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Bind svc:Format.Num(TrackNo)}" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -74,6 +76,7 @@
                     <Button Click="Shuffle_Click">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8B1;" FontSize="12" /><TextBlock Text="Shuffle" /></StackPanel>
                     </Button>
+                    <local:HeartButton x:Name="AlbumHeart" Kind="album" IconSize="14" Padding="9,7" />
                     <Button x:Name="MoreButton" Padding="8,5" ToolTipService.ToolTip="More">
                         <FontIcon Glyph="&#xE712;" FontSize="14" />
                     </Button>

@@ -10,6 +10,7 @@ public partial class App : Application
     public static AppSettings Settings { get; private set; } = null!;
     public static Core.Library.CoverCache Covers { get; private set; } = null!;
     public static SyncService Sync { get; private set; } = null!;
+    public static FavoritesService Favorites { get; private set; } = null!;
     public static MainWindow MainWindow { get; internal set; } = null!;
 
     /// <summary>One shared client so the one-request-per-second MusicBrainz limit holds across the whole app.</summary>
@@ -48,6 +49,7 @@ public partial class App : Application
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
         Library = new LibraryService(ui);
         Settings = new AppSettings(Library.Db);
+        Favorites = new FavoritesService(ui, Library.Db);
         Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);
         try
         {
@@ -60,6 +62,7 @@ public partial class App : Application
         }
         Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
         Sync = new SyncService(ui, Library.Db, Library.Playlists);
+        Sync.SyncFinished += (_, _) => Favorites.Reload(); // hearts from the JM21 show up right away
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
         MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); };
         MainWindow.Activate();

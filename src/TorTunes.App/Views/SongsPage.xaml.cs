@@ -33,10 +33,16 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         App.Player.PlayTracks(sel);
     }
 
+    /// <summary>The Favorites view: the same list, showing only favorite songs (navigation parameter "favorites").</summary>
+    private bool _favoritesOnly;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
+        _favoritesOnly = e.Parameter as string == "favorites";
+        TitleText.Text = _favoritesOnly ? "Favorites" : "Songs";
         App.Library.Changed += OnLibraryChanged;
         App.MainWindow.SearchChanged += OnSearchChanged;
+        App.Favorites.Changed += OnFavoritesChanged;
         Refresh();
         if (e.Parameter is long id && _items.FirstOrDefault(t => t.Id == id) is { } target)
         {
@@ -52,6 +58,13 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     {
         App.Library.Changed -= OnLibraryChanged;
         App.MainWindow.SearchChanged -= OnSearchChanged;
+        App.Favorites.Changed -= OnFavoritesChanged;
+    }
+
+    // The hearts redraw themselves; the list only changes when it's filtered or sorted by favorites.
+    private void OnFavoritesChanged(object? sender, EventArgs e)
+    {
+        if (_favoritesOnly || _sortKey == "Favorite") Refresh(inPlace: true);
     }
 
     // After tag edits the list is updated in place, so it keeps its scroll position and selection.
@@ -73,7 +86,8 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     {
         var selectedIds = List.SelectedItems.Cast<Track>().Select(t => t.Id).ToHashSet();
         var all = LiveList.ReuseTracks(_items, App.Library.AllTracks);
-        var items = Sort(LibraryFilter.Apply(all, App.MainWindow.SearchText)).ToList();
+        IEnumerable<Track> source = _favoritesOnly ? all.Where(App.Favorites.IsFavorite) : all;
+        var items = Sort(LibraryFilter.Apply(source, App.MainWindow.SearchText)).ToList();
         _items = items;
         if (inPlace) LiveList.Update(_view, items, t => t.Id);
         else
@@ -88,7 +102,10 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
             foreach (var t in items.Where(t => selectedIds.Contains(t.Id) && !still.Contains(t.Id)))
                 List.SelectedItems.Add(t);
         }
-        EmptyState.Visibility = App.Library.AllTracks.Count == 0 && !App.Library.IsScanning ? Visibility.Visible : Visibility.Collapsed;
+        var emptyLibrary = App.Library.AllTracks.Count == 0 && !App.Library.IsScanning;
+        EmptyState.Visibility = emptyLibrary ? Visibility.Visible : Visibility.Collapsed;
+        NoFavorites.Visibility = _favoritesOnly && !emptyLibrary && items.Count == 0 && App.MainWindow.SearchText.Length == 0
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private IEnumerable<Track> Sort(IEnumerable<Track> src)
@@ -102,6 +119,8 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
             "Genre" => src.OrderBy(t => t.Genre, cmp).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Album, cmp),
             "Year" => src.OrderBy(t => t.Year).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Album, cmp),
             "Format" => src.OrderBy(t => t.Codec).ThenBy(t => t.BitDepth).ThenBy(t => t.SampleRate),
+            "Favorite" => src.OrderBy(t => App.Favorites.IsFavorite(t) ? 0 : 1).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Year)
+                .ThenBy(t => t.Album, cmp).ThenBy(t => t.DiscNo).ThenBy(t => t.TrackNo),
             _ => src.OrderBy(t => t.GroupArtist, cmp).ThenBy(t => t.Year).ThenBy(t => t.Album, cmp).ThenBy(t => t.DiscNo).ThenBy(t => t.TrackNo),
         };
         var list = o.ToList();

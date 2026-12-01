@@ -46,6 +46,7 @@
                         <Button x:Name="ShuffleAllButton" Click="ShuffleAll_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8B1;" FontSize="12" /><TextBlock Text="Shuffle" /></StackPanel>
                         </Button>
+                        <controls:HeartButton x:Name="ArtistHeart" Kind="artist" IconSize="14" Padding="9,7" />
                         <Button x:Name="MoreButton" ToolTipService.ToolTip="More" AutomationProperties.Name="More">
                             <FontIcon Glyph="&#xE712;" FontSize="12" Margin="0,3" />
                             <Button.Flyout>

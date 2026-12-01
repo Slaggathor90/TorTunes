@@ -29,7 +29,7 @@
         </Grid.RowDefinitions>
 
         <Grid Margin="0,0,0,12">
-            <TextBlock Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="TitleText" Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
             <controls:SortButton x:Name="SortToggle" Page="songs" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
         </Grid>
 
@@ -37,6 +37,7 @@
         <Grid Grid.Row="1" Padding="12,4,12,6" ColumnSpacing="12"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24" />
                 <ColumnDefinition Width="3*" />
                 <ColumnDefinition Width="60" />
                 <ColumnDefinition Width="2*" />
@@ -45,13 +46,17 @@
                 <ColumnDefinition Width="50" />
                 <ColumnDefinition Width="110" />
             </Grid.ColumnDefinitions>
-            <Button Grid.Column="0" Style="{StaticResource HeaderButton}" Tag="Title" Click="Header_Click" Content="Title" x:Name="HdrTitle" />
-            <Button Grid.Column="1" Style="{StaticResource HeaderButton}" Tag="Time" Click="Header_Click" Content="Time" />
-            <Button Grid.Column="2" Style="{StaticResource HeaderButton}" Tag="Artist" Click="Header_Click" Content="Artist" />
-            <Button Grid.Column="3" Style="{StaticResource HeaderButton}" Tag="Album" Click="Header_Click" Content="Album" />
-            <Button Grid.Column="4" Style="{StaticResource HeaderButton}" Tag="Genre" Click="Header_Click" Content="Genre" />
-            <Button Grid.Column="5" Style="{StaticResource HeaderButton}" Tag="Year" Click="Header_Click" Content="Year" />
-            <Button Grid.Column="6" Style="{StaticResource HeaderButton}" Tag="Format" Click="Header_Click" Content="Format" />
+            <Button Grid.Column="0" Style="{StaticResource HeaderButton}" Tag="Favorite" Click="Header_Click"
+                    ToolTipService.ToolTip="Sort by favorites" AutomationProperties.Name="Favorite">
+                <FontIcon Glyph="&#xEB51;" FontSize="11" />
+            </Button>
+            <Button Grid.Column="1" Style="{StaticResource HeaderButton}" Tag="Title" Click="Header_Click" Content="Title" x:Name="HdrTitle" />
+            <Button Grid.Column="2" Style="{StaticResource HeaderButton}" Tag="Time" Click="Header_Click" Content="Time" />
+            <Button Grid.Column="3" Style="{StaticResource HeaderButton}" Tag="Artist" Click="Header_Click" Content="Artist" />
+            <Button Grid.Column="4" Style="{StaticResource HeaderButton}" Tag="Album" Click="Header_Click" Content="Album" />
+            <Button Grid.Column="5" Style="{StaticResource HeaderButton}" Tag="Genre" Click="Header_Click" Content="Genre" />
+            <Button Grid.Column="6" Style="{StaticResource HeaderButton}" Tag="Year" Click="Header_Click" Content="Year" />
+            <Button Grid.Column="7" Style="{StaticResource HeaderButton}" Tag="Format" Click="Header_Click" Content="Format" />
         </Grid>
 
         <ListView x:Name="List" Grid.Row="2" SelectionMode="Extended" IsItemClickEnabled="False"
@@ -68,6 +73,7 @@
                 <DataTemplate x:DataType="models:Track">
                     <Grid ColumnSpacing="12" Height="32">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
                             <ColumnDefinition Width="3*" />
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="2*" />
@@ -76,18 +82,19 @@
                             <ColumnDefinition Width="50" />
                             <ColumnDefinition Width="110" />
                         </Grid.ColumnDefinitions>
-                        <Grid>
+                        <controls:HeartButton Uid="{x:Bind Uid}" Kind="track" Margin="-6,0,-6,0" />
+                        <Grid Grid.Column="1">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <controls:EqMeter Track="{x:Bind}" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        controls:NowPlaying.Track="{x:Bind}" />
                         </Grid>
-                        <TextBlock Grid.Column="1" Text="{x:Bind svc:Format.Time(DurationMs)}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind Artist}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="{x:Bind Album}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="4" Text="{x:Bind Genre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="5" Text="{x:Bind svc:Format.Num(Year)}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="6" Text="{x:Bind FormatLabel}" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind svc:Format.Time(DurationMs)}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="{x:Bind Artist}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="4" Text="{x:Bind Album}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="5" Text="{x:Bind Genre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="6" Text="{x:Bind svc:Format.Num(Year)}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="7" Text="{x:Bind FormatLabel}" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -99,6 +106,11 @@
             <TextBlock Text="Your library is empty" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
             <TextBlock Text="Add the folder where your music lives." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button Content="Add music folder…" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Click="AddFolder_Click" />
+        </StackPanel>
+        <StackPanel x:Name="NoFavorites" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
+            <FontIcon Glyph="&#xEB51;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock Text="No favorite songs yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock Text="Click the heart next to a song, here or on your JM21, to add it." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
     </Grid>
 </Page>

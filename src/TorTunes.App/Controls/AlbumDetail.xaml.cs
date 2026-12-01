@@ -49,6 +49,7 @@ public sealed partial class AlbumDetail : UserControl
 
         TitleText.Text = album.Title;
         ArtistText.Text = album.Artist;
+        AlbumHeart.Uid = album.Tracks.Count > 0 ? album.Tracks[0].AlbumUid : "";
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(album.Genre)) parts.Add(album.Genre);
         if (album.Year > 0) parts.Add(album.Year.ToString());

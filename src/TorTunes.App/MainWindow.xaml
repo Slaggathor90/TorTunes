@@ -67,6 +67,9 @@
                 <NavigationViewItem Content="Most Played" Tag="mostplayed">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Favorites" Tag="favorites">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xEB51;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
                 <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
                 <NavigationViewItem Content="Genres" Tag="genres">

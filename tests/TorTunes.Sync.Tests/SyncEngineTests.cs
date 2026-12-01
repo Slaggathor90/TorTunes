@@ -915,7 +915,7 @@ public class SyncEngineTests : IDisposable
         var addedAt = recent.Select(r => DateTime.Parse(Str(r, "addedAt"), null, System.Globalization.DateTimeStyles.AdjustToUniversal)).ToList();
         Assert.True(addedAt[0] >= addedAt[1], "newest first");
         Assert.Empty(Arr(lib, "playlists"));
-        Assert.False(Directory.EnumerateFiles(Path.Combine(Target, ".tortunes")).Any(f => Path.GetFileName(f).StartsWith(SyncEngine.TempPrefix)));
+        Assert.DoesNotContain(Directory.EnumerateFiles(Path.Combine(Target, ".tortunes")), f => Path.GetFileName(f).StartsWith(SyncEngine.TempPrefix));
     }
 
     [Fact]
