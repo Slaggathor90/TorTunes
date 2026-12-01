@@ -67,6 +67,7 @@ public static class ManifestFile
             }
             doc.Entries = byKey.Values.ToList();
         }
+        foreach (var e in doc.Entries) e.FillFirstSynced(); // manifests written before first-synced times existed
         return doc;
     }
 

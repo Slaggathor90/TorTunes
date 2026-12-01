@@ -60,7 +60,19 @@ public sealed class SyncStore
                 errors      INTEGER NOT NULL DEFAULT 0
             );
             """);
+        AddFirstSyncedColumn();
         FoldKeysOnce();
+    }
+
+    /// <summary>
+    /// When each song was first copied to the destination (JM21 step 3). Rows from before take their synced time.
+    /// </summary>
+    private void AddFirstSyncedColumn()
+    {
+        using var c = _db.Open();
+        if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('sync_manifest') WHERE name = 'first_synced_at'") == 0)
+            c.Execute("ALTER TABLE sync_manifest ADD COLUMN first_synced_at TEXT NOT NULL DEFAULT '';");
+        c.Execute("UPDATE sync_manifest SET first_synced_at = synced_at WHERE first_synced_at = '';");
     }
 
     /// <summary>
@@ -183,20 +195,22 @@ public sealed class SyncStore
     {
         c.Execute("""
             INSERT INTO sync_manifest (preset_id, dest_key, kind, dest_path, master_rel_path, master_key, master_audio_hash,
-                master_tag_hash, profile_hash, action, out_codec, out_bit_depth, out_sample_rate, out_size, synced_at)
+                master_tag_hash, profile_hash, action, out_codec, out_bit_depth, out_sample_rate, out_size, synced_at, first_synced_at)
             VALUES (@presetId, @destKey, @Kind, @DestPath, @MasterRelPath, @MasterKey, @MasterAudioHash, @MasterTagHash,
-                @ProfileHash, @Action, @OutCodec, @OutBitDepth, @OutSampleRate, @OutSize, @SyncedAt)
+                @ProfileHash, @Action, @OutCodec, @OutBitDepth, @OutSampleRate, @OutSize, @SyncedAt, @FirstSyncedAt)
             ON CONFLICT(preset_id, dest_key) DO UPDATE SET
                 kind = excluded.kind, dest_path = excluded.dest_path, master_rel_path = excluded.master_rel_path,
                 master_key = excluded.master_key, master_audio_hash = excluded.master_audio_hash,
                 master_tag_hash = excluded.master_tag_hash, profile_hash = excluded.profile_hash, action = excluded.action,
                 out_codec = excluded.out_codec, out_bit_depth = excluded.out_bit_depth,
-                out_sample_rate = excluded.out_sample_rate, out_size = excluded.out_size, synced_at = excluded.synced_at
+                out_sample_rate = excluded.out_sample_rate, out_size = excluded.out_size, synced_at = excluded.synced_at,
+                first_synced_at = excluded.first_synced_at
             """, new
         {
             presetId, destKey = DestKey(e.DestPath), Kind = (int)e.Kind, e.DestPath, e.MasterRelPath, e.MasterKey,
             e.MasterAudioHash, e.MasterTagHash, e.ProfileHash, e.Action, e.OutCodec, e.OutBitDepth, e.OutSampleRate, e.OutSize,
             SyncedAt = e.SyncedAt.ToString("O"),
+            FirstSyncedAt = (e.FirstSyncedAt == default ? e.SyncedAt : e.FirstSyncedAt).ToString("O"),
         }, tx);
     }
 
@@ -215,14 +229,19 @@ public sealed class SyncStore
         public long OutSampleRate { get; set; }
         public long OutSize { get; set; }
         public string SyncedAt { get; set; } = "";
+        public string FirstSyncedAt { get; set; } = "";
 
         public ManifestEntry ToEntry() => new()
         {
             Kind = (EntryKind)Kind, DestPath = DestPath, MasterRelPath = MasterRelPath, MasterKey = MasterKey,
             MasterAudioHash = MasterAudioHash, MasterTagHash = MasterTagHash, ProfileHash = ProfileHash, Action = Action,
             OutCodec = OutCodec, OutBitDepth = (int)OutBitDepth, OutSampleRate = (int)OutSampleRate, OutSize = OutSize,
-            SyncedAt = DateTime.TryParse(SyncedAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : default,
+            SyncedAt = Parse(SyncedAt),
+            FirstSyncedAt = FirstSyncedAt.Length > 0 ? Parse(FirstSyncedAt) : Parse(SyncedAt),
         };
+
+        private static DateTime Parse(string s) =>
+            DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : default;
     }
 
     // ---------- runs ----------

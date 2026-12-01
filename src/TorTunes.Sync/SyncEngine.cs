@@ -432,6 +432,9 @@ public sealed class SyncEngine
             var size = new FileInfo(tmp).Length;
             var t = item.Track!;
             var d = item.Decision!;
+            var now = DateTime.UtcNow;
+            // Re-encodes and repairs keep the time the song first came onto the card; only a real add starts it.
+            var firstSynced = item.Existing is { } prev ? (prev.FirstSyncedAt == default ? prev.SyncedAt : prev.FirstSyncedAt) : now;
             var entry = new ManifestEntry
             {
                 Kind = EntryKind.Track,
@@ -446,7 +449,8 @@ public sealed class SyncEngine
                 OutBitDepth = d.OutBitDepth,
                 OutSampleRate = d.OutSampleRate,
                 OutSize = size,
-                SyncedAt = DateTime.UtcNow,
+                SyncedAt = now,
+                FirstSyncedAt = firstSynced,
             };
             ManifestFile.Begin(target, entry);
             File.Move(tmp, final, overwrite: true);

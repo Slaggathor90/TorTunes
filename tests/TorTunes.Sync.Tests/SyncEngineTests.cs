@@ -544,4 +544,115 @@ public class SyncEngineTests : IDisposable
         Assert.Equal((300, 300), ImageTools.Size(art));
         Assert.Equal((800, 800), ImageTools.Size(TagReader.ReadCover(Cd)!)); // master untouched
     }
+
+    // ---------- first-synced time (JM21 step 3) ----------
+
+    private ManifestEntry Entry(string rel) => _store.GetManifest(_preset.Id).Single(e => e.DestPath == rel);
+
+    private const string LossyRel = "Mina/Trains (2020)/01 - Lossy.mp3";
+    private const string HiResRel = "Aurora/Snow (2020)/01 - Hi Res.flac";
+
+    [Fact]
+    public async Task A_new_copy_records_when_it_was_first_synced()
+    {
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        await Sync();
+        var e = Entry(LossyRel);
+        Assert.InRange(e.FirstSyncedAt, before, DateTime.UtcNow);
+        Assert.Equal(e.SyncedAt, e.FirstSyncedAt);
+        // The card's manifest has it too.
+        var card = ManifestFile.Read(Target)!.Entries.Single(x => x.DestPath == LossyRel);
+        Assert.Equal(e.FirstSyncedAt, card.FirstSyncedAt);
+    }
+
+    [Fact]
+    public async Task Tag_only_update_keeps_first_synced()
+    {
+        await Sync();
+        var first = Entry(HiResRel).FirstSyncedAt;
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(HiRes)!], new TagChanges { Comment = "changed" });
+        Assert.Equal(1, (await Sync()).TagUpdates);
+        var e = Entry(HiResRel);
+        Assert.Equal(first, e.FirstSyncedAt);
+        Assert.True(e.SyncedAt > first);
+    }
+
+    [Fact]
+    public async Task Tag_only_rename_keeps_first_synced()
+    {
+        await Sync();
+        var first = Entry(HiResRel).FirstSyncedAt;
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(HiRes)!], new TagChanges { Title = "Renamed" });
+        await Sync();
+        Assert.Equal(first, Entry("Aurora/Snow (2020)/01 - Renamed.flac").FirstSyncedAt);
+    }
+
+    [Fact]
+    public async Task Re_encode_keeps_first_synced()
+    {
+        await Sync();
+        var first = Entry(HiResRel).FirstSyncedAt;
+        TestAudio.Make(HiRes, "flac", 96000, 24, 880, 1.5);
+        Tag(HiRes, "Hi Res", "Aurora", "Snow", 1, null);
+        await _scanner.ScanAllAsync();
+        Assert.Equal(1, (await Sync()).Replaced);
+        var e = Entry(HiResRel);
+        Assert.Equal(first, e.FirstSyncedAt);
+        Assert.True(e.SyncedAt > first);
+    }
+
+    [Fact]
+    public async Task Repair_keeps_first_synced()
+    {
+        await Sync();
+        var first = Entry(LossyRel).FirstSyncedAt;
+        File.Delete(DestFile(Target, LossyRel));
+        Assert.Equal(1, (await Sync()).Repaired);
+        Assert.Equal(first, Entry(LossyRel).FirstSyncedAt);
+    }
+
+    [Fact]
+    public async Task Move_keeps_first_synced()
+    {
+        await Sync();
+        var first = Entry(LossyRel).FirstSyncedAt;
+        _preset.NamingPattern = "{AlbumArtist}/{Album}/{Track:00} {Title}.{ext}";
+        Assert.Equal(4, (await Sync()).Moved);
+        Assert.Equal(first, Entry("Mina/Trains/01 Lossy.mp3").FirstSyncedAt);
+    }
+
+    [Fact]
+    public async Task A_song_removed_from_the_card_and_added_again_counts_as_new()
+    {
+        await Sync();
+        var first = Entry(LossyRel).FirstSyncedAt;
+        var aside = _dir.Sub("aside.mp3");
+        File.Move(Mp3, aside);
+        await _scanner.ScanAllAsync();
+        Assert.Equal(1, (await Sync()).Deleted);
+        File.Move(aside, Mp3);
+        await _scanner.ScanAllAsync();
+        Assert.Equal(1, (await Sync()).Added);
+        Assert.True(Entry(LossyRel).FirstSyncedAt > first);
+    }
+
+    [Fact]
+    public async Task Entries_from_before_first_synced_existed_take_their_synced_time()
+    {
+        await Sync();
+        var synced = Entry(LossyRel).SyncedAt;
+        // Database rows from an older version: no first-synced time yet.
+        using (var c = _db.Open())
+            Dapper.SqlMapper.Execute(c, "UPDATE sync_manifest SET first_synced_at = ''; DELETE FROM settings WHERE key = 'sync_first_synced_filled';");
+        var store = new SyncStore(_db);
+        Assert.Equal(synced, store.GetManifest(_preset.Id).Single(e => e.DestPath == LossyRel).FirstSyncedAt);
+
+        // A card manifest from an older version: no firstSyncedAt field.
+        var file = Path.Combine(Target, ".tortunes", "manifest.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+        foreach (var e in json["Entries"]!.AsArray()) e!.AsObject().Remove("FirstSyncedAt");
+        File.WriteAllText(file, json.ToJsonString());
+        var card = ManifestFile.Read(Target)!.Entries.Single(x => x.DestPath == LossyRel);
+        Assert.Equal(card.SyncedAt, card.FirstSyncedAt);
+    }
 }

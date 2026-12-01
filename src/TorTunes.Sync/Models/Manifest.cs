@@ -22,6 +22,17 @@ public sealed class ManifestEntry
     public int OutSampleRate { get; set; }
     public long OutSize { get; set; }
     public DateTime SyncedAt { get; set; }
+    /// <summary>
+    /// When this song was first copied to the destination (UTC). Kept through tag-only updates, re-encodes, repairs
+    /// and moves; a song removed and added again later starts over. Feeds "recently added" in library.json.
+    /// </summary>
+    public DateTime FirstSyncedAt { get; set; }
+
+    /// <summary>Entries written before <see cref="FirstSyncedAt"/> existed fall back to their synced time.</summary>
+    public void FillFirstSynced()
+    {
+        if (FirstSyncedAt == default) FirstSyncedAt = SyncedAt;
+    }
 
     /// <summary>
     /// <see cref="OutSize"/> while a copy's tags are being edited in place on the destination. If a sync stops
