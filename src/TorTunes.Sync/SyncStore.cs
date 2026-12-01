@@ -21,6 +21,9 @@ public sealed class SyncStore
 
     private readonly LibraryDb _db;
 
+    /// <summary>The library database this store lives in (favorites and waveforms are read from it during sync).</summary>
+    public LibraryDb Db => _db;
+
     public SyncStore(LibraryDb db)
     {
         _db = db;

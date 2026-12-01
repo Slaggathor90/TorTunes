@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 9;
+    private const int SchemaVersion = 10;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -233,6 +233,14 @@ public sealed class LibraryDb
                     PRIMARY KEY (type, uid)
                 );
                 """, transaction: tx);
+            c.Execute("PRAGMA user_version = 9;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 10)
+        {
+            // Waveforms for the JM21 player, by audio hash (tag edits never recalculate them).
+            using var tx = c.BeginTransaction();
+            c.Execute("CREATE TABLE IF NOT EXISTS waveforms (audio_hash TEXT PRIMARY KEY, data BLOB NOT NULL);", transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }

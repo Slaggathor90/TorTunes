@@ -655,4 +655,44 @@ public class SyncEngineTests : IDisposable
         var card = ManifestFile.Read(Target)!.Entries.Single(x => x.DestPath == LossyRel);
         Assert.Equal(card.SyncedAt, card.FirstSyncedAt);
     }
+
+    // ---------- waveforms (JM21 step 4) ----------
+
+    [Fact]
+    public async Task Sync_caches_a_waveform_for_every_song_on_the_card()
+    {
+        await Sync();
+        var repo = new WaveformRepository(_db);
+        foreach (var t in _tracks.GetAll())
+        {
+            var w = repo.Get(t.AudioHash);
+            Assert.NotNull(w);
+            Assert.Equal(120, w!.Length);
+        }
+    }
+
+    [Fact]
+    public async Task Tag_edits_never_recalculate_a_waveform()
+    {
+        await Sync();
+        var repo = new WaveformRepository(_db);
+        var hash = _tracks.GetByPath(Cd)!.AudioHash;
+        repo.Set(hash, [7]); // marker: recalculating would overwrite it
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Cd)!], new TagChanges { Comment = "x" });
+        Assert.Equal(hash, _tracks.GetByPath(Cd)!.AudioHash);
+        await Sync();
+        Assert.Equal([7], repo.Get(hash));
+    }
+
+    [Fact]
+    public async Task A_waveform_that_fails_is_stored_empty_and_never_fails_the_sync()
+    {
+        var mp3 = _tracks.GetByPath(Mp3)!;
+        File.WriteAllBytes(Mp3, new byte[mp3.Size]); // unreadable audio, same size and time: the scan keeps the old row
+        File.SetLastWriteTimeUtc(Mp3, new DateTime(mp3.MtimeTicks, DateTimeKind.Utc));
+        var r = await Sync(); // asserts Failed == 0
+        Assert.Equal(4, r.Added);
+        Assert.Empty(new WaveformRepository(_db).Get(mp3.AudioHash)!);
+        Assert.Contains("waveform", File.ReadAllText(r.LogPath), StringComparison.OrdinalIgnoreCase);
+    }
 }

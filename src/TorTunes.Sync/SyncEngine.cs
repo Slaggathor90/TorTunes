@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using TorTunes.Core;
+using TorTunes.Core.Data;
 using TorTunes.Core.Models;
 using TorTunes.Sync.Models;
 
@@ -75,7 +76,8 @@ public sealed class SyncEngine
         var logPath = Path.Combine(_logDir, $"sync-{SafeName(preset.Name)}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         using var log = new StreamWriter(logPath) { AutoFlush = true };
         var runId = _store.StartRun(preset.Id, logPath);
-        void Log(string s) => log.WriteLine($"[{DateTime.Now:HH:mm:ss}] {s}");
+        var logLock = new Lock();
+        void Log(string s) { lock (logLock) log.WriteLine($"[{DateTime.Now:HH:mm:ss}] {s}"); } // waveforms log from other threads
         Log($"Sync \"{preset.Name}\" → {target}");
         Log($"Plan: {plan.Count(PlanAction.Add)} add, {plan.Count(PlanAction.Replace)} replace, {plan.Count(PlanAction.UpdateTags)} tags, " +
             $"{plan.Count(PlanAction.Move)} move, {plan.Count(PlanAction.Repair)} repair, {plan.Count(PlanAction.Delete)} delete");
@@ -103,6 +105,9 @@ public sealed class SyncEngine
         try
         {
             CleanupTempFiles(target, Log);
+
+            // Waveforms for the player, in the background alongside everything else (they only read masters).
+            var waveformTask = Task.Run(() => CalculateWaveformsAsync(plan, Log, ct), CancellationToken.None);
 
             // 1. Deletes first: frees space before anything is written.
             foreach (var item in todo.Where(i => i.Action == PlanAction.Delete))
@@ -226,7 +231,7 @@ public sealed class SyncEngine
                         failed++;
                         Log($"! {item.DestPath}: {ex.Message}");
                         eta.FileSkipped(EtaBytes(item));
-                        log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
+                        lock (logLock) log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
                         Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
                     }
                     finally
@@ -244,6 +249,8 @@ public sealed class SyncEngine
             // 4. Playlists, built from what actually ended up on the destination.
             if (!cancelled)
                 playlistsDone = SyncPlaylists(plan, manifest, ref failed, Log);
+
+            await waveformTask;
         }
         finally
         {
@@ -316,6 +323,52 @@ public sealed class SyncEngine
             }
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Works out waveforms for songs that will be on the card and don't have one yet (JM21 step 4). Keyed by audio
+    /// hash, so tag edits never trigger this. A song that fails gets an empty waveform and a log line; this never
+    /// fails the sync. Stops when the sync is cancelled.
+    /// </summary>
+    private async Task CalculateWaveformsAsync(SyncPlan plan, Action<string> log, CancellationToken ct)
+    {
+        try
+        {
+            var repo = new WaveformRepository(_store.Db);
+            var songs = plan.Items.Where(i => i.Action != PlanAction.Delete && i.Track is { AudioHash.Length: > 0 })
+                .Select(i => i.Track!).DistinctBy(t => t.AudioHash).ToList();
+            var known = repo.Known(songs.Select(t => t.AudioHash));
+            var todo = songs.Where(t => !known.Contains(t.AudioHash)).ToList();
+            if (todo.Count == 0) return;
+            log($"Waveforms: working out {todo.Count}");
+            int ok = 0, bad = 0;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, MaxParallelConversions / 2), CancellationToken = stop.Token },
+                async (t, token) =>
+                {
+                    byte[] data;
+                    try { data = await Waveform.ComputeAsync(_converter.FfmpegPath, t.Path, token); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        // ffmpeg itself couldn't start: not this song's fault, so don't store an empty one. Try next sync.
+                        log($"! Waveforms skipped: couldn't run ffmpeg ({ex.Message})");
+                        stop.Cancel();
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        log($"! Waveform for {t.RelPath}: {ex.Message}");
+                        data = [];
+                        Interlocked.Increment(ref bad);
+                    }
+                    repo.Set(t.AudioHash, data);
+                    if (data.Length > 0) Interlocked.Increment(ref ok);
+                });
+            log($"Waveforms: {ok} done{(bad > 0 ? $", {bad} couldn't be read" : "")}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { log($"! Waveforms: {ex.Message}"); }
     }
 
     private static string Activity(PlanItem item) => item.Action switch
