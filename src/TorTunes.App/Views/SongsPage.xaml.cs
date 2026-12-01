@@ -3,9 +3,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using TorTunes.App.Services;
+using TorTunes.Core.Library;
 using TorTunes.Core.Models;
 
 namespace TorTunes.App.Views;
+
+/// <summary>A hearted artist in Favorites, with its stable id for the heart.</summary>
+public sealed record FavoriteArtistRow(Artist Artist, string Uid);
 
 public sealed partial class SongsPage : Page, ITrackSelectionSource
 {
@@ -33,13 +37,27 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         App.Player.PlayTracks(sel);
     }
 
-    /// <summary>The Favorites view: the same list, showing only favorite songs (navigation parameter "favorites").</summary>
+    /// <summary>
+    /// The Favorites view (navigation parameter "favorites"): favorite songs in this same list, or hearted albums or
+    /// artists, picked with the buttons top right.
+    /// </summary>
     private bool _favoritesOnly;
+    private string _favView = "songs";
+    private List<Album> _favAlbums = [];
+    private readonly ObservableCollection<Album> _favAlbumView = [];
+    private readonly ObservableCollection<FavoriteArtistRow> _favArtistView = [];
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         _favoritesOnly = e.Parameter as string == "favorites";
         TitleText.Text = _favoritesOnly ? "Favorites" : "Songs";
+        if (_favoritesOnly)
+        {
+            FavAlbums.ItemsSource = _favAlbumView;
+            FavArtists.ItemsSource = _favArtistView;
+            FavoritesViews.Visibility = Visibility.Visible;
+            ShowFavoritesView(App.Settings.FavoritesView, refresh: false);
+        }
         App.Library.Changed += OnLibraryChanged;
         App.MainWindow.SearchChanged += OnSearchChanged;
         App.Favorites.Changed += OnFavoritesChanged;
@@ -104,8 +122,75 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         }
         var emptyLibrary = App.Library.AllTracks.Count == 0 && !App.Library.IsScanning;
         EmptyState.Visibility = emptyLibrary ? Visibility.Visible : Visibility.Collapsed;
-        NoFavorites.Visibility = _favoritesOnly && !emptyLibrary && items.Count == 0 && App.MainWindow.SearchText.Length == 0
+        int shown = items.Count;
+        if (_favoritesOnly && _favView != "songs") shown = RefreshFavoriteGroups(all);
+        NoFavorites.Visibility = _favoritesOnly && !emptyLibrary && shown == 0 && App.MainWindow.SearchText.Length == 0
             ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- Favorites: albums and artists ----------
+
+    private void FavoritesView_Click(object sender, RoutedEventArgs e) => ShowFavoritesView((string)((FrameworkElement)sender).Tag, refresh: true);
+
+    /// <summary>Switches Favorites between songs, albums and artists, and remembers the choice.</summary>
+    private void ShowFavoritesView(string view, bool refresh)
+    {
+        _favView = view;
+        App.Settings.FavoritesView = view;
+        FavSongsButton.IsChecked = view == "songs";
+        FavAlbumsButton.IsChecked = view == "albums";
+        FavArtistsButton.IsChecked = view == "artists";
+        var songs = view == "songs";
+        ColumnHeader.Visibility = List.Visibility = SortToggle.Visibility = songs ? Visibility.Visible : Visibility.Collapsed;
+        FavAlbums.Visibility = view == "albums" ? Visibility.Visible : Visibility.Collapsed;
+        FavArtists.Visibility = view == "artists" ? Visibility.Visible : Visibility.Collapsed;
+        if (view != "albums") _favAlbumView.Clear();
+        if (view != "artists") _favArtistView.Clear();
+        (NoFavoritesTitle.Text, NoFavoritesHint.Text) = view switch
+        {
+            "albums" => ("No favorite albums yet", "Click the heart next to an album's Play and Shuffle buttons, here or on your JM21."),
+            "artists" => ("No favorite artists yet", "Click the heart at the top of an artist on the Artists page, or on your JM21."),
+            _ => ("No favorite songs yet", "Click the heart next to a song, here or on your JM21, to add it."),
+        };
+        if (refresh) Refresh();
+    }
+
+    /// <summary>Fills the albums or artists view from the (searched) library. Returns how many are shown.</summary>
+    private int RefreshFavoriteGroups(IReadOnlyList<Track> all)
+    {
+        var tracks = LibraryFilter.Apply(all, App.MainWindow.SearchText);
+        // Reuse unchanged album objects, so open album cards keep their covers and selection.
+        _favAlbums = LiveList.ReuseAlbums(_favAlbums, Grouping.Albums(tracks));
+        if (_favView == "albums")
+        {
+            var albums = _favAlbums.Where(a => App.Favorites.IsFavorite(Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid)).ToList();
+            LiveList.Update(_favAlbumView, albums, a => a.Key);
+            return albums.Count;
+        }
+        var artists = Grouping.Artists(_favAlbums)
+            .Select(a => new FavoriteArtistRow(a, a.Albums[0].Tracks[0].ArtistUid))
+            .Where(r => App.Favorites.IsFavorite(Core.Data.FavoriteType.Artist, r.Uid))
+            .ToList();
+        LiveList.Update(_favArtistView, artists, r => r.Uid);
+        return artists.Count;
+    }
+
+    private static List<Track> TracksOf(Artist a) => a.Albums.SelectMany(al => al.Tracks).ToList();
+
+    private void FavArtists_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is FavoriteArtistRow r) App.MainWindow.Reveal("artists", r.Artist.Name);
+    }
+
+    private void ArtistPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FavoriteArtistRow r) App.Player.PlayTracks(TracksOf(r.Artist));
+    }
+
+    private void ArtistShuffle_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FavoriteArtistRow r)
+            App.Player.PlayTracks(TracksOf(r.Artist).OrderBy(_ => Random.Shared.Next()).ToList());
     }
 
     private IEnumerable<Track> Sort(IEnumerable<Track> src)

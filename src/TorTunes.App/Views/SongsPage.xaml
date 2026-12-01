@@ -6,6 +6,7 @@
     xmlns:controls="using:TorTunes.App.Controls"
     xmlns:models="using:TorTunes.Core.Models"
     xmlns:svc="using:TorTunes.App.Services"
+    xmlns:views="using:TorTunes.App.Views"
     Background="Transparent">
 
     <Page.Resources>
@@ -30,11 +31,28 @@
 
         <Grid Margin="0,0,0,12">
             <TextBlock x:Name="TitleText" Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
-            <controls:SortButton x:Name="SortToggle" Page="songs" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
+            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <controls:SortButton x:Name="SortToggle" Page="songs" VerticalAlignment="Center" Changed="Sort_Changed" />
+                <!-- Favorites only: songs, albums or artists you've hearted (styled like the Albums page view buttons) -->
+                <StackPanel x:Name="FavoritesViews" Orientation="Horizontal" Spacing="4" Margin="12,0,0,0" Visibility="Collapsed">
+                    <ToggleButton x:Name="FavSongsButton" Tag="songs" Click="FavoritesView_Click" Padding="8,6"
+                                  ToolTipService.ToolTip="Songs" AutomationProperties.Name="Show favorite songs">
+                        <FontIcon Glyph="&#xE8D6;" FontSize="14" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="FavAlbumsButton" Tag="albums" Click="FavoritesView_Click" Padding="8,6"
+                                  ToolTipService.ToolTip="Albums" AutomationProperties.Name="Show favorite albums">
+                        <FontIcon Glyph="&#xE93C;" FontSize="14" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="FavArtistsButton" Tag="artists" Click="FavoritesView_Click" Padding="8,6"
+                                  ToolTipService.ToolTip="Artists" AutomationProperties.Name="Show favorite artists">
+                        <FontIcon Glyph="&#xE77B;" FontSize="14" />
+                    </ToggleButton>
+                </StackPanel>
+            </StackPanel>
         </Grid>
 
         <!-- Column header -->
-        <Grid Grid.Row="1" Padding="12,4,12,6" ColumnSpacing="12"
+        <Grid x:Name="ColumnHeader" Grid.Row="1" Padding="12,4,12,6" ColumnSpacing="12"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="24" />
@@ -107,10 +125,64 @@
             <TextBlock Text="Add the folder where your music lives." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button Content="Add music folder…" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Click="AddFolder_Click" />
         </StackPanel>
-        <StackPanel x:Name="NoFavorites" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
+        <!-- Favorites: hearted albums, shown with their songs like the Albums page's list view -->
+        <ListView x:Name="FavAlbums" Grid.Row="1" Grid.RowSpan="2" SelectionMode="None" IsItemClickEnabled="False" Visibility="Collapsed" Padding="0,0,0,24">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <controls:AlbumDetail Margin="0,0,0,16" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+        </ListView>
+
+        <!-- Favorites: hearted artists. Clicking one opens it on the Artists page. -->
+        <ListView x:Name="FavArtists" Grid.Row="1" Grid.RowSpan="2" SelectionMode="None" IsItemClickEnabled="True"
+                  ItemClick="FavArtists_ItemClick" Visibility="Collapsed" Padding="0,0,0,24">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="Padding" Value="12,0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="views:FavoriteArtistRow">
+                    <Grid ColumnSpacing="8" Padding="0,10" ToolTipService.ToolTip="Show in Artists">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{x:Bind Artist.Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Artist.Summary}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="ArtistPlay_Click" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" FontSize="12" /><TextBlock Text="Play" /></StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Click="ArtistShuffle_Click" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8B1;" FontSize="12" /><TextBlock Text="Shuffle" /></StackPanel>
+                        </Button>
+                        <controls:HeartButton Grid.Column="3" Uid="{x:Bind Uid}" Kind="artist" IconSize="14" Padding="9,7" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel x:Name="NoFavorites" Grid.Row="1" Grid.RowSpan="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
             <FontIcon Glyph="&#xEB51;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-            <TextBlock Text="No favorite songs yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-            <TextBlock Text="Click the heart next to a song, here or on your JM21, to add it." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="NoFavoritesTitle" Text="No favorite songs yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="NoFavoritesHint" Text="Click the heart next to a song, here or on your JM21, to add it." HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
     </Grid>
 </Page>

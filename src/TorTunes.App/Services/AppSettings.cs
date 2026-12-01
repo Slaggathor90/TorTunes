@@ -73,6 +73,13 @@ public sealed class AppSettings(LibraryDb db)
         set => db.SetSetting("albums_view", value);
     }
 
+    /// <summary>What Favorites shows: "songs", "albums" or "artists".</summary>
+    public string FavoritesView
+    {
+        get => db.GetSetting("favorites_view") is "albums" or "artists" ? db.GetSetting("favorites_view")! : "songs";
+        set => db.SetSetting("favorites_view", value);
+    }
+
     public const int MinTileSize = 120, MaxTileSize = 360, DefaultTileSize = 180;
 
     /// <summary>Albums page: width of the covers in the grid, in pixels.</summary>
