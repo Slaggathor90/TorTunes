@@ -7,6 +7,8 @@ public sealed class Playlist
 {
     public long Id { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>Stable id ("pl_…") for the JM21 player; kept when renamed.</summary>
+    public string Uid { get; set; } = "";
     public int Count { get; set; }
 }
 
@@ -19,7 +21,7 @@ public sealed class PlaylistRepository(LibraryDb db)
     {
         using var c = db.Open();
         return c.Query<Playlist>("""
-            SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS count
+            SELECT p.id, p.name, p.uid, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS count
             FROM playlists p ORDER BY p.name COLLATE NOCASE
             """).AsList();
     }
@@ -39,7 +41,7 @@ public sealed class PlaylistRepository(LibraryDb db)
     public Playlist Create(string name, IEnumerable<long>? trackIds = null)
     {
         using var c = db.Open();
-        var id = c.ExecuteScalar<long>("INSERT INTO playlists(name) VALUES (@name) RETURNING id", new { name = UniqueName(c, name) });
+        var id = c.ExecuteScalar<long>("INSERT INTO playlists(name, uid) VALUES (@name, @uid) RETURNING id", new { name = UniqueName(c, name), uid = GroupIds.NewId("pl_") });
         if (trackIds != null) SetItems(c, id, trackIds.ToList());
         Changed?.Invoke(this, EventArgs.Empty);
         return Get(id)!;

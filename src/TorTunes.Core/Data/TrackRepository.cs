@@ -9,7 +9,7 @@ public sealed class TrackRepository(LibraryDb db)
     private const string Columns = """
         id, root_id, path, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth, sample_rate, bitrate,
         title, artist, album_artist, album, year, genre, track_no, track_total, disc_no, disc_total,
-        composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks
+        composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks, uid, album_uid, artist_uid
         """;
 
     public IReadOnlyList<Track> GetAll()
@@ -54,23 +54,30 @@ public sealed class TrackRepository(LibraryDb db)
     /// </summary>
     public void Upsert(IEnumerable<Track> tracks)
     {
+        var list = tracks as IReadOnlyCollection<Track> ?? tracks.ToList();
+        if (list.Count == 0) return;
         using var c = db.Open();
         using var tx = c.BeginTransaction();
-        foreach (var t in tracks)
-            (t.Id, t.AddedTicks) = UpsertOne(c, tx, t);
+        foreach (var t in list)
+            (t.Id, t.AddedTicks, t.Uid) = UpsertOne(c, tx, t);
+        GroupIds.Assign(c, tx, list);
         tx.Commit();
     }
 
-    private static (long Id, long AddedTicks) UpsertOne(SqliteConnection c, SqliteTransaction tx, Track t)
+    /// <summary>
+    /// Inserts or updates by path. A new song gets <see cref="Track.Uid"/> if set (carried over from a moved file),
+    /// else a new one; an existing song always keeps its uid.
+    /// </summary>
+    private static (long Id, long AddedTicks, string Uid) UpsertOne(SqliteConnection c, SqliteTransaction tx, Track t)
     {
         t.Path = PathUtil.Normalize(t.Path);
-        return c.QuerySingle<(long, long)>("""
+        return c.QuerySingle<(long, long, string)>("""
             INSERT INTO tracks (root_id, path, path_key, rel_path, mtime_ticks, size, duration_ms, codec, bit_depth,
                 sample_rate, bitrate, title, artist, album_artist, album, year, genre, track_no, track_total, disc_no,
-                disc_total, composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks)
+                disc_total, composer, comment, audio_hash, tag_hash, has_cover, cover_hash, added_ticks, uid)
             VALUES (@RootId, @Path, @PathKey, @RelPath, @MtimeTicks, @Size, @DurationMs, @Codec, @BitDepth,
                 @SampleRate, @Bitrate, @Title, @Artist, @AlbumArtist, @Album, @Year, @Genre, @TrackNo, @TrackTotal, @DiscNo,
-                @DiscTotal, @Composer, @Comment, @AudioHash, @TagHash, @HasCover, @CoverHash, @AddedTicks)
+                @DiscTotal, @Composer, @Comment, @AudioHash, @TagHash, @HasCover, @CoverHash, @AddedTicks, @Uid)
             ON CONFLICT(path_key) DO UPDATE SET
                 root_id = excluded.root_id, path = excluded.path, rel_path = excluded.rel_path,
                 mtime_ticks = excluded.mtime_ticks, size = excluded.size, duration_ms = excluded.duration_ms,
@@ -82,7 +89,7 @@ public sealed class TrackRepository(LibraryDb db)
                 comment = excluded.comment, audio_hash = excluded.audio_hash, tag_hash = excluded.tag_hash,
                 has_cover = excluded.has_cover, cover_hash = excluded.cover_hash,
                 added_ticks = CASE WHEN tracks.added_ticks = 0 THEN excluded.added_ticks ELSE tracks.added_ticks END
-            RETURNING id, added_ticks
+            RETURNING id, added_ticks, uid
             """, new
         {
             t.RootId, t.Path, PathKey = PathUtil.Key(t.Path), t.RelPath, t.MtimeTicks, t.Size, t.DurationMs,
@@ -90,7 +97,17 @@ public sealed class TrackRepository(LibraryDb db)
             t.Year, t.Genre, t.TrackNo, t.TrackTotal, t.DiscNo, t.DiscTotal, t.Composer, t.Comment, t.AudioHash,
             t.TagHash, t.HasCover, t.CoverHash,
             AddedTicks = t.AddedTicks > 0 ? t.AddedTicks : LibraryDb.CreatedTicks(t.Path) ?? DateTime.UtcNow.Ticks,
+            Uid = t.Uid.Length > 0 ? t.Uid : GroupIds.NewId("t_"),
         }, tx);
+    }
+
+    /// <summary>Tracks whose path is the given folder or inside it.</summary>
+    public IReadOnlyList<Track> GetUnderFolder(string folder)
+    {
+        var key = PathUtil.Key(folder);
+        using var c = db.Open();
+        return c.Query<Track>($"SELECT {Columns} FROM tracks WHERE path_key = @key OR substr(path_key, 1, length(@prefix)) = @prefix",
+            new { key, prefix = PathUtil.FolderPrefix(key) }).AsList();
     }
 
     public void DeleteByPaths(IEnumerable<string> paths)

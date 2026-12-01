@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 7;
+    private const int SchemaVersion = 8;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -189,6 +189,34 @@ public sealed class LibraryDb
                     removed_ticks  INTEGER NOT NULL
                 );
                 """, transaction: tx);
+            c.Execute("PRAGMA user_version = 7;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 8)
+        {
+            // Stable ids for the JM21 player (SYNC-FORMAT.md): tracks, albums, artists and playlists. Existing songs and
+            // playlists get theirs now; albums and artists are created from the songs' current tags.
+            using var tx = c.BeginTransaction();
+            void AddColumn(string table, string column)
+            {
+                if (c.ExecuteScalar<long>($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = @column", new { column }, tx) == 0)
+                    c.Execute($"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT '';", transaction: tx);
+            }
+            AddColumn("tracks", "uid");
+            AddColumn("tracks", "album_uid");
+            AddColumn("tracks", "artist_uid");
+            AddColumn("playlists", "uid");
+            c.Execute("""
+                CREATE TABLE IF NOT EXISTS albums  (uid TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS artists (uid TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE);
+                """, transaction: tx);
+            foreach (var id in c.Query<long>("SELECT id FROM tracks WHERE uid = ''", transaction: tx).AsList())
+                c.Execute("UPDATE tracks SET uid = @uid WHERE id = @id", new { id, uid = GroupIds.NewId("t_") }, tx);
+            foreach (var id in c.Query<long>("SELECT id FROM playlists WHERE uid = ''", transaction: tx).AsList())
+                c.Execute("UPDATE playlists SET uid = @uid WHERE id = @id", new { id, uid = GroupIds.NewId("pl_") }, tx);
+            var tracks = c.Query<Models.Track>("SELECT id, artist, album_artist, album FROM tracks", transaction: tx).AsList();
+            GroupIds.Assign(c, tx, tracks);
+            c.Execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_tracks_uid ON tracks(uid);", transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }

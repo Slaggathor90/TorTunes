@@ -6,6 +6,13 @@ public sealed class Track
     public long Id { get; set; }
     public long RootId { get; set; }
 
+    /// <summary>Stable id ("t_…"), set once when the song enters the library and kept through rescans and tag edits.</summary>
+    public string Uid { get; set; } = "";
+    /// <summary>Stable id of the song's album ("al_…"); follows the album when it's renamed. See <see cref="Data.GroupIds"/>.</summary>
+    public string AlbumUid { get; set; } = "";
+    /// <summary>Stable id of the song's album artist ("ar_…").</summary>
+    public string ArtistUid { get; set; } = "";
+
     /// <summary>Normalized absolute path (original casing).</summary>
     public string Path { get; set; } = "";
 

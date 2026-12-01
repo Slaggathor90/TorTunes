@@ -109,10 +109,14 @@ public sealed class LibraryScanner(LibraryDb db)
 
         int added = results.Count(t => !known.ContainsKey(PathUtil.Key(t.Path)));
         int updated = results.Count - added;
-        _tracks.Upsert(results);
 
-        var gone = known.Keys.Where(k => !seen.Contains(k)).Select(k => known[k].Path).ToList();
+        // Gone first, so a moved file can take over its old id (see CarryOver) without two rows sharing it.
+        var goneTracks = known.Where(kv => !seen.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+        Remember(goneTracks);
+        var gone = goneTracks.Select(t => t.Path).ToList();
         _tracks.DeleteByPaths(gone);
+        CarryOver(results.Where(t => !known.ContainsKey(PathUtil.Key(t.Path))));
+        _tracks.Upsert(results.ToList());
 
         if (results.Count > 0 || gone.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
         return new ScanResult(added, updated, gone.Count, unchanged, errors.ToList());
@@ -147,11 +151,52 @@ public sealed class LibraryScanner(LibraryDb db)
 
         foreach (var d in deletes)
         {
+            Remember(_tracks.GetUnderFolder(d));
             _tracks.DeleteByPaths([d]);
             _tracks.DeleteUnderFolder(d); // a deleted/renamed folder
         }
+        CarryOver(upserts.Where(t => _tracks.GetByPath(t.Path) == null));
         _tracks.Upsert(upserts);
         if (upserts.Count > 0 || deletes.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---------- moved files keep their id ----------
+
+    /// <summary>How long a vanished song's id waits for the same audio to turn up under another name.</summary>
+    private static readonly TimeSpan CarryOverWindow = TimeSpan.FromMinutes(10);
+
+    private readonly Lock _goneLock = new();
+    private readonly Dictionary<string, (string Uid, long AddedTicks, DateTime At)> _recentlyGone = [];
+
+    /// <summary>Remembers songs that left the library by disappearing from disk (not ones the user removed).</summary>
+    private void Remember(IEnumerable<Track> gone)
+    {
+        lock (_goneLock)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var t in gone.Where(t => t.AudioHash.Length > 0 && t.Uid.Length > 0))
+                _recentlyGone[t.AudioHash] = (t.Uid, t.AddedTicks, now);
+            foreach (var old in _recentlyGone.Where(kv => now - kv.Value.At > CarryOverWindow).Select(kv => kv.Key).ToList())
+                _recentlyGone.Remove(old);
+        }
+    }
+
+    /// <summary>
+    /// A "new" song with the same audio as one that just vanished is that song, moved or renamed outside the app:
+    /// it keeps its id (and with it its favorite) and its date added.
+    /// </summary>
+    private void CarryOver(IEnumerable<Track> newTracks)
+    {
+        lock (_goneLock)
+        {
+            foreach (var t in newTracks)
+            {
+                if (t.AudioHash.Length == 0 || !_recentlyGone.Remove(t.AudioHash, out var g)) continue;
+                if (DateTime.UtcNow - g.At > CarryOverWindow) continue;
+                t.Uid = g.Uid;
+                t.AddedTicks = g.AddedTicks;
+            }
+        }
     }
 
     private static void TryRead(string path, LibraryRoot root, List<Track> into)
