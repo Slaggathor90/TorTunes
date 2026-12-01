@@ -109,10 +109,13 @@ public sealed partial class MainWindow : Window
 
         void Add(object item) { _dynamicItems.Add(item); Nav.MenuItems.Add(item); }
 
-        Add(SectionHeader("Playlists"));
+        var playlistsHeader = SectionHeader("Playlists");
+        var (newPlaylist, newPlaylistButton) = SidebarIconButton(new FontIcon { Glyph = "", FontSize = 12 }, "New playlist…", enabled: true, "New playlist");
+        newPlaylistButton.Click += (_, _) => _ = NewPlaylistAsync();
+        ((Grid)playlistsHeader.Content).Children.Add(newPlaylist);
+        Add(playlistsHeader);
         foreach (var pl in App.Library.Playlists.GetAll())
             Add(new NavigationViewItem { Content = pl.Name, Tag = "playlist:" + pl.Id, Icon = new FontIcon { Glyph = "" } });
-        Add(new NavigationViewItem { Content = "New playlist…", Tag = "newplaylist", Icon = new FontIcon { Glyph = "" } });
         Add(new NavigationViewItem { Content = "Import .m3u8…", Tag = "importplaylist", Icon = new FontIcon { Glyph = "" } });
 
         var devicesHeader = SectionHeader("Devices");
@@ -249,7 +252,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Which section a sidebar item belongs to, from its tag; null for headers.</summary>
     private static string? SectionOf(object item) => (item as NavigationViewItem)?.Tag is not string tag ? null : tag switch
     {
-        "newplaylist" or "importplaylist" => "Playlists",
+        "importplaylist" => "Playlists",
         "newpreset" => "Devices",
         _ when tag.StartsWith("playlist:") => "Playlists",
         _ when tag.StartsWith("preset:") => "Devices",
@@ -412,7 +415,7 @@ public sealed partial class MainWindow : Window
         _pendingParameter = null;
         if (args.SelectedItem is not NavigationViewItem item) return;
         var tag = item.Tag as string;
-        if (tag is "newpreset" or "newplaylist" or "importplaylist")
+        if (tag is "newpreset" or "importplaylist")
         {
             // Not pages: run the command and keep the previous page selected.
             _suppressNav = true;
@@ -421,7 +424,6 @@ public sealed partial class MainWindow : Window
             _ = tag switch
             {
                 "newpreset" => NewPresetAsync(),
-                "newplaylist" => NewPlaylistAsync(),
                 _ => PlaylistActions.ImportAsync(),
             };
             return;
