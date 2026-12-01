@@ -83,6 +83,7 @@ public class SyncEngineTests : IDisposable
         var playlists = new PlaylistRepository(_db);
         var manifest = ManifestFile.LoadForSync(_store, _preset, SyncPlanner.TargetDir(_dest, _preset), lib);
         return SyncPlanner.Plan(_preset, _dest, lib, id => playlists.GetTracks(id, byId), manifest, storage ?? new BigDisk(),
+            favorites: new FavoritesRepository(_db).GetAll(),
             playlistName: id => playlists.Get(id)?.Name);
     }
 
@@ -766,5 +767,89 @@ public class SyncEngineTests : IDisposable
         await _scanner.ScanAllAsync();
         await Sync();
         Assert.Equal((600, 600), ImageTools.Size(File.ReadAllBytes(CoverFile(_tracks.GetByPath(Mp3)!.AlbumUid))));
+    }
+
+    // ---------- favorites sync (JM21 step 6) ----------
+
+    private string FavoritesFile => Path.Combine(Target, ".tortunes", "favorites.json");
+
+    private void WriteCardFavorites(params (string Type, string Id, bool Fav, DateTime At)[] items)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FavoritesFile)!);
+        var list = string.Join(",\n", items.Select(i =>
+            $$"""    { "type": "{{i.Type}}", "id": "{{i.Id}}", "favorite": {{(i.Fav ? "true" : "false")}}, "changedAt": "{{i.At:yyyy-MM-ddTHH:mm:ssZ}}" }"""));
+        File.WriteAllText(FavoritesFile, $$"""{ "formatVersion": 1, "items": [{{"\n"}}{{list}}{{"\n"}}] }""");
+    }
+
+    private static System.Text.Json.JsonElement ReadJson(string path) => System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+
+    [Fact]
+    public async Task Favorites_from_the_card_are_merged_and_all_favorites_written_back()
+    {
+        await Sync();
+        var favs = new FavoritesRepository(_db);
+        var lossy = _tracks.GetByPath(Mp3)!;
+        var cd = _tracks.GetByPath(Cd)!;
+        var t0 = new DateTime(2026, 12, 1, 20, 0, 0, DateTimeKind.Utc);
+        favs.Set(FavoriteType.Track, cd.Uid, true, t0);                    // desktop only
+        favs.Set(FavoriteType.Album, lossy.AlbumUid, true, t0.AddHours(1)); // desktop newer than the card
+        WriteCardFavorites(
+            ("track", lossy.Uid, true, t0),                  // hearted on the JM21
+            ("album", lossy.AlbumUid, false, t0),             // older than the desktop: ignored
+            ("artist", lossy.ArtistUid, true, t0.AddDays(1)));
+
+        var plan = Plan();
+        Assert.True(plan.HasChanges); // only favorites changed, and that's enough to sync
+        var r = await Engine().RunAsync(plan);
+        Assert.Equal(0, r.Failed);
+        Assert.Equal(2, r.FavoritesFromCard);
+        Assert.Contains("2 favorites from JM21", r.Summary);
+        Assert.Contains("2 favorites from JM21", File.ReadAllText(r.LogPath));
+
+        Assert.True(favs.IsFavorite(FavoriteType.Track, lossy.Uid));
+        Assert.True(favs.IsFavorite(FavoriteType.Album, lossy.AlbumUid));
+        Assert.True(favs.IsFavorite(FavoriteType.Artist, lossy.ArtistUid));
+
+        var json = ReadJson(FavoritesFile);
+        Assert.Equal(1, json.GetProperty("formatVersion").GetInt32());
+        var items = json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(4, items.Count); // all of them, including the desktop-only one
+        var album = items.Single(i => i.GetProperty("id").GetString() == lossy.AlbumUid);
+        Assert.Equal("album", album.GetProperty("type").GetString());
+        Assert.True(album.GetProperty("favorite").GetBoolean());
+        Assert.Equal("2026-12-01T21:00:00Z", album.GetProperty("changedAt").GetString());
+        Assert.False(Directory.EnumerateFiles(Path.GetDirectoryName(FavoritesFile)!, "*.tmp").Any());
+
+        Assert.False(Plan().HasChanges); // card and desktop agree now
+    }
+
+    [Fact]
+    public async Task A_missing_favorites_file_is_created_with_the_desktop_favorites()
+    {
+        new FavoritesRepository(_db).Set(FavoriteType.Track, _tracks.GetByPath(Cd)!.Uid, true);
+        var r = await Sync();
+        Assert.Equal(0, r.FavoritesFromCard);
+        Assert.Single(ReadJson(FavoritesFile).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_broken_favorites_file_is_logged_and_left_alone()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FavoritesFile)!);
+        File.WriteAllText(FavoritesFile, "{ not json");
+        var r = await Sync(); // asserts Failed == 0
+        Assert.Equal("{ not json", File.ReadAllText(FavoritesFile));
+        Assert.Contains("favorites.json", File.ReadAllText(r.LogPath));
+    }
+
+    [Fact]
+    public async Task Sync_never_deletes_the_favorites_file()
+    {
+        await Sync();
+        WriteCardFavorites(("track", "t_unknown", true, DateTime.UtcNow));
+        _preset.Selection = new Selection(); // nothing selected: everything we created goes
+        await Sync();
+        Assert.True(File.Exists(FavoritesFile));
+        Assert.Contains("t_unknown", File.ReadAllText(FavoritesFile)); // ids not in the library are kept too
     }
 }

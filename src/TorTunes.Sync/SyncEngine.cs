@@ -18,13 +18,14 @@ public sealed record SyncProgress(int Done, int Total, long BytesWritten, string
     TimeSpan? Remaining = null, double BytesPerSecond = 0);
 
 public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Moved, int Repaired, int Deleted, int Failed,
-    bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0, int Covers = 0)
+    bool Cancelled, TimeSpan Duration, string LogPath, int Playlists = 0, int Covers = 0, int FavoritesFromCard = 0)
 {
     public string Summary =>
         Cancelled ? $"Cancelled. {Done} files done{(Failed > 0 ? $", {Failed} failed" : "")}." :
         $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
         (Playlists > 0 ? $", {Playlists} playlist{(Playlists == 1 ? "" : "s")} updated" : "") +
         (Covers > 0 ? $", {Covers} cover{(Covers == 1 ? "" : "s")} updated" : "") +
+        (FavoritesFromCard > 0 ? $", {FavoritesFromCard} favorite{(FavoritesFromCard == 1 ? "" : "s")} from JM21" : "") +
         (Failed > 0 ? $", {Failed} failed" : "") + $" in {Duration:mm\\:ss}.";
 
     public int Done => Added + Replaced + TagUpdates + Moved + Repaired + Deleted;
@@ -103,10 +104,15 @@ public sealed class SyncEngine
             progress?.Report(new SyncProgress(e?.Status is FileStatus.Done or FileStatus.Failed ? done + 1 : done, total, bytes, current, e,
                 eta?.Remaining, eta?.BytesPerSecond ?? 0));
         bool cancelled = false;
+        int favoritesFromCard = 0;
+        bool favoritesFileBroken = false;
 
         try
         {
             CleanupTempFiles(target, Log);
+
+            // Favorites hearted on the JM21 come back first (the one thing that does), so the end can write the merge.
+            favoritesFromCard = MergeCardFavorites(target, Log, out favoritesFileBroken);
 
             // Waveforms for the player, in the background alongside everything else (they only read masters).
             var waveformTask = Task.Run(() => CalculateWaveformsAsync(plan, Log, ct), CancellationToken.None);
@@ -257,6 +263,9 @@ public sealed class SyncEngine
                 coversDone = SyncCovers(plan, manifest, ref failed, Log, ct);
 
             await waveformTask;
+
+            // 6. All favorites back to the card (also after a cancel: they don't depend on the songs).
+            if (!favoritesFileBroken) WriteCardFavorites(target, Log);
         }
         finally
         {
@@ -264,7 +273,7 @@ public sealed class SyncEngine
             try { Directory.Delete(work, recursive: true); } catch { }
         }
 
-        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath, playlistsDone, coversDone);
+        var result = new SyncResult(added, replaced, tags, moved, repaired, deleted, failed, cancelled, sw.Elapsed, logPath, playlistsDone, coversDone, favoritesFromCard);
         Log(result.Summary);
         _store.FinishRun(runId, result.Summary, cancelled, failed);
         Report(null);
@@ -329,6 +338,47 @@ public sealed class SyncEngine
             }
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Reads the card's favorites.json and merges it into the database (newer change wins, tie: desktop). Returns how
+    /// many favorites the card changed. A missing file is fine; a broken one is logged and left alone (never fatal).
+    /// </summary>
+    private int MergeCardFavorites(string target, Action<string> log, out bool broken)
+    {
+        broken = false;
+        try
+        {
+            var card = PlayerFiles.ReadFavorites(target);
+            if (!card.Exists) return 0;
+            if (card.Error != null)
+            {
+                broken = true;
+                log($"! {PlayerFiles.FavoritesName} couldn't be read ({card.Error}); it was left as it is and favorites weren't synced");
+                return 0;
+            }
+            var n = new FavoritesRepository(_store.Db).MergeFrom(card.Items);
+            log($"{n} favorite{(n == 1 ? "" : "s")} from JM21");
+            return n;
+        }
+        catch (Exception ex)
+        {
+            broken = true;
+            log($"! Favorites from JM21: {ex.Message}");
+            return 0;
+        }
+    }
+
+    /// <summary>Writes all the library's favorites to the card's favorites.json (temp file + rename). Never fatal.</summary>
+    private void WriteCardFavorites(string target, Action<string> log)
+    {
+        try
+        {
+            var all = new FavoritesRepository(_store.Db).GetAll();
+            PlayerFiles.WriteFavorites(target, all);
+            log($"Wrote {PlayerFiles.FavoritesName} ({all.Count(i => i.Favorite)} favorites)");
+        }
+        catch (Exception ex) { log($"! Could not write {PlayerFiles.FavoritesName}: {ex.Message}"); }
     }
 
     /// <summary>

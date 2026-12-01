@@ -99,7 +99,10 @@ public sealed class SyncPlan
     public long ProjectedFree => FreeBytes + ToRemoveBytes - ToAddBytes;
     public bool Fits => ProjectedFree >= Margin;
     public bool HasChanges => Items.Any(i => i.Action != PlanAction.Unchanged) || Playlists.Any(p => p.Action != PlanAction.Unchanged) ||
-                              Covers.Any(c => c.Action != PlanAction.Unchanged);
+                              Covers.Any(c => c.Action != PlanAction.Unchanged) || FavoritesNeedSync;
+
+    /// <summary>The card's favorites.json and the desktop's favorites differ (JM21 step 6).</summary>
+    public bool FavoritesNeedSync { get; init; }
     public long NetChange => ToAddBytes - ToRemoveBytes;
 }
 
@@ -111,7 +114,8 @@ public static class SyncPlanner
 
     public static SyncPlan Plan(Preset preset, string destinationRoot, IReadOnlyList<Track> library,
         Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null,
-        DestinationSnapshot? snapshot = null, Func<long, string?>? playlistName = null)
+        DestinationSnapshot? snapshot = null, Func<long, string?>? playlistName = null,
+        IReadOnlyList<Core.Data.FavoriteItem>? favorites = null)
     {
         var target = TargetDir(destinationRoot, preset);
         var snap = snapshot ?? DestinationSnapshot.Take(target);
@@ -202,9 +206,10 @@ public static class SyncPlanner
 
         var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
         var covers = PlanCovers(items, manifest, snap);
+        var favoritesNeedSync = favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
 
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
-        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, Manifest = manifest, FreeBytes = free, TotalBytes = total };
+        return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, FavoritesNeedSync = favoritesNeedSync, Manifest = manifest, FreeBytes = free, TotalBytes = total };
     }
 
     public const string PlaylistFolder = "Playlists";
