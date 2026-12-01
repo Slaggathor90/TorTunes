@@ -46,6 +46,7 @@ public sealed partial class DevicePage : Page
         App.Library.Changed += OnLibraryChanged;
         App.Sync.Playlists.Changed += OnLibraryChanged;
         App.Sync.SyncFinished += OnSyncFinished;
+        App.Sync.PropertyChanged += Sync_PropertyChanged;
         AttachSession(App.Sync.Session); // a sync started earlier keeps showing its progress here
         UpdateHeader();
         BuildTree();
@@ -58,9 +59,18 @@ public sealed partial class DevicePage : Page
         App.Library.Changed -= OnLibraryChanged;
         App.Sync.Playlists.Changed -= OnLibraryChanged;
         App.Sync.SyncFinished -= OnSyncFinished;
+        App.Sync.PropertyChanged -= Sync_PropertyChanged;
         if (_session != null) _session.PropertyChanged -= Session_PropertyChanged;
         _session = null;
         if (_saveTimer.IsEnabled) { _saveTimer.Stop(); App.Sync.Save(_preset); }
+    }
+
+    /// <summary>A sync started from the sidebar: show its progress here if it's this device, and grey out Sync meanwhile.</summary>
+    private void Sync_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SyncService.Session) && App.Sync.Session is { IsRunning: true } s && s.PresetId == _preset.Id && !ReferenceEquals(s, _session))
+            AttachSession(s);
+        if (e.PropertyName == nameof(SyncService.SyncingPresetId)) UpdateHeader();
     }
 
     private async void OnConnectionChanged(object? sender, EventArgs e)
@@ -261,47 +271,14 @@ public sealed partial class DevicePage : Page
     {
         if (_saveTimer.IsEnabled) { _saveTimer.Stop(); App.Sync.Save(_preset); }
         SyncButton.IsEnabled = false;
-        App.MainWindow.ShowBusy("Checking the device…");
-        SyncPlan? plan;
-        try
+        var start = await SyncActions.StartAsync(XamlRoot, _preset); // the same one-click sync the sidebar buttons use
+        if (start.Plan is { } plan)
         {
-            _snapshot = await App.Sync.SnapshotAsync(_preset);
-            plan = await App.Sync.PlanAsync(_preset, _snapshot);
+            _plan = plan;
+            Storage.Update(plan);
         }
-        finally
-        {
-            App.MainWindow.HideBusy();
-            UpdateHeader();
-        }
-        if (plan == null) { App.MainWindow.ShowError("The destination isn't connected."); return; }
-        _plan = plan;
-        Storage.Update(plan);
-
-        if (!plan.HasChanges)
-        {
-            App.MainWindow.ShowInfo($"\"{_preset.Name}\" is already up to date.");
-            return;
-        }
-        if (!plan.Fits)
-        {
-            await FolderActions.ShowMessageAsync(XamlRoot, "Not enough space",
-                $"This sync needs about {Format.Bytes(-plan.ProjectedFree + SyncPlan.Margin)} more than the device has free. " +
-                "Untick some music, lower the conversion limits, or free up space on the device.");
-            return;
-        }
-        if (App.Settings.SyncPreview)
-        {
-            var dlg = new SyncPreviewDialog(plan) { XamlRoot = XamlRoot };
-            if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
-        }
-        await RunSyncAsync(plan);
-    }
-
-    private Task RunSyncAsync(SyncPlan plan)
-    {
-        AttachSession(App.Sync.Start(plan));
+        if (start.Session != null) AttachSession(start.Session);
         UpdateHeader();
-        return Task.CompletedTask;
     }
 
     /// <summary>Shows a sync's progress panel (a running one, or one that finished while you were elsewhere).</summary>

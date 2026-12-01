@@ -73,6 +73,7 @@ public sealed partial class MainWindow : Window
         App.Sync.PresetsChanged += (_, _) => RebuildSidebar();
         App.Sync.ConnectionChanged += (_, _) => RebuildSidebar();
         App.Sync.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SyncService.SyncingPresetId)) RebuildSidebar(); };
+        SyncActions.SyncAllRunningChanged += (_, _) => RebuildSidebar();
         LibraryHeaderGrid.Children.Insert(0, SectionToggle("Library"));
         RebuildSidebar();
 
@@ -114,19 +115,27 @@ public sealed partial class MainWindow : Window
         Add(new NavigationViewItem { Content = "New playlist…", Tag = "newplaylist", Icon = new FontIcon { Glyph = "" } });
         Add(new NavigationViewItem { Content = "Import .m3u8…", Tag = "importplaylist", Icon = new FontIcon { Glyph = "" } });
 
-        Add(SectionHeader("Devices"));
+        var devicesHeader = SectionHeader("Devices");
+        ((Grid)devicesHeader.Content).Children.Add(SyncAllButton());
+        Add(devicesHeader);
         foreach (var p in App.Sync.Presets)
         {
             var connected = App.Sync.IsConnected(p);
             var syncing = App.Sync.SyncingPresetId == p.Id;
+            var name = new TextBlock { Text = p.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 30, 0) };
+            var row = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), Children = { name } };
             var item = new NavigationViewItem
             {
-                Content = p.Name,
+                Content = row,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Tag = "preset:" + p.Id,
                 Icon = new FontIcon { Glyph = syncing ? "" : "", Opacity = connected ? 1 : 0.45 },
             };
-            ToolTipService.SetToolTip(item, syncing ? "Syncing…" : connected ? "Connected" : "Not connected");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, p.Name);
+            // On the name (not the whole row) so it doesn't cover the sync button's own tooltip.
+            ToolTipService.SetToolTip(name, syncing ? "Syncing…" : connected ? "Connected" : "Not connected");
             if (connected) item.InfoBadge = new InfoBadge { Style = (Style)Application.Current.Resources["SuccessDotInfoBadgeStyle"] };
+            if (connected) AddRowSyncButton(item, row, p, syncing);
             Add(item);
         }
         Add(new NavigationViewItem { Content = "Add sync preset…", Tag = "newpreset", Icon = new FontIcon { Glyph = "" } });
@@ -137,6 +146,100 @@ public sealed partial class MainWindow : Window
             if (again != null && !ReferenceEquals(Nav.SelectedItem, again)) { _suppressNav = true; Nav.SelectedItem = again; _suppressNav = false; }
         }
         ApplySectionVisibility();
+    }
+
+    // ---------- sidebar: sync buttons ----------
+
+    private const string SyncGlyph = "";
+
+    /// <summary>A small icon button in the Library header's + style. The tooltip sits on a wrapper so it still shows when the button is greyed out.</summary>
+    private static (Border Wrapper, Button Button) SidebarIconButton(UIElement icon, string tooltip, bool enabled, string automationName)
+    {
+        var button = new Button
+        {
+            Padding = new Thickness(7, 5, 7, 5),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = enabled,
+            Content = icon,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, automationName);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(button, tooltip);
+        var wrapper = new Border
+        {
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = button,
+        };
+        ToolTipService.SetToolTip(wrapper, tooltip);
+        return (wrapper, button);
+    }
+
+    /// <summary>The sync icon, turning while <paramref name="spinning"/>.</summary>
+    private static FontIcon SyncIcon(bool spinning)
+    {
+        var icon = new FontIcon { Glyph = SyncGlyph, FontSize = 12 };
+        if (!spinning) return icon;
+        icon.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        var rotate = new Microsoft.UI.Xaml.Media.RotateTransform();
+        icon.RenderTransform = rotate;
+        var spin = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 0, To = 360, Duration = TimeSpan.FromSeconds(1.2),
+            RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(spin, rotate);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(spin, "Angle");
+        var story = new Microsoft.UI.Xaml.Media.Animation.Storyboard { Children = { spin } };
+        icon.Loaded += (_, _) => story.Begin();
+        icon.Unloaded += (_, _) => story.Stop();
+        return icon;
+    }
+
+    /// <summary>"Sync all devices" next to the Devices heading: every connected preset, one after another.</summary>
+    private Border SyncAllButton()
+    {
+        var running = SyncActions.SyncAllRunning;
+        var busy = App.Sync.SyncingPresetId != null;
+        var connected = SyncActions.ConnectedPresets().Count;
+        var tooltip = running ? "Syncing all devices…"
+            : busy ? "Sync all devices (wait for the current sync to finish)"
+            : connected == 0 ? (App.Sync.Presets.Count == 0 ? "Sync all devices (add a sync preset first)" : "Sync all devices (no device with a sync preset is connected)")
+            : "Sync all devices";
+        // While running it stays clickable-looking but ignores clicks, so the spinning icon isn't greyed out.
+        var (wrapper, button) = SidebarIconButton(SyncIcon(running), tooltip, enabled: running || (!busy && connected > 0), "Sync all devices");
+        button.Click += (_, _) => { if (!SyncActions.SyncAllRunning) _ = SyncActions.SyncAllAsync(Content.XamlRoot); };
+        return wrapper;
+    }
+
+    /// <summary>A sync button on the right of a connected device's row: shown on hover, and always while that device syncs.</summary>
+    private void AddRowSyncButton(NavigationViewItem item, Grid row, Sync.Models.Preset preset, bool syncing)
+    {
+        var busy = App.Sync.SyncingPresetId != null || SyncActions.SyncAllRunning;
+        var tooltip = syncing ? $"Syncing {preset.Name}…" : busy ? $"Sync {preset.Name} (wait for the current sync to finish)" : $"Sync {preset.Name}";
+        var (wrapper, button) = SidebarIconButton(SyncIcon(syncing), tooltip, enabled: syncing || !busy, $"Sync {preset.Name}");
+        wrapper.Margin = new Thickness(0, 0, -6, 0);
+        wrapper.Opacity = syncing ? 1 : 0;
+        var id = preset.Id;
+        button.Click += async (_, _) =>
+        {
+            if (App.Sync.SyncingPresetId != null || SyncActions.SyncAllRunning) return; // already syncing: do nothing
+            if (App.Sync.Store.GetPreset(id) is not { } p) return;
+            button.IsEnabled = false;
+            var start = await SyncActions.StartAsync(Content.XamlRoot, p);
+            if (start.Session == null) button.IsEnabled = true; // nothing started (up to date, no space, cancelled)
+        };
+        if (!syncing)
+        {
+            item.PointerEntered += (_, _) => wrapper.Opacity = 1;
+            item.PointerExited += (_, _) => wrapper.Opacity = 0;
+            item.PointerCanceled += (_, _) => wrapper.Opacity = 0;
+            button.GotFocus += (_, _) => wrapper.Opacity = 1; // keyboard users can still find it
+            button.LostFocus += (_, _) => wrapper.Opacity = 0;
+        }
+        row.Children.Add(wrapper);
     }
 
     // ---------- sidebar: collapsible sections ----------
