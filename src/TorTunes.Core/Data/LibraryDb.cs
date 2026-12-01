@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 8;
+    private const int SchemaVersion = 9;
 
     public string FilePath { get; }
     private readonly string _connectionString;
@@ -217,6 +217,22 @@ public sealed class LibraryDb
             var tracks = c.Query<Models.Track>("SELECT id, artist, album_artist, album FROM tracks", transaction: tx).AsList();
             GroupIds.Assign(c, tx, tracks);
             c.Execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_tracks_uid ON tracks(uid);", transaction: tx);
+            c.Execute("PRAGMA user_version = 8;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 9)
+        {
+            // Favorites (database only, never tags), by stable id. Un-favorites stay as favorite = 0 so removals sync.
+            using var tx = c.BeginTransaction();
+            c.Execute("""
+                CREATE TABLE IF NOT EXISTS favorites (
+                    type           TEXT NOT NULL,
+                    uid            TEXT NOT NULL,
+                    favorite       INTEGER NOT NULL,
+                    changed_ticks  INTEGER NOT NULL,
+                    PRIMARY KEY (type, uid)
+                );
+                """, transaction: tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }
