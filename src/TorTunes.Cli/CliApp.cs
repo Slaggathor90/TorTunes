@@ -27,6 +27,7 @@ public static class CliApp
               --max-bits 16|24        Max bit depth (default 24)
               --max-rate <hz>         Max sample rate: 44100, 48000, 88200, 96000 (default 96000)
               --cover-resize <px>     Resize cover art in copies to at most this size
+              --no-player-files       Don't write the JM21 player files (library.json, covers, favorites)
           preset remove <name>        Delete a preset (files on the destination are left alone)
 
         Library:
@@ -177,6 +178,7 @@ public static class CliApp
                 preset.Destination = VolumeInfo.ForFolder(dest, preferVolume: args.Remove("--volume"));
                 preset.TargetSubfolder = TakeOption(args, "--subfolder") ?? preset.TargetSubfolder;
                 if (args.Remove("--all")) preset.Selection.All = true;
+                if (args.Remove("--no-player-files")) preset.WritePlayerFiles = false;
                 while (TakeOption(args, "--artist") is { } a) preset.Selection.Artists.Add(a);
                 while (TakeOption(args, "--album") is { } al)
                 {

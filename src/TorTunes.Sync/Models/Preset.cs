@@ -17,6 +17,11 @@ public sealed class Preset
     public int CoverMaxPx { get; set; } = 500;
     public string NamingPattern { get; set; } = PathNaming.DefaultPattern;
     public bool ExportPlaylists { get; set; } = true;
+    /// <summary>
+    /// Write the TorTunes for JM21 player files on each sync (SPEC §7.6): waveforms, album covers, favorites.json and
+    /// library.json in {target}/.tortunes/. Off: only the songs and playlists are synced.
+    /// </summary>
+    public bool WritePlayerFiles { get; set; } = true;
 }
 
 public enum CoverMode { KeepAsIs, Resize }

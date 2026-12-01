@@ -1008,4 +1008,46 @@ public class SyncEngineTests : IDisposable
         Assert.True(r.Cancelled);
         Assert.False(File.Exists(LibraryFile));
     }
+
+    // ---------- preset option (JM21 step 8) ----------
+
+    [Fact]
+    public void Player_files_are_on_by_default_including_for_presets_saved_before_the_option()
+    {
+        Assert.True(new Preset().WritePlayerFiles);
+        var old = System.Text.Json.JsonSerializer.Deserialize<Preset>("""{ "Name": "Old" }""", SyncStore.Json)!;
+        Assert.True(old.WritePlayerFiles);
+    }
+
+    [Fact]
+    public async Task With_player_files_off_only_the_songs_are_synced()
+    {
+        _preset.WritePlayerFiles = false;
+        new FavoritesRepository(_db).Set(FavoriteType.Track, _tracks.GetByPath(Cd)!.Uid, true);
+        WriteCardFavorites(("track", _tracks.GetByPath(Mp3)!.Uid, true, DateTime.UtcNow));
+        var cardFavorites = File.ReadAllText(FavoritesFile);
+
+        var plan = Plan();
+        Assert.Empty(plan.Covers);
+        Assert.False(plan.FavoritesNeedSync);
+        Assert.False(plan.LibraryNeedsWrite);
+        var r = await Sync();
+        Assert.Equal(4, r.Added);
+        Assert.False(File.Exists(LibraryFile));
+        Assert.False(Directory.Exists(Path.Combine(Target, ".tortunes", "covers")));
+        Assert.Equal(cardFavorites, File.ReadAllText(FavoritesFile)); // neither read nor written
+        Assert.False(new FavoritesRepository(_db).IsFavorite(FavoriteType.Track, _tracks.GetByPath(Mp3)!.Uid));
+        Assert.Null(new WaveformRepository(_db).Get(_tracks.GetByPath(Cd)!.AudioHash));
+        Assert.False(Plan().HasChanges);
+    }
+
+    [Fact]
+    public async Task Turning_player_files_off_leaves_existing_covers_alone()
+    {
+        await Sync();
+        _preset.WritePlayerFiles = false;
+        Assert.False(Plan().HasChanges);
+        await Engine().RunAsync(Plan());
+        Assert.True(File.Exists(CoverFile(_tracks.GetByPath(Cd)!.AlbumUid)));
+    }
 }

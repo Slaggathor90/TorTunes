@@ -208,9 +208,11 @@ public static class SyncPlanner
         }
 
         var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
-        var covers = PlanCovers(items, manifest, snap);
-        var favoritesNeedSync = favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
-        var libraryNeedsWrite = PlayerFiles.LibraryNeedsWrite(target, manifest);
+        // JM21 player files (SPEC §7.6), only when the preset writes them.
+        var player = preset.WritePlayerFiles;
+        var covers = player ? PlanCovers(items, manifest, snap) : [];
+        var favoritesNeedSync = player && favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
+        var libraryNeedsWrite = player && PlayerFiles.LibraryNeedsWrite(target, manifest);
 
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
         return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, FavoritesNeedSync = favoritesNeedSync, LibraryNeedsWrite = libraryNeedsWrite, Manifest = manifest, FreeBytes = free, TotalBytes = total };

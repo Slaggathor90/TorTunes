@@ -110,12 +110,13 @@ public sealed class SyncEngine
         try
         {
             CleanupTempFiles(target, Log);
+            var player = preset.WritePlayerFiles; // steps for the JM21 player files (SPEC §7.6)
 
             // Favorites hearted on the JM21 come back first (the one thing that does), so the end can write the merge.
-            favoritesFromCard = MergeCardFavorites(target, Log, out favoritesFileBroken);
+            if (player) favoritesFromCard = MergeCardFavorites(target, Log, out favoritesFileBroken);
 
             // Waveforms for the player, in the background alongside everything else (they only read masters).
-            var waveformTask = Task.Run(() => CalculateWaveformsAsync(plan, Log, ct), CancellationToken.None);
+            var waveformTask = player ? Task.Run(() => CalculateWaveformsAsync(plan, Log, ct), CancellationToken.None) : Task.CompletedTask;
 
             // 1. Deletes first: frees space before anything is written.
             foreach (var item in todo.Where(i => i.Action == PlanAction.Delete))
@@ -259,16 +260,16 @@ public sealed class SyncEngine
                 playlistsDone = SyncPlaylists(plan, manifest, ref failed, Log);
 
             // 5. Album covers for the player.
-            if (!cancelled && !(cancelled = ct.IsCancellationRequested))
+            if (player && !cancelled && !(cancelled = ct.IsCancellationRequested))
                 coversDone = SyncCovers(plan, manifest, ref failed, Log, ct);
 
             await waveformTask;
 
             // 6. All favorites back to the card (also after a cancel: they don't depend on the songs).
-            if (!favoritesFileBroken) WriteCardFavorites(target, Log);
+            if (player && !favoritesFileBroken) WriteCardFavorites(target, Log);
 
             // 7. library.json last, from what is actually on the card, so the player never sees a half-finished sync.
-            if (!cancelled && !(cancelled = ct.IsCancellationRequested))
+            if (player && !cancelled && !(cancelled = ct.IsCancellationRequested))
                 failed += WriteLibrary(plan, manifest, Log) ? 0 : 1;
         }
         finally
