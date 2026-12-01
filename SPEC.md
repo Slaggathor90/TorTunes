@@ -14,7 +14,7 @@
 
 - Streaming services, Apple Music integration
 - Syncing over USB/MTP directly to an Android player (sync to the SD card through a card reader, or to a folder)
-- Two-way sync (the destination never changes the library)
+- Two-way sync. The destination never changes the library, with one exception: **favorites** come back from the card (§7.6). Favorites live only in the database, never in tags, so masters stay untouched.
 - macOS/Linux
 
 ## 3. Core concepts
@@ -109,6 +109,7 @@ Several presets can exist; each has its own manifest.
 - **Audio hash:** for FLAC, the STREAMINFO MD5 of the decoded audio; for other formats, a hash of the audio data with tag blocks excluded. Tag edits therefore never change the audio hash.
 - **Safety rules:**
   - The engine only deletes files listed in its own manifest. Files it didn't create are never touched, even if they sit in the target folder.
+  - Player files: the engine writes and owns `{target}/.tortunes/library.json` and `{target}/.tortunes/covers/` (covers are manifest entries like songs). It reads and writes `{target}/.tortunes/favorites.json`, which is shared with the JM21 app and is **never deleted** by sync.
   - Writes go to a temp file on the destination, then rename, so an interrupted sync never leaves half-written tracks.
   - Exception: a **tag-only update** edits the copy's tags in place (a few KB instead of the whole file). Its manifest entry is marked "being edited" first; if the edit is interrupted, the next sync re-creates that copy.
   - The manifest is updated after every completed file. Interrupted syncs resume cleanly.
@@ -119,7 +120,20 @@ Several presets can exist; each has its own manifest.
 ### 7.5 Manifest
 
 - Stored in the app's DB **and** as a copy on the destination at `{target}/.tortunes/manifest.json`, so the master↔copy links survive reinstalling the app or plugging the card into another PC (re-matched by library-relative path).
-- Per entry: destination relative path, master library-relative path, master audio hash, master tag hash, profile hash, action (copied/converted), output codec/bit depth/sample rate, output size, synced-at time.
+- Per entry: destination relative path, master library-relative path, master audio hash, master tag hash, profile hash, action (copied/converted), output codec/bit depth/sample rate, output size, synced-at time, first-synced time (when the song was first copied to this destination; kept through tag updates, re-encodes, repairs and moves). Covers are entries too (kind `Cover`).
+
+### 7.6 JM21 player files and favorites
+
+The exact formats are in `SYNC-FORMAT.md`, the contract with the TorTunes for JM21 Android app. Follow it to the letter; don't change it without asking Tor.
+
+- Tracks, albums, artists and playlists have stable IDs (`t_…`, `al_…`, `ar_…`, `pl_…`) stored in the database. They survive rescans, tag edits, re-conversions, and album or artist renames made in the tag editor.
+- Per preset, the checkbox **"Write JM21 player files"** (on by default). When on, each sync also:
+  - calculates a 120-value waveform per song (cached by audio hash; a failure gives an empty waveform, never a failed sync),
+  - writes a 600×600 cover per album to `.tortunes/covers/<albumId>.jpg` (rewritten only when the cover changes; covers of albums no longer on the card are removed),
+  - **favorites:** at the start, merges `.tortunes/favorites.json` into the database (per item, newer change wins; on a tie the desktop wins; un-favorites are kept so removals sync); at the end, writes all the library's favorites back (temp file + rename). A missing or broken file is logged and skipped,
+  - writes `.tortunes/library.json` last, from what is actually on the card per the manifest (temp file + rename).
+- **Favorites are the one thing that comes back from the card.** They live only in the database, never in tags or files in the library.
+- Dry runs write nothing.
 
 ## 8. Device view
 
