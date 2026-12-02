@@ -1,0 +1,117 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using TorTunes.App.Services;
+using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
+
+namespace TorTunes.App.Views;
+
+/// <summary>
+/// One song in the album's song list: its number, artist and title, editable in place. Remembers which of those
+/// you typed in, so only those override the album fields above (and the "feat." option leaves them alone).
+/// </summary>
+public sealed partial class SongRow : ObservableObject
+{
+    private bool _quiet;
+    private readonly bool _ready;
+
+    public SongRow(Track track, bool moveFeatured)
+    {
+        Track = track;
+        _quiet = true;
+        Number = track.TrackNo > 0 ? track.TrackNo.ToString("00") : "";
+        _quiet = false;
+        SetFeaturing(moveFeatured);
+        _ready = true;
+    }
+
+    public Track Track { get; }
+
+    [ObservableProperty] public partial string Number { get; set; } = "";
+    [ObservableProperty] public partial string Artist { get; set; } = "";
+    [ObservableProperty] public partial string Title { get; set; } = "";
+
+    public bool NumberTyped { get; private set; }
+    public bool ArtistTyped { get; private set; }
+    public bool TitleTyped { get; private set; }
+
+    partial void OnNumberChanged(string value) { if (_ready && !_quiet) NumberTyped = true; }
+    partial void OnArtistChanged(string value) { if (_ready && !_quiet) ArtistTyped = true; }
+    partial void OnTitleChanged(string value) { if (_ready && !_quiet) TitleTyped = true; }
+
+    public string Time => Format.Time(Track.Duration);
+    public string FileName => Path.GetFileName(Track.Path);
+    public string FilePath => Track.Path;
+
+    /// <summary>Shows the artist and title with "feat." artists moved into the title, or as they are. Typed cells stay.</summary>
+    public void SetFeaturing(bool on)
+    {
+        var artist = Track.Artist ?? "";
+        var title = Track.Title ?? "";
+        var (a, t) = on ? Featuring.MoveToTitle(artist, title) : (artist, title);
+        _quiet = true;
+        try
+        {
+            if (!ArtistTyped) Artist = a;
+            if (!TitleTyped) Title = t;
+        }
+        finally { _quiet = false; }
+    }
+
+    /// <summary>
+    /// Folds what was typed in this row into <paramref name="c"/> (the album-wide changes for this song). Typed cells
+    /// win over the album fields; a typed value that matches the file is no change.
+    /// </summary>
+    public void ApplyTo(TagChanges c)
+    {
+        if (ArtistTyped) c.Artist = Artist.Trim() == (Track.Artist ?? "") ? null : Artist.Trim();
+        if (TitleTyped) c.Title = Title.Trim() == (Track.Title ?? "") ? null : Title.Trim();
+        if (NumberTyped)
+        {
+            var n = int.TryParse(Number.Trim(), out var v) ? v : 0;
+            c.TrackNo = n == Track.TrackNo ? null : n;
+        }
+    }
+}
+
+/// <summary>
+/// The songs of one album as a small editable grid: change track numbers, artists and titles one by one without
+/// Look Up Online. Hover shows the full text; right-click shows the file in File Explorer.
+/// </summary>
+public sealed partial class SongListPanel : UserControl
+{
+    private List<SongRow> _rows = [];
+
+    public SongListPanel() => InitializeComponent();
+
+    /// <summary>The rows, in the order the songs were loaded.</summary>
+    public IReadOnlyList<SongRow> Rows => _rows;
+
+    public void Load(IReadOnlyList<Track> tracks, bool moveFeatured)
+    {
+        _rows = tracks.Select(t => new SongRow(t, moveFeatured)).ToList();
+        List.ItemsSource = _rows;
+    }
+
+    public void SetFeaturing(bool on)
+    {
+        foreach (var r in _rows) r.SetFeaturing(on);
+    }
+
+    /// <summary>Track numbers: digits only.</summary>
+    private void Number_BeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) =>
+        args.Cancel = !args.NewText.All(char.IsAsciiDigit);
+
+    private void Row_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: SongRow row } el) return;
+        var menu = new MenuFlyout();
+        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "", () =>
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{row.FilePath}\"")));
+        if (e.TryGetPosition(el, out var at)) menu.ShowAt(el, at);
+        else menu.ShowAt(el);
+        e.Handled = true;
+    }
+}

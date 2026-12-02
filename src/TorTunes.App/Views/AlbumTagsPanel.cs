@@ -48,6 +48,7 @@ public sealed partial class AlbumTagsPanel : UserControl
 
     private readonly ListView _albumList = new() { Width = 200, SelectionMode = ListViewSelectionMode.Single };
     private readonly TagEditorPanel _editor = new();
+    private readonly SongListPanel _songs = new();
     private readonly TextBlock _note = new() { FontSize = 12, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private List<AlbumGroup> _albums = [];
     private int _album = -1;
@@ -81,10 +82,16 @@ public sealed partial class AlbumTagsPanel : UserControl
         var right = new Grid { RowSpacing = 16 };
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.SizeChanged += (_, e) => _albumList.Height = e.NewSize.Height;
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
         right.Children.Add(_editor);
+
+        // The album's songs, one by one, under the album fields (only when there's more than one song).
+        _editor.MoveFeaturedChanged += () => _songs.SetFeaturing(_editor.MoveFeatured);
+        Grid.SetRow(_songs, 1);
+        right.Children.Add(_songs);
 
         var lookUp = new Button { Content = Labelled("", "Look Up Online…") };
         lookUp.Click += (_, _) =>
@@ -96,7 +103,7 @@ public sealed partial class AlbumTagsPanel : UserControl
         var footer = new Grid();
         footer.Children.Add(lookUp);
         footer.Children.Add(_note);
-        Grid.SetRow(footer, 1);
+        Grid.SetRow(footer, 2);
         right.Children.Add(footer);
         Content = grid;
     }
@@ -136,6 +143,7 @@ public sealed partial class AlbumTagsPanel : UserControl
                 if (newArtist != artist) c.Artist = newArtist;
                 if (newTitle != title) c.Title = newTitle;
             }
+            if (i < _songs.Rows.Count) _songs.Rows[i].ApplyTo(c);
             if (!c.IsEmpty) a.Add(a.Sources[i], c);
         }
         RefreshAlbumList();
@@ -191,7 +199,10 @@ public sealed partial class AlbumTagsPanel : UserControl
     {
         _album = index;
         var a = _albums[index];
-        _editor.Load(a.Current, a.PendingCover);
+        var current = a.Current;
+        _editor.Load(current, a.PendingCover);
+        _songs.Load(current, _editor.MoveFeatured);
+        _songs.Visibility = current.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         _suppressAlbumChange = true;
         _albumList.SelectedIndex = index;
         _suppressAlbumChange = false;

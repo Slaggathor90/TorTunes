@@ -42,9 +42,14 @@ public sealed partial class TagEditorPanel : UserControl
     /// <summary>Also move "feat." credits from each song's artist into its title.</summary>
     public bool MoveFeatured => FeatCheck.Visibility == Visibility.Visible && FeatCheck.IsChecked == true;
 
+    /// <summary>The "feat." checkbox was ticked or unticked.</summary>
+    public event Action? MoveFeaturedChanged;
+
     public TagEditorPanel()
     {
         InitializeComponent();
+        FeatCheck.Checked += (_, _) => MoveFeaturedChanged?.Invoke();
+        FeatCheck.Unchecked += (_, _) => MoveFeaturedChanged?.Invoke();
         FolderCoverCheck.IsChecked = App.Settings.WriteFolderCover;
         FieldDef Text(TextBox b, Func<Track, string> get, bool number = false) =>
             new(b, () => b.Text, s => b.Text = s, s => b.PlaceholderText = s, get, number);
