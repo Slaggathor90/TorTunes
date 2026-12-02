@@ -81,7 +81,7 @@
                                          Style="{StaticResource CellBox}" PlaceholderText="–" />
                                 <TextBox Grid.Column="2" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(Title), Mode=OneWay}"
-                                         Style="{StaticResource CellBox}" PlaceholderText="–" />
+                                         Style="{StaticResource CellBox}" PlaceholderText="–" Loaded="Title_Loaded" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind Time}" Style="{StaticResource Cell}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Grid.Column="4" Text="{x:Bind FileName}" Style="{StaticResource Cell}"

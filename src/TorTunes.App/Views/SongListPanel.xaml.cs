@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -100,6 +100,42 @@ public sealed partial class SongListPanel : UserControl
         foreach (var r in _rows) r.SetFeaturing(on);
     }
 
+    private const string AddedTag = "tortunes-copy";
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase, object> Hooked = new();
+
+    /// <summary>
+    /// The title box keeps its own Cut/Copy/Paste menu (for editing), with "Copy title" and "Copy file name" added,
+    /// so the whole title can be copied without selecting it first.
+    /// </summary>
+    private void Title_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox { ContextFlyout: TextCommandBarFlyout flyout } || Hooked.TryGetValue(flyout, out _)) return;
+        Hooked.Add(flyout, new object());
+        flyout.Opening += (_, _) =>
+        {
+            foreach (var old in flyout.SecondaryCommands.OfType<AppBarButton>().Where(b => AddedTag.Equals(b.Tag)).ToList())
+                flyout.SecondaryCommands.Remove(old);
+            // The menu may be shared by several boxes: its target says which row was right-clicked.
+            if ((flyout.Target as FrameworkElement)?.DataContext is not SongRow row) return;
+            flyout.SecondaryCommands.Add(CopyButton("Copy title", row.Title));
+            flyout.SecondaryCommands.Add(CopyButton("Copy file name", row.FileName));
+        };
+    }
+
+    private static AppBarButton CopyButton(string label, string text)
+    {
+        var b = new AppBarButton { Label = label, Tag = AddedTag, Icon = new FontIcon { Glyph = "î£ˆ" } };
+        b.Click += (_, _) => CopyText(text);
+        return b;
+    }
+
+    private static void CopyText(string text)
+    {
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(text ?? "");
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+    }
+
     /// <summary>Track numbers: digits only.</summary>
     private void Number_BeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) =>
         args.Cancel = !args.NewText.All(char.IsAsciiDigit);
@@ -108,7 +144,10 @@ public sealed partial class SongListPanel : UserControl
     {
         if (sender is not FrameworkElement { DataContext: SongRow row } el) return;
         var menu = new MenuFlyout();
-        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "", () =>
+        menu.Items.Add(TrackMenu.Item("Copy title", "î£ˆ", () => CopyText(row.Title)));
+        menu.Items.Add(TrackMenu.Item("Copy file name", "î£ˆ", () => CopyText(row.FileName)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "î ¸", () =>
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{row.FilePath}\"")));
         if (e.TryGetPosition(el, out var at)) menu.ShowAt(el, at);
         else menu.ShowAt(el);
