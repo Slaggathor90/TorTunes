@@ -118,6 +118,10 @@ public sealed partial class TrackRow : ObservableObject
     public string OriginalTitle => File == null ? "" : File.DisplayTitle;
     public string OriginalTime => File == null ? "" : Format.Time(File.Duration);
     public string FileName => File == null ? "" : System.IO.Path.GetFileName(File.Path);
+    public string FilePath => File?.Path ?? "";
+
+    /// <summary>Hover text for a cell: the full text, or no tooltip at all when the cell is empty.</summary>
+    public static object? Tip(string text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
     /// <summary>Red when the file's current title doesn't match the new one (or the file has no track).</summary>
     public Brush OriginalTitleBrush => File != null && (ReleaseTrack == null || !LookupText.SameTitle(File.Title, Title)) ? Warn : Normal;
@@ -134,6 +138,7 @@ public sealed partial class TrackRow : ObservableObject
         OnPropertyChanged(nameof(HasFile));
         OnPropertyChanged(nameof(OriginalTime));
         OnPropertyChanged(nameof(FileName));
+        OnPropertyChanged(nameof(FilePath));
     }
 
     private void Notify()

@@ -312,7 +312,7 @@
                     </ListView.Resources>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:TrackRow">
-                            <Grid ColumnSpacing="4">
+                            <Grid ColumnSpacing="4" Background="Transparent" ContextRequested="Row_ContextRequested">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="32" />
                                     <ColumnDefinition Width="48" />
@@ -333,15 +333,21 @@
                                          Text="{x:Bind Disc, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource CellBox}" InputScope="Number" />
                                 <TextBox Grid.Column="3" Text="{x:Bind Artist, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(Artist), Mode=OneWay}"
                                          Style="{StaticResource CellBox}" PlaceholderText="–" />
                                 <TextBox Grid.Column="4" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(Title), Mode=OneWay}"
                                          Style="{StaticResource CellBox}" PlaceholderText="–" />
-                                <TextBlock Grid.Column="5" Text="{x:Bind NewTime}" Style="{StaticResource Cell}" />
+                                <TextBlock Grid.Column="5" Text="{x:Bind NewTime}" Style="{StaticResource Cell}"
+                                           ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(NewTime)}" />
                                 <TextBlock Grid.Column="7" Text="{x:Bind OriginalTitle, Mode=OneWay}" Foreground="{x:Bind OriginalTitleBrush, Mode=OneWay}"
+                                           ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(OriginalTitle), Mode=OneWay}"
                                            Style="{StaticResource Cell}" />
                                 <TextBlock Grid.Column="8" Text="{x:Bind OriginalTime, Mode=OneWay}" Foreground="{x:Bind OriginalTimeBrush, Mode=OneWay}"
+                                           ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(OriginalTime), Mode=OneWay}"
                                            Style="{StaticResource Cell}" />
                                 <TextBlock Grid.Column="9" Text="{x:Bind FileName, Mode=OneWay}" Style="{StaticResource Cell}"
+                                           ToolTipService.ToolTip="{x:Bind local:TrackRow.Tip(FilePath), Mode=OneWay}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Grid>
                         </DataTemplate>

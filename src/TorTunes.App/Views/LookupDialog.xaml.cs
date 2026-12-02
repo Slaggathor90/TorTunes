@@ -552,6 +552,18 @@ public sealed partial class LookupDialog : ContentDialog
 
     private void Tracks_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMoveButtons();
 
+    /// <summary>Right-click a row with a file: offer to show that file in File Explorer.</summary>
+    private void Row_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: TrackRow { File: { } file } } row) return;
+        var menu = new MenuFlyout();
+        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "", () =>
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file.Path}\"")));
+        if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, at);
+        else menu.ShowAt(row);
+        e.Handled = true;
+    }
+
     private void UpdateMoveButtons()
     {
         var i = TrackList.SelectedIndex;
