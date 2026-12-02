@@ -42,6 +42,9 @@ public sealed partial class TagEditorPanel : UserControl
     /// <summary>Also move "feat." credits from each song's artist into its title.</summary>
     public bool MoveFeatured => FeatCheck.Visibility == Visibility.Visible && FeatCheck.IsChecked == true;
 
+    /// <summary>Puts a control under the art well and its checkbox.</summary>
+    public void AddUnderArt(UIElement element) => ArtExtras.Children.Add(element);
+
     /// <summary>The "feat." checkbox was ticked or unticked.</summary>
     public event Action? MoveFeaturedChanged;
 

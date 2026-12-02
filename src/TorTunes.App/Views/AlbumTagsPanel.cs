@@ -100,8 +100,9 @@ public sealed partial class AlbumTagsPanel : UserControl
             Save();
             LookUpClicked?.Invoke();
         };
+        lookUp.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _editor.AddUnderArt(lookUp);
         var footer = new Grid();
-        footer.Children.Add(lookUp);
         footer.Children.Add(_note);
         Grid.SetRow(footer, 2);
         right.Children.Add(footer);

@@ -31,6 +31,8 @@
             </StackPanel>
             <TextBlock x:Name="ArtInfo" FontSize="11" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <CheckBox x:Name="FolderCoverCheck" Content="Also save cover.jpg in the album folder" FontSize="12" />
+            <!-- Extra buttons the owner puts under the art (Look Up Online). -->
+            <StackPanel x:Name="ArtExtras" Spacing="8" Margin="0,8,0,0" />
         </StackPanel>
 
         <!-- Fields -->
