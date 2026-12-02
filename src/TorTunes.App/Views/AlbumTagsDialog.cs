@@ -31,7 +31,8 @@ public sealed partial class AlbumTagsDialog : ContentDialog
         var wide = _tags.AlbumCount > 1;
         _tags.Width = wide ? 984 : 760;
         Resources["ContentDialogMaxWidth"] = 1044d;
-        Content = new ScrollViewer { Content = _tags, MaxHeight = 680 };
+        _tags.MaxHeight = 680;
+        Content = _tags; // the album list and the editor each scroll by themselves
 
         _tags.LookUpClicked += () =>
         {

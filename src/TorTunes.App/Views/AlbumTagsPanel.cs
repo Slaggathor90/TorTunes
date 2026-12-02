@@ -70,6 +70,7 @@ public sealed partial class AlbumTagsPanel : UserControl
 
     public AlbumTagsPanel()
     {
+        MaxHeight = 620; // the panel scrolls inside itself, so its dialog never needs to
         var grid = new Grid { ColumnSpacing = 24 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -77,15 +78,17 @@ public sealed partial class AlbumTagsPanel : UserControl
         _albumList.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(_albumList);
 
-        // Right side: the editor with the Look Up Online row under it. The album list is kept exactly as tall as this
-        // (and scrolls by itself), so a long list of albums never pushes the button out of view.
-        var right = new Grid { RowSpacing = 16 };
+        // Right side: the editor and the songs, scrolling by themselves. The album list on the left stays where it is
+        // and scrolls on its own when there are many albums. It's as tall as the right side, up to the panel's height.
+        var right = new Grid { RowSpacing = 16, Padding = new Thickness(0, 0, 16, 0) };
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        right.SizeChanged += (_, e) => _albumList.Height = e.NewSize.Height;
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(right);
+        _albumList.Height = 0;
+        right.SizeChanged += (_, e) => _albumList.Height = Math.Min(e.NewSize.Height, MaxHeight);
+        var rightScroll = new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetColumn(rightScroll, 1);
+        grid.Children.Add(rightScroll);
         right.Children.Add(_editor);
 
         // The album's songs, one by one, under the album fields (only when there's more than one song).
