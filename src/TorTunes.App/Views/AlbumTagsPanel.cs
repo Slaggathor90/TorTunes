@@ -89,7 +89,16 @@ public sealed partial class AlbumTagsPanel : UserControl
     public AlbumTagsPanel()
     {
         MaxHeight = 620; // the panel scrolls inside itself, so its dialog never needs to
-        var grid = new Grid { ColumnSpacing = 24 };
+        var grid = _grid = new Grid { ColumnSpacing = 24 };
+        // ...and it shrinks to what fits in the dialog, so the bottom of the album list is never hidden.
+        Loaded += (_, _) =>
+        {
+            XamlRoot.Changed += XamlRoot_Changed;
+            FitSoon();
+        };
+        Unloaded += (_, _) => { if (XamlRoot != null) XamlRoot.Changed -= XamlRoot_Changed; };
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => FitSoon());
+        RegisterPropertyChangedCallback(MaxHeightProperty, (_, _) => ApplyHeight());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _albumList.SelectionChanged += AlbumList_SelectionChanged;
@@ -118,7 +127,11 @@ public sealed partial class AlbumTagsPanel : UserControl
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _albumList.Height = 0;
-        right.SizeChanged += (_, e) => _albumList.Height = Math.Min(e.NewSize.Height, MaxHeight);
+        right.SizeChanged += (_, e) =>
+        {
+            _rightHeight = e.NewSize.Height;
+            ApplyHeight();
+        };
         var rightScroll = new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetColumn(rightScroll, 1);
         grid.Children.Add(rightScroll);
@@ -242,6 +255,68 @@ public sealed partial class AlbumTagsPanel : UserControl
         }
         SelectionChanged?.Invoke();
     }
+
+    // ---------------- height ----------------
+
+    private readonly Grid _grid;
+    private double _rightHeight;
+    private double _fitHeight = double.PositiveInfinity;   // what fits in the dialog
+    private ScrollViewer? _dialogScroller;
+
+    /// <summary>The panel's height limit: its MaxHeight, or less when the dialog has less room.</summary>
+    private double HeightCap => Math.Min(MaxHeight, _fitHeight);
+
+    private void ApplyHeight()
+    {
+        _grid.MaxHeight = HeightCap;
+        _albumList.Height = Math.Min(_rightHeight, HeightCap);
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => FitSoon();
+
+    private void FitSoon() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FitToDialog);
+
+    /// <summary>
+    /// Works out how tall the panel can be without being cut off: the dialog's largest height (its limit, or the
+    /// window if that's smaller), minus its title and buttons, minus whatever sits above the panel. This doesn't depend
+    /// on how tall the panel is now, so the panel can still grow when an album has more songs.
+    /// </summary>
+    private void FitToDialog()
+    {
+        if (XamlRoot is null || Visibility != Visibility.Visible || !IsLoaded) return;
+        double fit = double.PositiveInfinity;
+        ScrollViewer? content = null;
+        Border? dialog = null;
+        for (var p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this); p != null; p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(p))
+        {
+            if (p is ScrollViewer sv)
+            {
+                if (sv.Name == "ContentScrollViewer") content = sv;      // the dialog's own scrolling area
+                else if (!double.IsInfinity(sv.MaxHeight)) fit = Math.Min(fit, sv.MaxHeight - TopIn(sv));
+            }
+            else if (p is Border { Name: "BackgroundElement" } b) { dialog = b; break; }  // the dialog's box
+        }
+        if (content != null && dialog != null && content.ActualHeight > 0)
+        {
+            if (!ReferenceEquals(content, _dialogScroller))
+            {
+                _dialogScroller = content;
+                content.SizeChanged += (_, _) => FitToDialog();
+            }
+            var chrome = dialog.ActualHeight - content.ActualHeight;   // title, buttons, padding
+            var tallest = Math.Min(dialog.MaxHeight, XamlRoot.Size.Height);
+            fit = Math.Min(fit, tallest - chrome - TopIn(content));
+        }
+        var next = double.IsInfinity(fit) ? fit : Math.Max(240, Math.Floor(fit) - 2);
+        if (next == _fitHeight) return;
+        _fitHeight = next;
+        ApplyHeight();
+    }
+
+    /// <summary>How far down this panel starts inside the scroll area's content.</summary>
+    private double TopIn(ScrollViewer sv) => TransformToVisual(sv).TransformPoint(default).Y + sv.VerticalOffset;
+
+    // ---------------- album list scroll position ----------------
 
     private ScrollViewer? _albumScroller;
     private double _albumOffset;      // where the album list was scrolled to
