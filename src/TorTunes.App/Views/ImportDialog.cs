@@ -51,7 +51,10 @@ public sealed partial class ImportDialog : ContentDialog
     private readonly HyperlinkButton _addMore = new() { Content = "Add more folders…", Padding = new Thickness(0), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
 
     // Step 2: tags
-    private readonly AlbumTagsPanel _tags = new() { Visibility = Visibility.Collapsed };
+    private readonly AlbumTagsPanel _tags = new() { Visibility = Visibility.Collapsed, Selectable = true };
+
+    /// <summary>The songs to import: those read from the sources, minus removed albums and unticked songs.</summary>
+    private List<Track> Chosen => _tags.IncludedTracks;
 
     // Step 3: options
     private readonly StackPanel _optionsPanel = new() { Spacing = 20, Visibility = Visibility.Collapsed };
@@ -112,7 +115,8 @@ public sealed partial class ImportDialog : ContentDialog
         _sourcePanel.Children.Add(Stack(2, _sourceText, _sourceDetail, _addMore));
 
         // ---- step 2: tags ----
-        _tags.Note = "Source files are never modified.";
+        _tags.Note = "Source files are never modified. Right-click an album to leave it out.";
+        _tags.SelectionChanged += () => { if (_step == Step.Tags) IsPrimaryButtonEnabled = Chosen.Count > 0; };
         _tags.LookUpClicked += () =>
         {
             PendingLookup = _tags.CurrentTracks;
@@ -219,7 +223,7 @@ public sealed partial class ImportDialog : ContentDialog
             case Step.Tags:
                 PrimaryButtonText = "Next";
                 SecondaryButtonText = "Back";
-                IsPrimaryButtonEnabled = true;
+                IsPrimaryButtonEnabled = Chosen.Count > 0;
                 break;
             case Step.Options:
                 PrimaryButtonText = "Import";
@@ -239,7 +243,7 @@ public sealed partial class ImportDialog : ContentDialog
                 GoTo(Step.Tags);
                 break;
             case Step.Tags:
-                if (!_tags.Validate()) return;
+                if (!_tags.Validate() || Chosen.Count == 0) return;
                 _tags.Save();
                 GoTo(Step.Options);
                 break;
@@ -397,9 +401,10 @@ public sealed partial class ImportDialog : ContentDialog
     {
         if (_step != Step.Options) return;
         var convert = Mode == ImportMode.Convert;
-        _sourceFormat.Text = $"Source: {Formats(_sources)}";
+        var chosen = Chosen;
+        _sourceFormat.Text = $"Source: {Formats(chosen)}";
         _quality.Visibility = _formatNote.Visibility = Vis(convert);
-        ShowQualityGroups(convert);
+        ShowQualityGroups(chosen, convert);
         // The library folder only needs a choice when there's more than one, or none yet.
         _root.Visibility = Vis(_root.Items.Count > 1);
         _noRootRow.Visibility = Vis(_root.Items.Count == 0);
@@ -427,7 +432,7 @@ public sealed partial class ImportDialog : ContentDialog
         _hashProgress.Stop();
 
         var roots = App.Library.Roots.GetAll().Select(r => r.Path).ToList();
-        _plan = ImportPlanner.Plan(_sources, root, Mode, Quality, App.Library.AllTracks, roots, edits: _tags.AllEdits(), writeFolderCover: WriteFolderCover,
+        _plan = ImportPlanner.Plan(chosen, root, Mode, Quality, App.Library.AllTracks, roots, edits: _tags.AllEdits(), writeFolderCover: WriteFolderCover,
             skipConvertGroups: _skipGroups);
         var n = _plan.ToImport.Count();
         var converts = _plan.ToImport.Count(i => i.Decision?.Action == FileAction.Convert);
@@ -451,9 +456,9 @@ public sealed partial class ImportDialog : ContentDialog
     /// When converting songs of more than one lossless quality, a checkbox per quality ("FLAC 24/192 (11)") so only
     /// some get converted. Rebuilt only when the songs change, so ticks survive switching back and forth.
     /// </summary>
-    private void ShowQualityGroups(bool convert)
+    private void ShowQualityGroups(List<Track> chosen, bool convert)
     {
-        var groups = _sources.Where(t => t.Codec.IsLossless())
+        var groups = chosen.Where(t => t.Codec.IsLossless())
             .GroupBy(ImportPlanner.QualityGroup)
             .OrderByDescending(g => g.First().BitDepth).ThenByDescending(g => g.First().SampleRate).ThenBy(g => g.Key)
             .Select(g => (g.Key, Count: g.Count())).ToList();

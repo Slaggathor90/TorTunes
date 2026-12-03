@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TorTunes.App.Services;
 using TorTunes.Core;
 using TorTunes.Core.Data;
 using TorTunes.Core.Library;
@@ -61,6 +62,23 @@ public sealed partial class AlbumTagsPanel : UserControl
     /// <summary>Small text next to the Look Up Online button.</summary>
     public string Note { get => _note.Text; set => _note.Text = value; }
 
+    /// <summary>
+    /// Import only: songs get tick boxes and albums can be removed (right-click, or Delete), to leave them out.
+    /// Set before <see cref="Load"/>.
+    /// </summary>
+    public bool Selectable { get; init; }
+
+    /// <summary>Songs unticked in the song list (by path key). Removed albums are gone from the list altogether.</summary>
+    private readonly HashSet<string> _unticked = [];
+
+    /// <summary>A song was ticked or unticked, or an album removed (see <see cref="IncludedTracks"/>).</summary>
+    public event Action? SelectionChanged;
+
+    /// <summary>The songs still chosen: every song of the albums left, minus unticked ones.</summary>
+    public List<Track> IncludedTracks => _albums.SelectMany(a => a.Sources).Where(IsIncluded).ToList();
+
+    private bool IsIncluded(Track t) => !_unticked.Contains(PathUtil.Key(t.Path));
+
     public int AlbumCount => _albums.Count;
     public bool HasEdits => _albums.Any(a => a.Edited);
     public bool WriteFolderCover => _editor.WriteFolderCover || _lookupFolderCover;
@@ -75,6 +93,14 @@ public sealed partial class AlbumTagsPanel : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _albumList.SelectionChanged += AlbumList_SelectionChanged;
+        _albumList.KeyDown += (_, e) =>
+        {
+            if (Selectable && e.Key == Windows.System.VirtualKey.Delete && _album >= 0)
+            {
+                RemoveAlbum(_album);
+                e.Handled = true;
+            }
+        };
         _albumList.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(_albumList);
 
@@ -93,6 +119,17 @@ public sealed partial class AlbumTagsPanel : UserControl
 
         // The album's songs, one by one, under the album fields (only when there's more than one song).
         _editor.MoveFeaturedChanged += () => _songs.SetFeaturing(_editor.MoveFeatured);
+        _songs.IncludedChanged += () =>
+        {
+            foreach (var r in _songs.Rows)
+            {
+                var key = PathUtil.Key(r.Track.Path);
+                if (r.Included) _unticked.Remove(key);
+                else _unticked.Add(key);
+            }
+            RefreshAlbumList();
+            SelectionChanged?.Invoke();
+        };
         Grid.SetRow(_songs, 1);
         right.Children.Add(_songs);
 
@@ -121,6 +158,7 @@ public sealed partial class AlbumTagsPanel : UserControl
             .Select(g => new AlbumGroup(g.OrderBy(t => t.DiscNo).ThenBy(t => t.TrackNo).ToList())).ToList();
         _album = -1;
         _lookupFolderCover = false;
+        _unticked.Clear();
         _albumList.Visibility = _albums.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RefreshAlbumList();
         if (_albums.Count > 0) ShowAlbum(0);
@@ -173,12 +211,37 @@ public sealed partial class AlbumTagsPanel : UserControl
     public List<(Track Track, TagChanges Changes)> EditedTracks() =>
         _albums.SelectMany(a => a.Sources.Where(t => a.Edits.ContainsKey(PathUtil.Key(t.Path))).Select(t => (t, a.Edits[PathUtil.Key(t.Path)]))).ToList();
 
+    /// <summary>
+    /// Leaves an album out of the import (its songs and edits go with it). The last album can't be removed: Cancel
+    /// does that. Nothing on disk changes; going back and choosing the sources again brings it back.
+    /// </summary>
+    private void RemoveAlbum(int index)
+    {
+        if (!Selectable || _albums.Count <= 1 || index < 0 || index >= _albums.Count) return;
+        foreach (var t in _albums[index].Sources) _unticked.Remove(PathUtil.Key(t.Path));
+        _albums.RemoveAt(index);
+        if (index == _album)
+        {
+            // What was typed for it is dropped with it; show the album that took its place.
+            _album = -1;
+            RefreshAlbumList();
+            ShowAlbum(Math.Min(index, _albums.Count - 1));
+        }
+        else
+        {
+            if (index < _album) _album--;
+            RefreshAlbumList();
+        }
+        SelectionChanged?.Invoke();
+    }
+
     private void RefreshAlbumList()
     {
         _suppressAlbumChange = true;
         _albumList.Items.Clear();
-        foreach (var a in _albums)
+        for (int index = 0; index < _albums.Count; index++)
         {
+            var a = _albums[index];
             var t = a.Current[0];
             var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 6, 0, 6) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -187,13 +250,32 @@ public sealed partial class AlbumTagsPanel : UserControl
             var artist = string.IsNullOrWhiteSpace(t.GroupArtist) ? "Unknown artist" : t.GroupArtist;
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = album, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = $"{artist} · {a.Sources.Count}", FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            // "3 of 10" when some songs are unticked; dimmed when none are left.
+            var chosen = a.Sources.Count(IsIncluded);
+            var count = chosen == a.Sources.Count ? $"{a.Sources.Count}" : $"{chosen} of {a.Sources.Count}";
+            text.Children.Add(new TextBlock { Text = $"{artist} · {count}", FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (chosen == 0) text.Opacity = 0.45;
             row.Children.Add(text);
             var check = new FontIcon { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = a.Edited ? Visibility.Visible : Visibility.Collapsed };
             Grid.SetColumn(check, 1);
             row.Children.Add(check);
-            ToolTipService.SetToolTip(row, $"{album}\n{artist}");
-            _albumList.Items.Add(new ListViewItem { Content = row });
+            ToolTipService.SetToolTip(row, Selectable ? $"{album}\n{artist}\nRight-click to remove it from the import" : $"{album}\n{artist}");
+            var item = new ListViewItem { Content = row };
+            if (Selectable)
+            {
+                var i = index;
+                item.ContextRequested += (_, e) =>
+                {
+                    var menu = new MenuFlyout();
+                    var remove = TrackMenu.Item("Remove from import", "", () => RemoveAlbum(i));
+                    remove.IsEnabled = _albums.Count > 1;
+                    menu.Items.Add(remove);
+                    if (e.TryGetPosition(item, out var at)) menu.ShowAt(item, at);
+                    else menu.ShowAt(item);
+                    e.Handled = true;
+                };
+            }
+            _albumList.Items.Add(item);
         }
         _albumList.SelectedIndex = _album;
         _suppressAlbumChange = false;
@@ -205,8 +287,8 @@ public sealed partial class AlbumTagsPanel : UserControl
         var a = _albums[index];
         var current = a.Current;
         _editor.Load(current, a.PendingCover);
-        _songs.Load(current, _editor.MoveFeatured);
-        _songs.Visibility = current.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _songs.Load(current, _editor.MoveFeatured, Selectable ? IsIncluded : null);
+        _songs.Visibility = current.Count > 1 || Selectable ? Visibility.Visible : Visibility.Collapsed;
         _suppressAlbumChange = true;
         _albumList.SelectedIndex = index;
         _suppressAlbumChange = false;

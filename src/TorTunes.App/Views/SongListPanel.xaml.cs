@@ -17,9 +17,11 @@ public sealed partial class SongRow : ObservableObject
     private bool _quiet;
     private readonly bool _ready;
 
-    public SongRow(Track track, bool moveFeatured)
+    public SongRow(Track track, bool moveFeatured, bool? included = null)
     {
         Track = track;
+        CheckVisibility = included == null ? Visibility.Collapsed : Visibility.Visible;
+        IsIncluded = included ?? true;
         _quiet = true;
         Number = track.TrackNo > 0 ? track.TrackNo.ToString("00") : "";
         _quiet = false;
@@ -32,6 +34,21 @@ public sealed partial class SongRow : ObservableObject
     [ObservableProperty] public partial string Number { get; set; } = "";
     [ObservableProperty] public partial string Artist { get; set; } = "";
     [ObservableProperty] public partial string Title { get; set; } = "";
+
+    /// <summary>The tick box (Import only): untick to leave the song out.</summary>
+    [ObservableProperty] public partial bool? IsIncluded { get; set; } = true;
+    public bool Included => IsIncluded != false;
+    public Visibility CheckVisibility { get; }
+    public double RowOpacity => Included ? 1 : 0.45;
+
+    /// <summary>The tick box changed (by a click, or by the header's tick-all box).</summary>
+    public event Action<SongRow>? IncludedChanged;
+
+    partial void OnIsIncludedChanged(bool? value)
+    {
+        OnPropertyChanged(nameof(RowOpacity));
+        if (_ready) IncludedChanged?.Invoke(this);
+    }
 
     public bool NumberTyped { get; private set; }
     public bool ArtistTyped { get; private set; }
@@ -89,10 +106,47 @@ public sealed partial class SongListPanel : UserControl
     /// <summary>The rows, in the order the songs were loaded.</summary>
     public IReadOnlyList<SongRow> Rows => _rows;
 
-    public void Load(IReadOnlyList<Track> tracks, bool moveFeatured)
+    private const string EditHint = "Songs: click a number, artist or title to change it.";
+    private bool _bulk;
+
+    /// <summary>Any song was ticked or unticked (once per click, also for the tick-all box).</summary>
+    public event Action? IncludedChanged;
+
+    /// <summary>
+    /// Shows these songs. With <paramref name="included"/> (Import), each row gets a tick box, ticked when it says so.
+    /// </summary>
+    public void Load(IReadOnlyList<Track> tracks, bool moveFeatured, Func<Track, bool>? included = null)
     {
-        _rows = tracks.Select(t => new SongRow(t, moveFeatured)).ToList();
+        _rows = tracks.Select(t => new SongRow(t, moveFeatured, included == null ? null : included(t))).ToList();
+        foreach (var r in _rows) r.IncludedChanged += Row_IncludedChanged;
         List.ItemsSource = _rows;
+        AllCheck.Visibility = included == null ? Visibility.Collapsed : Visibility.Visible;
+        Hint.Text = included == null ? EditHint : EditHint + " Untick songs you don't want to import.";
+        UpdateAllCheck();
+    }
+
+    private void Row_IncludedChanged(SongRow row)
+    {
+        if (_bulk) return;
+        UpdateAllCheck();
+        IncludedChanged?.Invoke();
+    }
+
+    /// <summary>The header box: ticked when every song is, empty when none is, a dash in between.</summary>
+    private void UpdateAllCheck()
+    {
+        var on = _rows.Count(r => r.Included);
+        AllCheck.IsChecked = on == _rows.Count ? true : on == 0 ? false : null;
+    }
+
+    private void AllCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var on = AllCheck.IsChecked == true;
+        _bulk = true;
+        try { foreach (var r in _rows) r.IsIncluded = on; }
+        finally { _bulk = false; }
+        UpdateAllCheck();
+        IncludedChanged?.Invoke();
     }
 
     public void SetFeaturing(bool on)
