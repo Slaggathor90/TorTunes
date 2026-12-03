@@ -93,6 +93,13 @@ public sealed partial class AlbumTagsPanel : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _albumList.SelectionChanged += AlbumList_SelectionChanged;
+        // The album list keeps its scroll position when it's rebuilt and when the dialog comes back from Look Up Online.
+        _albumList.Loaded += (_, _) =>
+        {
+            HookAlbumScroller();
+            RestoreAlbumScroll();
+        };
+        _albumList.Unloaded += (_, _) => _holdAlbumOffset = true;
         _albumList.KeyDown += (_, e) =>
         {
             if (Selectable && e.Key == Windows.System.VirtualKey.Delete && _album >= 0)
@@ -159,6 +166,7 @@ public sealed partial class AlbumTagsPanel : UserControl
         _album = -1;
         _lookupFolderCover = false;
         _unticked.Clear();
+        _albumOffset = 0; // new songs: start at the top
         _albumList.Visibility = _albums.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RefreshAlbumList();
         if (_albums.Count > 0) ShowAlbum(0);
@@ -235,9 +243,51 @@ public sealed partial class AlbumTagsPanel : UserControl
         SelectionChanged?.Invoke();
     }
 
+    private ScrollViewer? _albumScroller;
+    private double _albumOffset;      // where the album list was scrolled to
+    private bool _holdAlbumOffset;    // the list is being rebuilt or re-shown: don't take its scroll position as the new one
+
+    private void HookAlbumScroller()
+    {
+        if (_albumScroller != null) return;
+        _albumScroller = FindChild<ScrollViewer>(_albumList);
+        if (_albumScroller != null)
+            _albumScroller.ViewChanged += (_, _) => { if (!_holdAlbumOffset) _albumOffset = _albumScroller.VerticalOffset; };
+    }
+
+    /// <summary>Scrolls the album list back to where it was, once its items are laid out.</summary>
+    private void RestoreAlbumScroll(int tries = 8)
+    {
+        _holdAlbumOffset = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!_albumList.IsLoaded || _albumScroller is not { } sv) return; // tried again when it's shown
+            // Right after a rebuild the list may not be tall enough yet to scroll that far: wait a moment.
+            if (sv.ScrollableHeight + 1 < _albumOffset && tries > 0)
+            {
+                RestoreAlbumScroll(tries - 1);
+                return;
+            }
+            sv.ChangeView(null, _albumOffset, null, disableAnimation: true);
+            _holdAlbumOffset = false;
+        });
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) return found;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
     private void RefreshAlbumList()
     {
         _suppressAlbumChange = true;
+        _holdAlbumOffset = true; // clearing the list scrolls it to the top
         _albumList.Items.Clear();
         for (int index = 0; index < _albums.Count; index++)
         {
@@ -279,6 +329,7 @@ public sealed partial class AlbumTagsPanel : UserControl
         }
         _albumList.SelectedIndex = _album;
         _suppressAlbumChange = false;
+        RestoreAlbumScroll();
     }
 
     private void ShowAlbum(int index)
