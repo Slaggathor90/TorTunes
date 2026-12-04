@@ -26,13 +26,15 @@ public sealed partial class TagEditorPanel : UserControl
         public bool Touched { get; set; }
     }
 
-    /// <summary>One editable field: a TextBox, or the genre AutoSuggestBox.</summary>
+    /// <summary>One editable field: a TextBox, or an AutoSuggestBox that offers values from the library.</summary>
     private sealed record FieldDef(Control Box, Func<string> GetText, Action<string> SetText, Action<string> SetPlaceholder, Func<Track, string> Get, bool Number);
 
     private readonly FieldDef[] _defs;
     private readonly Dictionary<Control, Field> _fields = [];
     private IReadOnlyList<Track> _tracks = [];
-    private List<string>? _genres;
+    private readonly AutoSuggestBox[] _suggestBoxes;
+    private List<Track>? _pool;
+    private readonly Dictionary<AutoSuggestBox, List<string>> _names = [];
     private byte[]? _newCover;
     private bool _removeCover;
     private int _loadVersion;
@@ -56,21 +58,24 @@ public sealed partial class TagEditorPanel : UserControl
         FolderCoverCheck.IsChecked = App.Settings.WriteFolderCover;
         FieldDef Text(TextBox b, Func<Track, string> get, bool number = false) =>
             new(b, () => b.Text, s => b.Text = s, s => b.PlaceholderText = s, get, number);
+        FieldDef Suggest(AutoSuggestBox b, Func<Track, string> get, bool number = false) =>
+            new(b, () => b.Text, s => b.Text = s, s => b.PlaceholderText = s, get, number);
         _defs =
         [
             Text(TitleBox, t => t.Title),
-            Text(ArtistBox, t => t.Artist),
-            Text(AlbumArtistBox, t => t.AlbumArtist),
-            Text(AlbumBox, t => t.Album),
-            new(GenreBox, () => GenreBox.Text, s => GenreBox.Text = s, s => GenreBox.PlaceholderText = s, t => t.Genre, false),
+            Suggest(ArtistBox, t => t.Artist),
+            Suggest(AlbumArtistBox, t => t.AlbumArtist),
+            Suggest(AlbumBox, t => t.Album),
+            Suggest(GenreBox, t => t.Genre),
             Text(YearBox, t => Num(t.Year), true),
             Text(TrackBox, t => Num(t.TrackNo), true),
-            Text(TrackTotalBox, t => Num(t.TrackTotal), true),
-            Text(DiscBox, t => Num(t.DiscNo), true),
-            Text(DiscTotalBox, t => Num(t.DiscTotal), true),
-            Text(ComposerBox, t => t.Composer),
+            Suggest(TrackTotalBox, t => Num(t.TrackTotal), true),
+            Suggest(DiscBox, t => Num(t.DiscNo), true),
+            Suggest(DiscTotalBox, t => Num(t.DiscTotal), true),
+            Suggest(ComposerBox, t => t.Composer),
             Text(CommentBox, t => t.Comment),
         ];
+        _suggestBoxes = [ArtistBox, AlbumArtistBox, AlbumBox, GenreBox, ComposerBox, TrackTotalBox, DiscBox, DiscTotalBox];
         // TextChanged also fires (later) for text set by Load, so only text that differs from what was loaded counts.
         foreach (var d in _defs)
         {
@@ -82,8 +87,22 @@ public sealed partial class TagEditorPanel : UserControl
             else if (d.Box is AutoSuggestBox sb) sb.TextChanged += (_, _) => Check();
         }
 
-        // Genre: the genres already in the library, filtered as you type, so the same genre is always spelled the same way.
-        GenreBox.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowGenres(GenreBox.Text); };
+        // Artist, album artist, album, composer: the names already in the library, filtered as you type, so the same
+        // name is always spelled the same way. Typing is never limited to the list: a new name is fine.
+        foreach (var box in new[] { ArtistBox, AlbumArtistBox, AlbumBox, ComposerBox })
+            box.TextChanged += (_, e) =>
+            {
+                if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+                if (box.Text.Trim().Length == 0) box.IsSuggestionListOpen = false;
+                else ShowList(box, TagSuggestions.Filter(LibraryNames(box), box.Text), box.Text);
+            };
+
+        // Genre: the same, plus the chevron that lists every genre.
+        GenreBox.TextChanged += (_, e) =>
+        {
+            if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+                ShowList(GenreBox, TagSuggestions.Filter(LibraryNames(GenreBox), GenreBox.Text), GenreBox.Text);
+        };
         GenreBox.QuerySubmitted += (_, e) =>
         {
             // The chevron (or Enter without a pick): toggle the full list.
@@ -92,13 +111,26 @@ public sealed partial class TagEditorPanel : UserControl
             // The list only opens while the box has focus, and the arrow doesn't give it focus by itself.
             GenreBox.Focus(FocusState.Programmatic);
             // Songs with different genres: the arrow lists those genres. Otherwise: every genre in the library.
-            if (_fields.TryGetValue(GenreBox, out var f) && f.Original == null) ShowList(FileGenres());
-            else ShowGenres("");
+            if (_fields.TryGetValue(GenreBox, out var f) && f.Original == null) ShowList(GenreBox, FileGenres(), null);
+            else ShowList(GenreBox, LibraryNames(GenreBox), GenreBox.Text);
         };
 
-        // A click anywhere outside the genre box and its list closes the list. Empty parts of the dialog can't take
+        // Track and disc counts and the disc number: the numbers the rest of the album uses, shown when the box is
+        // clicked or tabbed into, and narrowed down as you type.
+        foreach (var box in new[] { TrackTotalBox, DiscBox, DiscTotalBox })
+        {
+            void ShowNumbers()
+            {
+                var typed = box.Text.Trim();
+                ShowList(box, AlbumNumbers(box).Where(n => n.StartsWith(typed, StringComparison.Ordinal)).ToList(), typed);
+            }
+            box.GotFocus += (_, _) => { if (!box.IsSuggestionListOpen) ShowNumbers(); };
+            box.TextChanged += (_, e) => { if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowNumbers(); };
+        }
+
+        // A click anywhere outside a suggestion box and its list closes the list. Empty parts of the dialog can't take
         // focus, so the list wouldn't close by itself: listen at the top of the dialog, even for handled clicks.
-        Microsoft.UI.Xaml.Input.PointerEventHandler outsideClick = (_, e) => CloseGenresIfOutside(e.GetCurrentPoint(null).Position);
+        Microsoft.UI.Xaml.Input.PointerEventHandler outsideClick = (_, e) => CloseListsIfOutside(e.GetCurrentPoint(null).Position);
         UIElement? clickRoot = null;
         Loaded += (_, _) =>
         {
@@ -118,14 +150,17 @@ public sealed partial class TagEditorPanel : UserControl
         };
     }
 
-    private void CloseGenresIfOutside(Windows.Foundation.Point p)
+    private void CloseListsIfOutside(Windows.Foundation.Point p)
     {
-        if (!GenreBox.IsSuggestionListOpen) return;
-        if (Contains(GenreBox, p)) return;
-        // The suggestion list lives in a popup outside the box. (The dialog is an open popup too: skip the one we're in.)
-        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
-            if (popup.Child is FrameworkElement child && !IsAncestorOf(child, this) && Contains(child, p)) return;
-        GenreBox.IsSuggestionListOpen = false;
+        foreach (var box in _suggestBoxes)
+        {
+            if (!box.IsSuggestionListOpen || Contains(box, p)) continue;
+            // The suggestion list lives in a popup outside the box. (The dialog is an open popup too: skip the one we're in.)
+            var inList = false;
+            foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
+                if (popup.Child is FrameworkElement child && !IsAncestorOf(child, this) && Contains(child, p)) inList = true;
+            if (!inList) box.IsSuggestionListOpen = false;
+        }
     }
 
     private static bool IsAncestorOf(DependencyObject ancestor, DependencyObject e)
@@ -158,19 +193,59 @@ public sealed partial class TagEditorPanel : UserControl
         Root.ColumnSpacing = 0;
     }
 
-    private void ShowGenres(string filter)
+    /// <summary>
+    /// Opens the box's list with these items; closed if there are none, or if the only one is what's typed already.
+    /// <paramref name="typed"/> null: always open when there are items.
+    /// </summary>
+    private static void ShowList(AutoSuggestBox box, List<string> items, string? typed)
     {
-        _genres ??= Grouping.GenreNames(App.Library.AllTracks.Concat(_tracks));
-        var f = filter.Trim();
-        var matches = f.Length == 0 ? _genres : _genres.Where(g => g.Contains(f, StringComparison.CurrentCultureIgnoreCase)).ToList();
-        GenreBox.ItemsSource = matches;
-        GenreBox.IsSuggestionListOpen = matches.Count > 0 && !(matches.Count == 1 && matches[0] == f);
+        box.ItemsSource = items;
+        box.IsSuggestionListOpen = items.Count > 0 && !(typed != null && items.Count == 1 && items[0] == typed.Trim());
     }
 
-    private void ShowList(List<string> items)
+    /// <summary>The library's songs plus the ones being edited (which may not be in the library yet, during Import).</summary>
+    private List<Track> Pool => _pool ??=
+        _tracks.Concat(App.Library.AllTracks).DistinctBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>The names in the library for this box, built the first time they're needed.</summary>
+    private List<string> LibraryNames(AutoSuggestBox box)
     {
-        GenreBox.ItemsSource = items;
-        GenreBox.IsSuggestionListOpen = items.Count > 0;
+        if (_names.TryGetValue(box, out var list)) return list;
+        // An artist's name might be in either field, so both artist boxes offer both.
+        list = box == ArtistBox || box == AlbumArtistBox ? TagSuggestions.Names(Pool, t => t.Artist, t => t.AlbumArtist)
+            : box == AlbumBox ? TagSuggestions.Names(Pool, t => t.Album)
+            : box == ComposerBox ? TagSuggestions.Names(Pool, t => t.Composer)
+            : TagSuggestions.Names(Pool, t => t.Genre);
+        _names[box] = list;
+        return list;
+    }
+
+    /// <summary>What this box will hold for this song after saving: what's typed, or (a "Multiple values" box left alone) its own value.</summary>
+    private string ValueAfterSave(Control box, string current)
+    {
+        var f = _fields[box];
+        return f.Original != null || f.Touched ? TextOf(box).Trim() : current;
+    }
+
+    /// <summary>
+    /// Disc number, disc count or track count suggestions, from the album the songs will be on (as the Album, Album
+    /// Artist and Artist boxes say now). Track counts are for the disc being edited, if there's one.
+    /// </summary>
+    private List<string> AlbumNumbers(AutoSuggestBox box)
+    {
+        if (_tracks.Count == 0) return [];
+        var songs = _tracks.Select(t => new Track
+        {
+            Album = ValueAfterSave(AlbumBox, t.Album),
+            AlbumArtist = ValueAfterSave(AlbumArtistBox, t.AlbumArtist),
+            Artist = ValueAfterSave(ArtistBox, t.Artist),
+        }).ToList();
+        var album = TagSuggestions.AlbumTracks(Pool, songs).ToList();
+        if (box == DiscBox) return TagSuggestions.DiscNumbers(album);
+        if (box == DiscTotalBox) return TagSuggestions.DiscTotals(album);
+        var discs = _tracks.Select(t => ValueAfterSave(DiscBox, Num(t.DiscNo))).Distinct().ToList();
+        var disc = discs.Count == 1 && int.TryParse(discs[0], out var d) ? d : 0;
+        return TagSuggestions.TrackTotals(album, disc);
     }
 
     /// <summary>The genres the songs being edited have now, most common first.</summary>
@@ -187,7 +262,9 @@ public sealed partial class TagEditorPanel : UserControl
     public void Load(IReadOnlyList<Track> tracks, byte[]? pendingCover = null)
     {
         _tracks = tracks;
-        _genres = null;
+        _pool = null;
+        _names.Clear();
+        foreach (var box in _suggestBoxes) box.IsSuggestionListOpen = false;
         _fields.Clear();
         foreach (var d in _defs)
         {
