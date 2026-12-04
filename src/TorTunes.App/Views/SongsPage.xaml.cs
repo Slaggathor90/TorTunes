@@ -142,7 +142,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         FavArtistsButton.IsChecked = view == "artists";
         var songs = view == "songs";
         ColumnHeader.Visibility = List.Visibility = SortToggle.Visibility = songs ? Visibility.Visible : Visibility.Collapsed;
-        FavAlbums.Visibility = YearToggle.Visibility = view == "albums" ? Visibility.Visible : Visibility.Collapsed;
+        FavAlbums.Visibility = view == "albums" ? Visibility.Visible : Visibility.Collapsed;
         FavArtists.Visibility = view == "artists" ? Visibility.Visible : Visibility.Collapsed;
         if (view != "albums") _favAlbumView.Clear();
         if (view != "artists") _favArtistView.Clear();
@@ -163,7 +163,7 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         _favAlbums = LiveList.ReuseAlbums(_favAlbums, Grouping.Albums(tracks));
         if (_favView == "albums")
         {
-            var albums = YearToggle.Apply(_favAlbums.Where(a => App.Favorites.IsFavorite(Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid)));
+            var albums = _favAlbums.Where(a => App.Favorites.IsFavorite(Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid)).ToList();
             LiveList.Update(_favAlbumView, albums, a => a.Key);
             return albums.Count;
         }
@@ -229,8 +229,6 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         _sortDesc = SortToggle.Descending;
         Refresh();
     }
-
-    private void Year_Changed(object? sender, EventArgs e) => Refresh();
 
     private void List_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
     {

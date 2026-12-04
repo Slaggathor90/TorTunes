@@ -33,7 +33,6 @@
             <TextBlock x:Name="TitleText" Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
             <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <controls:SortButton x:Name="SortToggle" Page="songs" VerticalAlignment="Center" Changed="Sort_Changed" />
-                <controls:YearSortButton x:Name="YearToggle" Page="favorites" Visibility="Collapsed" Changed="Year_Changed" />
                 <!-- Favorites only: songs, albums or artists you've hearted (styled like the Albums page view buttons) -->
                 <StackPanel x:Name="FavoritesViews" Orientation="Horizontal" Spacing="4" Margin="12,0,0,0" Visibility="Collapsed">
                     <ToggleButton x:Name="FavSongsButton" Tag="songs" Click="FavoritesView_Click" Padding="8,6"
