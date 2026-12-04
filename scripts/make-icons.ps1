@@ -1,12 +1,14 @@
-# Makes every app icon (window, taskbar, Start menu, installer) from Logo.png in the repo root.
-# The logo is cut into a circle with smooth edges; the letters are scaled down a little so they stay inside it.
+# Makes every app icon (window, taskbar, Start menu, installer) from the artwork in branding\.
+# The big PNG is scaled down for the app assets. For the .ico, the hand-made small sizes
+# (tortunes-16.png, -24, -32 …) are used where they exist, so tiny icons stay crisp.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\make-icons.ps1
-param([string]$Source = "Logo.png", [double]$Inner = 0.8)
+param([string]$Source = "branding\tortunes-1024.png")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
 $assets = "$root\src\TorTunes.App\Assets"
+$branding = "$root\branding"
 $src = [System.Drawing.Image]::FromFile((Resolve-Path (Join-Path $root $Source)))
 
 function New-Canvas([int]$w, [int]$h) {
@@ -16,24 +18,11 @@ function New-Canvas([int]$w, [int]$h) {
     return $b, $g
 }
 
-# 1. Master circle at 1024 px: black background, logo shrunk to $Inner and centred, corners transparent.
-$M = 1024
-$fill, $gf = New-Canvas $M $M
-$gf.Clear([System.Drawing.Color]::Black)
-$s = $M * $Inner; $o = ($M - $s) / 2
-$gf.DrawImage($src, [single]$o, [single]$o, [single]$s, [single]$s)
-$gf.Dispose()
-$circle, $gc = New-Canvas $M $M
-$gc.Clear([System.Drawing.Color]::Transparent)
-$brush = New-Object System.Drawing.TextureBrush $fill
-$gc.FillEllipse($brush, 0, 0, $M, $M)
-$gc.Dispose(); $brush.Dispose(); $fill.Dispose()
-
-# 2. Draws the circle into a w×h transparent image, `size` px across, centred.
+# Draws the icon into a w×h transparent image, `size` px across, centred.
 function Save-Icon([string]$name, [int]$w, [int]$h, [int]$size) {
     $b, $g = New-Canvas $w $h
     $g.Clear([System.Drawing.Color]::Transparent)
-    $g.DrawImage($circle, [single](($w - $size) / 2), [single](($h - $size) / 2), [single]$size, [single]$size)
+    $g.DrawImage($src, [single](($w - $size) / 2), [single](($h - $size) / 2), [single]$size, [single]$size)
     $g.Dispose()
     if ($name) { $b.Save("$assets\$name", [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); "  $name" }
     else { return $b }
@@ -48,9 +37,11 @@ Save-Icon "StoreLogo.png" 50 50 50
 Save-Icon "Wide310x150Logo.png" 310 150 120
 Save-Icon "SplashScreen.png" 620 300 240
 
-# 3. TorTunes.ico with the sizes Windows asks for (each stored as PNG).
+# TorTunes.ico with the sizes Windows asks for (each stored as PNG).
 $sizes = 16, 20, 24, 32, 40, 48, 64, 256
 $pngs = foreach ($n in $sizes) {
+    $hand = "$branding\tortunes-$n.png"
+    if (Test-Path $hand) { , [IO.File]::ReadAllBytes($hand); continue }
     $b = Save-Icon $null $n $n $n
     $ms = New-Object System.IO.MemoryStream; $b.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose()
     , $ms.ToArray()
@@ -69,4 +60,4 @@ foreach ($p in $pngs) { $bw.Write($p) }
 $bw.Flush()
 [IO.File]::WriteAllBytes("$assets\TorTunes.ico", $out.ToArray())
 "  TorTunes.ico"
-$circle.Dispose(); $src.Dispose()
+$src.Dispose()
