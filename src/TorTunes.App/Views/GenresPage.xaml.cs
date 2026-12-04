@@ -96,13 +96,13 @@ public sealed partial class GenresPage : Page
     {
         _shownName = g?.Name;
         GenreName.Text = g?.Name ?? "";
-        LiveList.Update(_shownAlbums, g?.Albums ?? [], x => x.Key);
-        PlayAllButton.Visibility = ShuffleAllButton.Visibility = g == null ? Visibility.Collapsed : Visibility.Visible;
+        LiveList.Update(_shownAlbums, YearToggle.Apply(g?.Albums ?? []), x => x.Key);
+        YearToggle.Visibility = PlayAllButton.Visibility = ShuffleAllButton.Visibility = g == null ? Visibility.Collapsed : Visibility.Visible;
         if (resetScroll) Scroller.ChangeView(null, 0, null, true);
     }
 
     private List<Core.Models.Track> SelectedTracks() =>
-        (GenreList.SelectedItem as Genre)?.Albums.SelectMany(a => a.Tracks).ToList() ?? [];
+        GenreList.SelectedItem is Genre ? _shownAlbums.SelectMany(a => a.Tracks).ToList() : [];
 
     private void PlayAll_Click(object sender, RoutedEventArgs e) => App.Player.PlayTracks(SelectedTracks());
 

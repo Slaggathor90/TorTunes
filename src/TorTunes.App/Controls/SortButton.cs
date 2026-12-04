@@ -21,6 +21,8 @@ public sealed partial class SortButton : Button
         content.Children.Add(new FontIcon { Glyph = "", FontSize = 12 });
         content.Children.Add(_text);
         Content = content;
+        // A Button subclass doesn't pick up the app's rounded button style by itself.
+        CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
         Click += (_, _) =>
         {
             Descending = !Descending;

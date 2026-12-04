@@ -119,4 +119,20 @@ public class GroupingTests
         var names = Grouping.GenreNames([G("post-rock", "X", 1), G("Post-Rock", "X", 2), G("Post-Rock", "X", 3), G("", "Y", 1), G("Ambient", "Y", 2)]);
         Assert.Equal(["Ambient", "Post-Rock"], names);
     }
+
+    [Fact]
+    public void By_year_sorts_each_artists_albums_and_keeps_artist_order()
+    {
+        var albums = Grouping.Albums(
+        [
+            T("a", "Björk", "Debut", year: 1993), T("b", "Björk", "Vespertine", year: 2001), T("c", "Björk", "Demos"),
+            T("d", "Aurora", "Infections", year: 2018), T("e", "Aurora", "All My Demons", year: 2016),
+        ]);
+        string Titles(IEnumerable<Album> list) => string.Join(",", list.Select(a => a.Title));
+        Assert.Equal("All My Demons,Infections,Debut,Vespertine,Demos", Titles(Grouping.ByYear(albums, newestFirst: false)));
+        Assert.Equal("Infections,All My Demons,Vespertine,Debut,Demos", Titles(Grouping.ByYear(albums, newestFirst: true)));
+        // Artists Z to A stay Z to A.
+        albums.Reverse();
+        Assert.Equal("Vespertine,Debut,Demos,Infections,All My Demons", Titles(Grouping.ByYear(albums, newestFirst: true)));
+    }
 }

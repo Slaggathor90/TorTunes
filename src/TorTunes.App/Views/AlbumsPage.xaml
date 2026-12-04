@@ -47,6 +47,7 @@
                             ValueChanged="SizeSlider_ValueChanged" />
                     <FontIcon Glyph="&#xEB9F;" FontSize="16" Opacity="0.7" />
                 </StackPanel>
+                <controls:YearSortButton x:Name="YearToggle" Page="albums" Changed="Sort_Changed" />
                 <controls:SortButton x:Name="SortToggle" Page="albums" Margin="0,0,12,0" Changed="Sort_Changed" />
                 <ToggleButton x:Name="GridViewButton" Click="GridView_Click" ToolTipService.ToolTip="Covers" AutomationProperties.Name="Show albums as covers" Padding="8,6">
                     <FontIcon Glyph="&#xF0E2;" FontSize="14" />

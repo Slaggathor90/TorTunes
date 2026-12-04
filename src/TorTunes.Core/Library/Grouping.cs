@@ -125,6 +125,30 @@ public static class Grouping
     private static string MostCommon(IEnumerable<string> values) =>
         values.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).First().Key;
 
+    /// <summary>
+    /// Each artist's albums by release year, oldest or newest first (same year: by title), keeping the artists in the
+    /// order they come. Albums without a year go last.
+    /// </summary>
+    public static List<Album> ByYear(IEnumerable<Album> albums, bool newestFirst)
+    {
+        var result = new List<Album>();
+        var run = new List<Album>();
+        void Flush()
+        {
+            var known = run.Where(a => a.Year > 0);
+            result.AddRange((newestFirst ? known.OrderByDescending(a => a.Year) : known.OrderBy(a => a.Year)).ThenBy(a => a.Title, Cmp));
+            result.AddRange(run.Where(a => a.Year <= 0).OrderBy(a => a.Title, Cmp));
+            run.Clear();
+        }
+        foreach (var a in albums)
+        {
+            if (run.Count > 0 && !Cmp.Equals(run[0].Artist, a.Artist)) Flush();
+            run.Add(a);
+        }
+        Flush();
+        return result;
+    }
+
     public static List<Track> SortTracks(IEnumerable<Track> tracks) =>
         tracks.OrderBy(t => Math.Max(1, t.DiscNo)).ThenBy(t => t.TrackNo == 0 ? int.MaxValue : t.TrackNo)
             .ThenBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();

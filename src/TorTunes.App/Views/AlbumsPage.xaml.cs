@@ -154,9 +154,9 @@ public sealed partial class AlbumsPage : Page
         var query = App.MainWindow.SearchText;
         var all = LiveList.ReuseAlbums(_allAlbums, Grouping.Albums(tracks));
         _allAlbums = all;
-        _albums = SortToggle.Apply(string.IsNullOrWhiteSpace(query)
+        _albums = YearToggle.Apply(SortToggle.Apply(string.IsNullOrWhiteSpace(query)
             ? all
-            : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()));
+            : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any())));
         CountText.Text = _albums.Count == 0 ? "" : $"{_albums.Count:N0}";
         EmptyText.Text = tracks.Count == 0 ? "Add a music folder in Settings to see your albums." : "No albums match your search.";
         EmptyText.Visibility = _albums.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
