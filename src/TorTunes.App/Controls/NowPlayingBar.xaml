@@ -6,6 +6,14 @@
     xmlns:models="using:TorTunes.Core.Models"
     xmlns:local="using:TorTunes.App.Controls">
 
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Controls/PlayerToggleColors.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
     <Grid x:Name="BarRoot" Height="84" Padding="16,0" ColumnSpacing="16"
           Background="{ThemeResource LayerFillColorDefaultBrush}"
           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">

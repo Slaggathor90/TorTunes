@@ -8,6 +8,10 @@
     xmlns:local="using:TorTunes.App.Controls">
 
     <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="ms-appx:///Controls/PlayerToggleColors.xaml" />
+        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="48" />
             <Setter Property="Height" Value="48" />
@@ -22,6 +26,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <!-- The big cover view: the playing song filling the window (opened from the cover in the player bar).
