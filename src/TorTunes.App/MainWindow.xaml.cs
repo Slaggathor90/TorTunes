@@ -502,9 +502,9 @@ public sealed partial class MainWindow : Window
             : new PlaySource(_currentTag, (ContentFrame.Content as IPlaySourcePage)?.PlaySourceDetail);
 
     /// <summary>Opens the big cover view of the playing song.</summary>
-    public void ShowBigCover()
+    public void ShowBigCover(FrameworkElement? from = null)
     {
-        if (App.Player.CurrentTrack != null) BigCover.Open();
+        if (App.Player.CurrentTrack != null) BigCover.Open(from);
     }
 
     /// <summary>The song the page being opened should scroll to and select (only during that navigation).</summary>

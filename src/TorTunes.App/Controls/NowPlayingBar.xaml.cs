@@ -111,7 +111,11 @@ public sealed partial class NowPlayingBar : UserControl
         RemainingText.Text = P.CurrentTrack == null ? "" : P.RemainingText;
     }
 
-    private void Cover_Click(object sender, RoutedEventArgs e) => App.MainWindow.ShowBigCover();
+    private void Cover_Click(object sender, RoutedEventArgs e)
+    {
+        CoverHoverOverlay.Opacity = 0; // the big view grows out of the plain cover (and it isn't left dimmed after)
+        App.MainWindow.ShowBigCover(sender as FrameworkElement);
+    }
 
     // Hovering the cover dims it and shows an "enlarge" arrow, so it's clear it can be clicked.
     private void Cover_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => CoverHoverOverlay.Opacity = 1;

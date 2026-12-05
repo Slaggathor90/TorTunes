@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Foundation;
 using TorTunes.App.Services;
 using TorTunes.Core.Library;
 using TorTunes.Core.Models;
@@ -57,17 +59,36 @@ public sealed partial class NowPlayingView : UserControl
     /// <summary>Raised after the view closes, so the window can put keyboard focus back.</summary>
     public event Action? Closed;
 
-    public void Open()
+    /// <summary>Opens the view. Given the player bar's cover, it grows out of that cover into the full window.</summary>
+    public async void Open(FrameworkElement? from = null)
     {
         if (_open) return;
         _open = true;
+        _from = from;
+        _zoom?.Stop();
+        _zoom = null;
+        Root.RenderTransform = null;
+        Root.Clip = null;
+        Root.Opacity = 1;
         P.PropertyChanged += OnPlayerChanged;
         App.Library.Changed += OnLibraryChanged;
         _shown = null;
         _albumKey = null;
-        UpdateAll();
+        var cover = UpdateAll();
+        IsHitTestVisible = true;
         Visibility = Visibility.Visible;
         Focus(FocusState.Programmatic); // the view itself, so Space plays/pauses instead of pressing a button
+
+        if (from == null) return;
+        // Hidden for a moment while the layout settles (the big cover's size) and the cover loads, so it grows
+        // with the picture in it rather than as an empty box.
+        Root.Opacity = 0;
+        await Task.WhenAny(cover, Task.Delay(150));
+        if (!_open) return;
+        UpdateLayout(); // twice: the first pass sets the big cover's size, the second places it
+        UpdateLayout();
+        Root.Opacity = 1;
+        Zoom(opening: true);
     }
 
     public void Close()
@@ -76,8 +97,76 @@ public sealed partial class NowPlayingView : UserControl
         _open = false;
         P.PropertyChanged -= OnPlayerChanged;
         App.Library.Changed -= OnLibraryChanged;
-        Visibility = Visibility.Collapsed;
         Closed?.Invoke();
+        if (_from == null || !Zoom(opening: false)) Visibility = Visibility.Collapsed;
+        else IsHitTestVisible = false; // shrinking back into the player bar: clicks go to the window again
+    }
+
+    private FrameworkElement? _from; // the player bar's cover, which the view grows from and shrinks back into
+    private Storyboard? _zoom;
+    private static readonly TimeSpan ZoomTime = TimeSpan.FromSeconds(0.6);
+
+    /// <summary>
+    /// Animates between the player bar's small cover and the full view. The whole view is scaled so its big cover
+    /// sits exactly on the small one, and clipped to just that cover; both ease to full size together, so the cover
+    /// grows into place while the rest of the view opens out around it. Closing plays it backwards.
+    /// Returns false if there's nothing to animate from (then the caller just shows or hides the view).
+    /// </summary>
+    private bool Zoom(bool opening)
+    {
+        _zoom?.Stop();
+        Root.RenderTransform = null;
+        Root.Clip = null;
+        if (_from is not { } from || from.XamlRoot == null || !from.IsLoaded) return false;
+
+        var w = Root.ActualWidth;
+        var h = Root.ActualHeight;
+        var big = CoverBox.TransformToVisual(Root).TransformBounds(new Rect(0, 0, CoverBox.ActualWidth, CoverBox.ActualHeight));
+        var small = from.TransformToVisual(this).TransformBounds(new Rect(0, 0, from.ActualWidth, from.ActualHeight));
+        if (w <= 0 || h <= 0 || big.Width <= 0 || small.Width <= 0) return false;
+
+        // Where the view starts (opening) or ends (closing): scaled and moved so the big cover covers the small one.
+        var scale = small.Width / big.Width;
+        var move = new CompositeTransform();
+        var clip = new CompositeTransform();
+        Root.RenderTransform = move;
+        Root.Clip = new RectangleGeometry { Rect = new Rect(0, 0, w, h), Transform = clip };
+
+        var board = new Storyboard();
+        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        void Animate(DependencyObject target, string property, double small_, double full)
+        {
+            var a = new DoubleAnimation
+            {
+                From = opening ? small_ : full,
+                To = opening ? full : small_,
+                Duration = ZoomTime,
+                EasingFunction = ease,
+                EnableDependentAnimation = true, // the clip is animated on the UI thread
+            };
+            Storyboard.SetTarget(a, target);
+            Storyboard.SetTargetProperty(a, property);
+            board.Children.Add(a);
+        }
+        Animate(move, nameof(CompositeTransform.ScaleX), scale, 1);
+        Animate(move, nameof(CompositeTransform.ScaleY), scale, 1);
+        Animate(move, nameof(CompositeTransform.TranslateX), small.X - scale * big.X, 0);
+        Animate(move, nameof(CompositeTransform.TranslateY), small.Y - scale * big.Y, 0);
+        Animate(clip, nameof(CompositeTransform.ScaleX), big.Width / w, 1);
+        Animate(clip, nameof(CompositeTransform.ScaleY), big.Height / h, 1);
+        Animate(clip, nameof(CompositeTransform.TranslateX), big.X, 0);
+        Animate(clip, nameof(CompositeTransform.TranslateY), big.Y, 0);
+
+        board.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(board, _zoom)) return; // a newer open/close took over
+            Root.RenderTransform = null;
+            Root.Clip = null; // no clip once open, so resizing the window just works
+            if (!opening) Visibility = Visibility.Collapsed;
+        };
+        _zoom = board;
+        board.Begin();
+        return true;
     }
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
@@ -104,10 +193,12 @@ public sealed partial class NowPlayingView : UserControl
         UpdateAll();
     });
 
-    private void UpdateAll()
+    /// <summary>Shows the playing song. The task finishes when its cover has loaded (if it changed).</summary>
+    private Task UpdateAll()
     {
         var t = P.CurrentTrack;
-        if (t == null) { Close(); return; } // nothing playing any more
+        if (t == null) { Close(); return Task.CompletedTask; } // nothing playing any more
+        var cover = Task.CompletedTask;
 
         // Same song object (e.g. play/pause): only the buttons change, so the cover and list don't reload.
         if (!ReferenceEquals(t, _shown))
@@ -120,7 +211,7 @@ public sealed partial class NowPlayingView : UserControl
             Heart.Uid = t.Uid ?? "";
             var (tag, parameter) = PlaySources.Destination(P.Source, t);
             SourceLink.Content = "Playing from " + PlaySources.Label(tag, parameter);
-            LoadCover(t);
+            cover = LoadCover(t);
             ShowAlbum(t);
         }
 
@@ -131,13 +222,20 @@ public sealed partial class NowPlayingView : UserControl
         ToolTipService.SetToolTip(RepeatButton, P.Repeat switch { RepeatMode.All => "Repeat all", RepeatMode.One => "Repeat one", _ => "Repeat off" });
         if (Math.Abs(VolumeSlider.Value - P.Volume * 100) > 0.5) VolumeSlider.Value = P.Volume * 100;
         UpdatePosition();
+        return cover;
     }
 
-    private async void LoadCover(Track t)
+    /// <summary>Loads the cover; the task finishes once it shows. The tint follows on its own.</summary>
+    private async Task LoadCover(Track t)
     {
         CoverImage.Source = null;
         var src = await CoverLoader.LoadAsync(t, 800);
         if (ReferenceEquals(t, _shown)) CoverImage.Source = src;
+        LoadTint(t);
+    }
+
+    private async void LoadTint(Track t)
+    {
         var tint = await CoverTints.GetAsync(t);
         if (!ReferenceEquals(t, _shown)) return;
         _tint = tint;
