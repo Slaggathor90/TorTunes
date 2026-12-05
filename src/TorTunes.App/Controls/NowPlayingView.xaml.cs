@@ -105,7 +105,6 @@ public sealed partial class NowPlayingView : UserControl
         _open = false;
         P.PropertyChanged -= OnPlayerChanged;
         App.Library.Changed -= OnLibraryChanged;
-        _waveCts?.Cancel();
         Closed?.Invoke();
         if (_from == null || !Zoom(opening: false)) Visibility = Visibility.Collapsed;
         else IsHitTestVisible = false; // shrinking back into the player bar: clicks go to the window again
@@ -221,7 +220,7 @@ public sealed partial class NowPlayingView : UserControl
             var (tag, parameter) = PlaySources.Destination(P.Source, t);
             SourceLink.Content = "Playing from " + PlaySources.Label(tag, parameter);
             cover = LoadCover(t);
-            LoadWave(t);
+            SeekWave.ShowTrack(t);
             ShowAlbum(t);
         }
 
@@ -233,41 +232,6 @@ public sealed partial class NowPlayingView : UserControl
         if (Math.Abs(VolumeSlider.Value - P.Volume * 100) > 0.5) VolumeSlider.Value = P.Volume * 100;
         UpdatePosition();
         return cover;
-    }
-
-    private CancellationTokenSource? _waveCts;
-
-    /// <summary>
-    /// Shows the song's waveform in the seek bar. It's the same one sync works out for the JM21 player (cached by
-    /// audio hash, so tag edits don't redo it); a song that was never synced gets it worked out now with ffmpeg,
-    /// in the background, and cached for next time. Until then, and without ffmpeg, the wave is low and flat.
-    /// </summary>
-    private async void LoadWave(Track t)
-    {
-        _waveCts?.Cancel();
-        var cts = _waveCts = new CancellationTokenSource();
-        var repo = new WaveformRepository(App.Library.Db);
-        var hash = t.AudioHash;
-        byte[]? peaks = null;
-        try
-        {
-            if (!string.IsNullOrEmpty(hash)) peaks = await Task.Run(() => repo.Get(hash), cts.Token);
-            if (peaks == null)
-            {
-                SeekWave.SetPeaks([], animate: false);
-                if (FfmpegLocator.Find() is { } ffmpeg)
-                {
-                    try { peaks = await Task.Run(() => Waveform.ComputeAsync(ffmpeg, t.Path, cts.Token), cts.Token); }
-                    catch (OperationCanceledException) { throw; }
-                    catch (Exception) { peaks = []; } // can't be decoded: "tried and failed", like sync
-                    if (!string.IsNullOrEmpty(hash)) { var p = peaks; await Task.Run(() => repo.Set(hash, p)); }
-                }
-            }
-        }
-        catch (OperationCanceledException) { return; }
-        catch (Exception) { peaks = null; } // the cache can't be read: the flat wave still seeks
-        if (cts.IsCancellationRequested || !ReferenceEquals(t, _shown)) return;
-        SeekWave.SetPeaks(peaks ?? [], animate: peaks is { Length: > 0 });
     }
 
     /// <summary>Loads the cover; the task finishes once it shows. The tint follows on its own.</summary>

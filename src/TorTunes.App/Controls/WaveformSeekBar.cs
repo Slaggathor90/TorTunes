@@ -7,28 +7,37 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.System;
+using TorTunes.App.Services;
+using TorTunes.Core.Models;
 using TorTunes.Sync;
 
 namespace TorTunes.App.Controls;
 
 /// <summary>
 /// The song's waveform as the seek bar, like the JM21 player: one thin rounded bar per peak standing on a flat
-/// baseline, the played part amber and the rest faint. Click or drag to seek (the times follow while you drag;
-/// the song only jumps when you let go). Left/Right arrows step 5 seconds. Without waveform data it shows a low
-/// flat wave, so seeking still works.
+/// baseline, the played part amber and the rest faint. Hovering lights up the stretch you'd skip over (from where
+/// the song is to the mouse). Click or drag to seek (the times follow while you drag; the song only jumps when you
+/// let go). Left/Right arrows step 5 seconds. Without waveform data it shows a low flat wave, so seeking still works.
+/// Used in the player bar and the big cover view.
 /// </summary>
 public sealed partial class WaveformSeekBar : UserControl
 {
     private const int Bars = Waveform.Slices;
-    private readonly Grid _wave = new();        // both layers, grown up from the baseline when a waveform arrives
+    private const double RestOpacity = 0.25;
+    private readonly Grid _wave = new();        // all layers, grown up from the baseline when a waveform arrives
     private readonly Canvas _rest = new();      // the whole wave, faint
     private readonly Canvas _played = new();    // the whole wave in amber, clipped to the played part
+    private readonly Canvas _skip = new();      // the whole wave, lighter, clipped to the stretch you'd skip
     private readonly RectangleGeometry _playedClip = new();
+    private readonly RectangleGeometry _skipClip = new();
     private readonly ScaleTransform _grow = new() { ScaleY = 1 };
     private float[] _levels = Waveform.Levels([], Bars);
     private double _progress;
     private double? _drag;                      // where the mouse is while dragging (0–1)
-    private bool _hover;
+    private double? _hover;                     // where the mouse is while hovering (0–1)
+    private Track? _track;
+    private CancellationTokenSource? _loadCts;
+    private Brush? _playedBrush, _restBrush;
 
     /// <summary>The song's length in seconds (for the arrow keys).</summary>
     public double Duration { get; set; }
@@ -44,26 +53,30 @@ public sealed partial class WaveformSeekBar : UserControl
         Height = 44;
         IsTabStop = true;
         UseSystemFocusVisuals = true;
-        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // the whole height takes clicks
         AutomationProperties.SetName(this, "Position");
 
-        _rest.Opacity = 0.25;
+        // A transparent background makes the whole area one target: without it the mouse "leaves" in the gaps
+        // between the bars, and the hover highlight flickers.
+        _wave.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _rest.Opacity = RestOpacity;
         _played.Clip = _playedClip;
+        _skip.Clip = _skipClip;
         _wave.RenderTransform = _grow;
         _wave.Children.Add(_rest);
         _wave.Children.Add(_played);
+        _wave.Children.Add(_skip);
         Content = _wave;
         ApplyBrushes();
         ActualThemeChanged += (_, _) => ApplyBrushes();
 
         SizeChanged += (_, _) => Redraw();
-        PointerEntered += (_, _) => { _hover = true; UpdateRest(); };
-        PointerExited += (_, _) => { _hover = false; UpdateRest(); };
-        PointerPressed += OnPressed;
         PointerMoved += OnMoved;
+        PointerExited += (_, _) => { _hover = null; UpdateSplit(); };
+        PointerPressed += OnPressed;
         PointerReleased += OnReleased;
         PointerCaptureLost += (_, _) => EndDrag(seek: false);
         KeyDown += OnKeyDown;
+        Unloaded += (_, _) => { _loadCts?.Cancel(); _track = null; };
     }
 
     /// <summary>How far into the song (0–1). Ignored while dragging, so the bar follows the mouse.</summary>
@@ -77,10 +90,29 @@ public sealed partial class WaveformSeekBar : UserControl
         }
     }
 
-    /// <summary>Shows a new waveform (120 peaks, or empty for the flat wave). It grows up out of the baseline.</summary>
-    public void SetPeaks(ReadOnlySpan<byte> peaks, bool animate)
+    /// <summary>
+    /// The playing song: its waveform is loaded (worked out the first time if it was never synced) and grows up out
+    /// of the baseline. Until then, or without one, the wave is low and flat.
+    /// </summary>
+    public async void ShowTrack(Track? t)
     {
-        _levels = Waveform.Levels(peaks, Bars);
+        if (ReferenceEquals(t, _track)) return;
+        _track = t;
+        _loadCts?.Cancel();
+        SetLevels(Waveform.Levels([], Bars), animate: false);
+        if (t == null) return;
+        var cts = _loadCts = new CancellationTokenSource();
+        byte[]? peaks;
+        try { peaks = await WaveformLoader.LoadAsync(t, cts.Token); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception) { return; } // keep the flat wave
+        if (!ReferenceEquals(t, _track) || peaks is not { Length: > 0 }) return;
+        SetLevels(Waveform.Levels(peaks, Bars), animate: true);
+    }
+
+    private void SetLevels(float[] levels, bool animate)
+    {
+        _levels = levels;
         Redraw();
         if (!animate) return;
         var a = new DoubleAnimation
@@ -97,15 +129,12 @@ public sealed partial class WaveformSeekBar : UserControl
 
     private void ApplyBrushes()
     {
-        var played = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        var rest = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-        foreach (var r in _played.Children.OfType<Rectangle>()) r.Fill = played;
-        foreach (var r in _rest.Children.OfType<Rectangle>()) r.Fill = rest;
-        _playedBrush = played;
-        _restBrush = rest;
+        _playedBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        _restBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        foreach (var r in _played.Children.OfType<Rectangle>()) r.Fill = _playedBrush;
+        foreach (var r in _rest.Children.OfType<Rectangle>()) r.Fill = _restBrush;
+        foreach (var r in _skip.Children.OfType<Rectangle>()) r.Fill = _restBrush;
     }
-
-    private Brush? _playedBrush, _restBrush;
 
     /// <summary>
     /// One thin rounded bar per peak on a common baseline. The wave is half the control's height, centred,
@@ -117,6 +146,7 @@ public sealed partial class WaveformSeekBar : UserControl
         var h = ActualHeight;
         _rest.Children.Clear();
         _played.Children.Clear();
+        _skip.Children.Clear();
         if (w <= 0 || h <= 0) return;
 
         var maxH = h / 2;
@@ -128,7 +158,7 @@ public sealed partial class WaveformSeekBar : UserControl
         for (int i = 0; i < Bars; i++)
         {
             var barH = minH + (maxH - minH) * _levels[i];
-            foreach (var (layer, brush) in new[] { (_rest, _restBrush), (_played, _playedBrush) })
+            foreach (var (layer, brush) in new[] { (_rest, _restBrush), (_played, _playedBrush), (_skip, _restBrush) })
             {
                 var r = new Rectangle { Width = barW, Height = barH, RadiusX = barW / 2, RadiusY = barW / 2, Fill = brush };
                 Canvas.SetLeft(r, i * step);
@@ -139,14 +169,27 @@ public sealed partial class WaveformSeekBar : UserControl
         UpdateSplit();
     }
 
+    /// <summary>
+    /// Amber up to where the song is (or the mouse, while dragging). While hovering, the stretch between the song's
+    /// position and the mouse is a little lighter: ahead, the faint bars brighten; behind, the amber ones lighten.
+    /// </summary>
     private void UpdateSplit()
     {
+        var w = Math.Max(0, ActualWidth);
+        var h = Math.Max(0, ActualHeight);
         var shown = _drag ?? _progress;
-        _playedClip.Rect = new Rect(0, 0, Math.Max(0, ActualWidth * shown), Math.Max(0, ActualHeight));
-    }
+        _playedClip.Rect = new Rect(0, 0, w * shown, h);
 
-    // Hovering lifts the unplayed part a little, so it's clear the wave can be clicked.
-    private void UpdateRest() => _rest.Opacity = _hover || _drag != null ? 0.4 : 0.25;
+        if (_drag == null && _hover is { } at)
+        {
+            var from = Math.Min(at, _progress);
+            var to = Math.Max(at, _progress);
+            _skipClip.Rect = new Rect(w * from, 0, w * (to - from), h);
+            _skip.Opacity = at >= _progress ? 0.2 : 0.3;
+            _skip.Visibility = Visibility.Visible;
+        }
+        else _skip.Visibility = Visibility.Collapsed;
+    }
 
     private double FractionAt(PointerRoutedEventArgs e) =>
         ActualWidth > 0 ? Math.Clamp(e.GetCurrentPoint(this).Position.X / ActualWidth, 0, 1) : 0;
@@ -158,15 +201,20 @@ public sealed partial class WaveformSeekBar : UserControl
         CapturePointer(e.Pointer);
         _drag = FractionAt(e);
         UpdateSplit();
-        UpdateRest();
         Scrubbing?.Invoke(_drag);
         e.Handled = true;
     }
 
     private void OnMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_drag == null) return;
-        _drag = FractionAt(e);
+        var at = FractionAt(e);
+        if (_drag == null)
+        {
+            _hover = at;
+            UpdateSplit();
+            return;
+        }
+        _drag = at;
         UpdateSplit();
         Scrubbing?.Invoke(_drag);
     }
@@ -186,7 +234,6 @@ public sealed partial class WaveformSeekBar : UserControl
         _drag = null;
         if (seek) _progress = at; // the bar stays put until playback catches up
         UpdateSplit();
-        UpdateRest();
         Scrubbing?.Invoke(null);
         if (seek) SeekRequested?.Invoke(at);
     }

@@ -14,7 +14,6 @@ namespace TorTunes.App.Controls;
 public sealed partial class NowPlayingBar : UserControl
 {
     private PlayerService P => App.Player;
-    private bool _updatingSlider;
     private readonly Brush _normalBackground;
     private readonly Brush _normalLine;
     private Track? _tintTrack;
@@ -46,22 +45,18 @@ public sealed partial class NowPlayingBar : UserControl
         VolumeSlider.Value = P.Volume * 100;
         QueueList.ItemsSource = P.UpNext;
 
-        // Seek only when the user lets go of the slider (or clicks on it), not on every timer tick.
-        SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => P.IsSeeking = true), true);
-        SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => CommitSeek()), true);
-        SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => { if (P.IsSeeking) CommitSeek(); }), true);
-        SeekSlider.ValueChanged += (_, args) =>
+        // Seek only when the user lets go of the wave, not while dragging; the times follow the mouse meanwhile.
+        SeekWave.Scrubbing += at =>
         {
-            if (!_updatingSlider && !P.IsSeeking) P.SeekTo(args.NewValue); // keyboard arrows
+            P.IsSeeking = at != null;
+            _scrub = at;
+            UpdatePosition();
         };
+        SeekWave.SeekRequested += at => P.SeekTo(at * P.Duration);
         UpdateAll();
     }
 
-    private void CommitSeek()
-    {
-        P.SeekTo(SeekSlider.Value);
-        P.IsSeeking = false;
-    }
+    private double? _scrub; // while dragging along the wave: where (0–1)
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -85,6 +80,7 @@ public sealed partial class NowPlayingBar : UserControl
         SubtitleText.Text = t == null ? "" : string.Join(" — ", new[] { t.Artist, t.Album }.Where(s => !string.IsNullOrWhiteSpace(s)));
         CoverImage.Source = P.Cover;
         UpdateTint(t);
+        SeekWave.ShowTrack(t);
         PlayIcon.Glyph = P.IsPlaying ? "" : "";
         ShuffleButton.IsChecked = P.IsShuffle;
         RepeatButton.IsChecked = P.Repeat != RepeatMode.Off;
@@ -103,10 +99,15 @@ public sealed partial class NowPlayingBar : UserControl
 
     private void UpdatePosition()
     {
-        _updatingSlider = true;
-        SeekSlider.Maximum = Math.Max(1, P.Duration);
-        if (!P.IsSeeking) SeekSlider.Value = Math.Min(P.Position, SeekSlider.Maximum);
-        _updatingSlider = false;
+        SeekWave.Duration = P.Duration;
+        if (_scrub is { } at && P.Duration > 0)
+        {
+            var pos = at * P.Duration;
+            PositionText.Text = Format.Time(TimeSpan.FromSeconds(pos));
+            RemainingText.Text = "-" + Format.Time(TimeSpan.FromSeconds(Math.Max(0, P.Duration - pos)));
+            return;
+        }
+        if (!P.IsSeeking) SeekWave.Progress = P.Duration > 0 ? P.Position / P.Duration : 0;
         PositionText.Text = P.CurrentTrack == null ? "" : P.PositionText;
         RemainingText.Text = P.CurrentTrack == null ? "" : P.RemainingText;
     }
