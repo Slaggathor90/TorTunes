@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Action? _noticeAction;
+    private MediaKeys? _mediaKeys; // kept alive for the window's lifetime
 
     /// <summary>Current search text; pages filter on this.</summary>
     public string SearchText { get; private set; } = "";
@@ -30,6 +31,9 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         InitImmersive();
+        // Media keys on any keyboard, and Windows' media panel (best effort: the app works without it).
+        try { _mediaKeys = new MediaKeys(WinRT.Interop.WindowNative.GetWindowHandle(this), DispatcherQueue); }
+        catch (Exception) { }
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon("Assets/TorTunes.ico");
         AppWindow.Closing += OnAppClosing;

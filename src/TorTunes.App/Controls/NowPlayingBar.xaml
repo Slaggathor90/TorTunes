@@ -69,7 +69,12 @@
                 </Button>
                 <Button x:Name="PlayButton" Width="44" Height="44" Padding="0" CornerRadius="22" Click="PlayPause_Click" ToolTipService.ToolTip="Play/Pause (Space)"
                         Style="{StaticResource AccentButtonStyle}">
-                    <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="18" />
+                    <!-- Drawn rather than the font's play icon, with the triangle's centre on the box's centre,
+                         so it spins in place without wobbling -->
+                    <Grid x:Name="PlayIcon" Width="18" Height="18">
+                        <Polygon Points="5.53,3 15.93,9 5.53,15" StrokeThickness="2" StrokeLineJoin="Round"
+                                 Fill="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Stroke="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Grid>
                 </Button>
                 <Button Width="40" Height="36" Padding="0" Background="Transparent" BorderThickness="0" Click="Next_Click" ToolTipService.ToolTip="Next">
                     <FontIcon Glyph="&#xE893;" FontSize="16" />
