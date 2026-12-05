@@ -59,6 +59,9 @@ public sealed partial class NowPlayingView : UserControl
     /// <summary>Raised after the view closes, so the window can put keyboard focus back.</summary>
     public event Action? Closed;
 
+    /// <summary>Raised as the view opens (before it grows), so the window can hide its title bar when maximized.</summary>
+    public event Action? Opened;
+
     /// <summary>Opens the view. Given the player bar's cover, it grows out of that cover into the full window.</summary>
     public async void Open(FrameworkElement? from = null)
     {
@@ -77,6 +80,7 @@ public sealed partial class NowPlayingView : UserControl
         var cover = UpdateAll();
         IsHitTestVisible = true;
         Visibility = Visibility.Visible;
+        Opened?.Invoke();
         Focus(FocusState.Programmatic); // the view itself, so Space plays/pauses instead of pressing a button
 
         if (from == null) return;
@@ -104,7 +108,7 @@ public sealed partial class NowPlayingView : UserControl
 
     private FrameworkElement? _from; // the player bar's cover, which the view grows from and shrinks back into
     private Storyboard? _zoom;
-    private static readonly TimeSpan ZoomTime = TimeSpan.FromSeconds(0.6);
+    private static readonly TimeSpan ZoomTime = TimeSpan.FromSeconds(0.4);
 
     /// <summary>
     /// Animates between the player bar's small cover and the full view. The whole view is scaled so its big cover

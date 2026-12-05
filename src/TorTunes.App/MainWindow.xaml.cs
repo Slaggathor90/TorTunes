@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        InitImmersive();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon("Assets/TorTunes.ico");
         AppWindow.Closing += OnAppClosing;
