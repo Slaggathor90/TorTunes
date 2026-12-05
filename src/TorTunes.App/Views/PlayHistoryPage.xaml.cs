@@ -39,6 +39,12 @@ public sealed partial class PlayHistoryPage : Page, ITrackSelectionSource
         App.Library.PlaysChanged += OnChanged;
         App.MainWindow.SearchChanged += OnChanged;
         Refresh();
+        if (App.MainWindow.PendingReveal is { } reveal && _view.FirstOrDefault(r => r.Track.Id == reveal.TrackId) is { } row)
+        {
+            // Opened from the player bar: select the playing song and scroll to it
+            List.SelectedItem = row;
+            DispatcherQueue.TryEnqueue(() => List.ScrollIntoView(row, ScrollIntoViewAlignment.Leading));
+        }
         KeyboardFocus.FocusList(List);
     }
 

@@ -62,7 +62,8 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
         App.MainWindow.SearchChanged += OnSearchChanged;
         App.Favorites.Changed += OnFavoritesChanged;
         Refresh();
-        if (e.Parameter is long id && _items.FirstOrDefault(t => t.Id == id) is { } target)
+        var revealId = e.Parameter as long? ?? App.MainWindow.PendingReveal?.TrackId;
+        if (revealId is { } id && _items.FirstOrDefault(t => t.Id == id) is { } target)
         {
             // Revealed from elsewhere (e.g. the device view): select it and scroll to it.
             List.SelectedItems.Clear();

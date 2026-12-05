@@ -27,10 +27,15 @@
                     <Image x:Name="CoverImage" Stretch="UniformToFill" />
                 </Grid>
             </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                <TextBlock x:Name="TitleText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="SubtitleText" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
+            <!-- Click the song to go to where it was played from -->
+            <Button x:Name="ShowPlayingButton" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left" Padding="6,4" Margin="-6,0,0,0" Background="Transparent" BorderThickness="0"
+                    Click="ShowPlaying_Click" ToolTipService.ToolTip="Go to this song" AutomationProperties.Name="Go to the playing song">
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="TitleText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="SubtitleText" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Button>
         </Grid>
 
         <!-- Transport + seek -->

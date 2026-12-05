@@ -489,7 +489,27 @@ public sealed partial class MainWindow : Window
         if (page == typeof(PlaylistPage)) parameter ??= long.Parse(tag!["playlist:".Length..]);
         if (page == typeof(PlayHistoryPage)) parameter ??= tag;
         if (tag == "favorites") parameter ??= "favorites"; // the Songs list, favorites only
+        _currentTag = tag ?? "songs";
         ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
+        PendingReveal = null; // the page has read it in OnNavigatedTo
+    }
+
+    private string? _currentTag;
+
+    /// <summary>Where you are now, recorded when playback starts so the player bar can take you back here.</summary>
+    public PlaySource? CurrentPlaySource() =>
+        _currentTag == null || ContentFrame.Content is SettingsPage ? null
+            : new PlaySource(_currentTag, (ContentFrame.Content as IPlaySourcePage)?.PlaySourceDetail);
+
+    /// <summary>The song the page being opened should scroll to and select (only during that navigation).</summary>
+    public PendingReveal? PendingReveal { get; private set; }
+
+    /// <summary>Goes to where the playing song was started from, scrolled to the song (or its album).</summary>
+    public void ShowPlaying(Core.Models.Track t)
+    {
+        var (tag, parameter) = PlaySources.Destination(App.Player.Source, t);
+        PendingReveal = new PendingReveal(t.Id, Core.Library.Grouping.AlbumKey(t));
+        Reveal(tag, parameter);
     }
 
     /// <summary>Selects the sidebar item with this tag and navigates (used to reveal things from other views).</summary>

@@ -20,6 +20,7 @@ public sealed partial class RecentPage : Page
         App.Library.Changed += OnChanged;
         App.MainWindow.SearchChanged += OnChanged;
         Reload();
+        if (App.MainWindow.PendingReveal is { } reveal) PlaySources.BringAlbumIntoView(this, reveal.AlbumKey);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

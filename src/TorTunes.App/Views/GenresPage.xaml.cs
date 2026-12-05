@@ -8,8 +8,10 @@ using TorTunes.Core.Library;
 namespace TorTunes.App.Views;
 
 /// <summary>Genres down the left; the albums with songs in the selected genre on the right (only those songs).</summary>
-public sealed partial class GenresPage : Page
+public sealed partial class GenresPage : Page, IPlaySourcePage
 {
+    public string? PlaySourceDetail => _shownName;
+
     private string? _selectedName;
     private string? _shownName;
     private bool _reloading;
@@ -32,6 +34,7 @@ public sealed partial class GenresPage : Page
         App.MainWindow.SearchChanged += OnChanged;
         if (e.Parameter is string name) _selectedName = name;
         Reload();
+        if (App.MainWindow.PendingReveal is { } reveal) PlaySources.BringAlbumIntoView(this, reveal.AlbumKey);
         KeyboardFocus.FocusList(GenreList);
     }
 

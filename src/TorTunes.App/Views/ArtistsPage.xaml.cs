@@ -7,8 +7,10 @@ using TorTunes.Core.Library;
 
 namespace TorTunes.App.Views;
 
-public sealed partial class ArtistsPage : Page
+public sealed partial class ArtistsPage : Page, IPlaySourcePage
 {
+    public string? PlaySourceDetail => _shownName;
+
     private string? _selectedName;
     private string? _shownName;
     private bool _reloading;
@@ -31,6 +33,7 @@ public sealed partial class ArtistsPage : Page
         App.MainWindow.SearchChanged += OnChanged;
         if (e.Parameter is string name) _selectedName = name;
         Reload();
+        if (App.MainWindow.PendingReveal is { } reveal) PlaySources.BringAlbumIntoView(this, reveal.AlbumKey);
         KeyboardFocus.FocusList(ArtistList);
     }
 

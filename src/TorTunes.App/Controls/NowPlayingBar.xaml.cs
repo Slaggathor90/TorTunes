@@ -109,6 +109,11 @@ public sealed partial class NowPlayingBar : UserControl
         RemainingText.Text = P.CurrentTrack == null ? "" : P.RemainingText;
     }
 
+    private void ShowPlaying_Click(object sender, RoutedEventArgs e)
+    {
+        if (P.CurrentTrack is { } t) App.MainWindow.ShowPlaying(t);
+    }
+
     private void PlayPause_Click(object sender, RoutedEventArgs e) => P.PlayPauseCommand.Execute(null);
     private void Next_Click(object sender, RoutedEventArgs e) => P.NextCommand.Execute(null);
     private void Previous_Click(object sender, RoutedEventArgs e) => P.PreviousCommand.Execute(null);

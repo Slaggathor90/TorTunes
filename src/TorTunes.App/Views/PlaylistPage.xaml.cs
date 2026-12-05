@@ -44,6 +44,12 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
         App.Library.Changed += OnChanged;
         App.Library.Playlists.Changed += OnChanged;
         Reload();
+        if (App.MainWindow.PendingReveal is { } reveal && _items.FirstOrDefault(t => t.Id == reveal.TrackId) is { } target)
+        {
+            // Opened from the player bar: select the playing song and scroll to it
+            List.SelectedItem = target;
+            DispatcherQueue.TryEnqueue(() => List.ScrollIntoView(target, ScrollIntoViewAlignment.Leading));
+        }
         KeyboardFocus.FocusList(List);
     }
 

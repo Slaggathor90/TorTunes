@@ -98,8 +98,12 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
 
     // ---------- commands ----------
 
+    /// <summary>The page the current list was started from (for "go to the playing song" in the player bar).</summary>
+    public PlaySource? Source { get; private set; }
+
     public void PlayTracks(IReadOnlyList<Track> tracks, int startIndex = 0)
     {
+        Source = App.MainWindow?.CurrentPlaySource();
         if (IsShuffle) Controller.SetShuffle(false);
         Controller.PlayTracks(tracks, startIndex);
         if (IsShuffle) Controller.SetShuffle(true);
