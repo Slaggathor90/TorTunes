@@ -20,3 +20,7 @@ TestResults/
 # Installer output
 dist/
 AppPackages/
+
+# Screen recordings and loose screenshots in the project folder
+*.mp4
+/*.png
