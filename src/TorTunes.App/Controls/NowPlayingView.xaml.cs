@@ -34,10 +34,12 @@ public sealed partial class NowPlayingView : UserControl
         _normalBackground = Root.Background;
         _normalLine = Root.BorderBrush;
         Root.TabFocusNavigation = KeyboardNavigationMode.Cycle; // Tab stays inside while it's open
+        IsTabStop = true;
+        UseSystemFocusVisuals = false;
         ActualThemeChanged += (_, _) => ApplyTint();
 
         var esc = new KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
-        esc.Invoked += (_, a) => { Close(); a.Handled = true; };
+        esc.Invoked += (_, a) => { if (!_open) return; Close(); a.Handled = true; };
         KeyboardAccelerators.Add(esc);
 
         // Seek only when the user lets go of the slider (or clicks on it), not on every timer tick.
@@ -65,7 +67,7 @@ public sealed partial class NowPlayingView : UserControl
         _albumKey = null;
         UpdateAll();
         Visibility = Visibility.Visible;
-        CloseButton.Focus(FocusState.Programmatic);
+        Focus(FocusState.Programmatic); // the view itself, so Space plays/pauses instead of pressing a button
     }
 
     public void Close()
@@ -183,11 +185,15 @@ public sealed partial class NowPlayingView : UserControl
         var size = Math.Min(e.NewSize.Height, e.NewSize.Width - Body.ColumnSpacing - 340);
         size = Math.Clamp(Math.Floor(size), 160, 760);
         CoverBox.Width = CoverBox.Height = size;
+        // The details line up with the cover (top and bottom), but keep enough room for a few songs.
+        Details.Height = Math.Min(e.NewSize.Height, Math.Max(size, 440));
     }
 
-    private void SongList_ItemClick(object sender, ItemClickEventArgs e)
+    /// <summary>Double-click a song to play the album from there (like the other song lists).</summary>
+    private void SongList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (e.ClickedItem is Track t) P.PlayTracks(_albumTracks, _albumTracks.IndexOf(t));
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is Track t && _albumTracks.IndexOf(t) is var i and >= 0)
+            P.PlayTracks(_albumTracks, i);
     }
 
     private void Source_Click(object sender, RoutedEventArgs e)

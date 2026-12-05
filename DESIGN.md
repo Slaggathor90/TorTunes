@@ -24,7 +24,7 @@ Rules:
 
 ## 2. Cover-art tint
 
-The **player bar** (now playing) and the **open album view** take a calm background colour from the current album cover. Everything else keeps the normal background.
+The **player bar** (now playing), the **open album view** and the **big cover view** (the playing song filling the window: big cover left; title, artist, controls and the album's songs right) take a calm background colour from the current album cover. Everything else keeps the normal background.
 
 How the colour is picked (from a 16×16 downscale of the cover):
 1. Convert each pixel to HSL. Skip transparent pixels.
