@@ -9,16 +9,17 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- TorTunes' own accent: the orange from the middle of the app icon, used instead of the
-                 Windows accent colour. Dark theme: icon orange for buttons and bars, a lighter orange for
-                 text so it stays readable. Light theme: darker shades, for the same reason. -->
-            <Color x:Key="SystemAccentColorDark3">#FF5E2208</Color>
-            <Color x:Key="SystemAccentColorDark2">#FF9C3A12</Color>
-            <Color x:Key="SystemAccentColorDark1">#FFB8471A</Color>
-            <Color x:Key="SystemAccentColor">#FFCC5422</Color>
-            <Color x:Key="SystemAccentColorLight1">#FFD95A26</Color>
-            <Color x:Key="SystemAccentColorLight2">#FFE2622B</Color>
-            <Color x:Key="SystemAccentColorLight3">#FFF08A5D</Color>
+            <!-- TorTunes' own accent: the amber of the app icon, used instead of the Windows accent colour.
+                 Dark theme: amber for buttons, bars and text. Light theme: a deeper amber for buttons and bars
+                 (so they stand out on white) and a dark amber-brown for text, both for readability.
+                 Text and glyphs on amber buttons are near-black in both themes. -->
+            <Color x:Key="SystemAccentColorDark3">#FF4A3000</Color>
+            <Color x:Key="SystemAccentColorDark2">#FF7A4F00</Color>
+            <Color x:Key="SystemAccentColorDark1">#FFC07F10</Color>
+            <Color x:Key="SystemAccentColor">#FFD4951F</Color>
+            <Color x:Key="SystemAccentColorLight1">#FFE0A030</Color>
+            <Color x:Key="SystemAccentColorLight2">#FFE8A838</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFF3C26B</Color>
 
             <!-- Page titles: bigger and bolder than Windows' standard title, like a section sign in a record shop -->
             <Style x:Key="PageTitleTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
@@ -39,20 +40,24 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFE2622B" />
-                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFE2622B" Opacity="0.9" />
-                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FFE2622B" Opacity="0.8" />
-                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FFF08A5D" />
-                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FFF08A5D" />
-                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFE2622B" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFE8A838" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFE8A838" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FFE8A838" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FFE8A838" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FFE8A838" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFE0A030" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FF1A1A1A" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#CC1A1A1A" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFB8471A" />
-                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFB8471A" Opacity="0.9" />
-                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FFB8471A" Opacity="0.8" />
-                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FF9C3A12" />
-                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FF9C3A12" />
-                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFB8471A" />
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFC07F10" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FFC07F10" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FFC07F10" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FF7A4F00" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FF7A4F00" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FFC07F10" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FF1A1A1A" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#CC1A1A1A" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

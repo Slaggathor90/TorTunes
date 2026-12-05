@@ -89,11 +89,11 @@ public class CoverTintTests
         var tint = new CoverTint(hue, CoverTint.MaxSaturation);
         Assert.True(CoverTint.Luminance(tint.Dark()) <= CoverTint.DarkMaxLuminance);
         Assert.True(CoverTint.Luminance(tint.Light()) >= CoverTint.LightMinLuminance);
-        // Contrast of the dark-theme accent text (#F08A5D) on the dark tint is at least 4.5:1.
-        double accent = CoverTint.Luminance(new Rgb(0xF0, 0x8A, 0x5D));
+        // Contrast of the dark-theme accent text (#E8A838) on the dark tint is at least 4.5:1.
+        double accent = CoverTint.Luminance(new Rgb(0xE8, 0xA8, 0x38));
         Assert.True((accent + 0.05) / (CoverTint.Luminance(tint.Dark()) + 0.05) >= 4.5);
-        // And of the light-theme accent text (#9C3A12) on the light tint.
-        double accentLight = CoverTint.Luminance(new Rgb(0x9C, 0x3A, 0x12));
+        // And of the light-theme accent text (#7A4F00) on the light tint.
+        double accentLight = CoverTint.Luminance(new Rgb(0x7A, 0x4F, 0x00));
         Assert.True((CoverTint.Luminance(tint.Light()) + 0.05) / (accentLight + 0.05) >= 4.5);
     }
 }

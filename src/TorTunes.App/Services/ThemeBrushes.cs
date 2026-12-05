@@ -27,7 +27,7 @@ public static class ThemeBrushes
             var root = Application.Current.Resources;
             if (root.TryGetValue(key, out var value)) return value;
             var theme = Application.Current.RequestedTheme == ApplicationTheme.Dark ? "Dark" : "Light";
-            // App.xaml's own theme colours (the orange accent) win over the Windows defaults
+            // App.xaml's own theme colours (the amber accent) win over the Windows defaults
             if (root.ThemeDictionaries.TryGetValue(theme, out var own) && own is ResourceDictionary ownDict && ownDict.TryGetValue(key, out value))
                 return value;
             foreach (var dict in root.MergedDictionaries)
