@@ -498,8 +498,14 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Where you are now, recorded when playback starts so the player bar can take you back here.</summary>
     public PlaySource? CurrentPlaySource() =>
-        _currentTag == null || ContentFrame.Content is SettingsPage ? null
+        _currentTag == null || ContentFrame.Content is SettingsPage || BigCover.IsOpen ? null  // the big cover view's songs: their album
             : new PlaySource(_currentTag, (ContentFrame.Content as IPlaySourcePage)?.PlaySourceDetail);
+
+    /// <summary>Opens the big cover view of the playing song.</summary>
+    public void ShowBigCover()
+    {
+        if (App.Player.CurrentTrack != null) BigCover.Open();
+    }
 
     /// <summary>The song the page being opened should scroll to and select (only during that navigation).</summary>
     public PendingReveal? PendingReveal { get; private set; }

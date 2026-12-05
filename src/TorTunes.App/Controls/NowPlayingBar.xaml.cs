@@ -96,6 +96,8 @@ public sealed partial class NowPlayingBar : UserControl
         QueueNowCover.Source = P.Cover;
         QueueNowTitle.Text = t?.DisplayTitle ?? "";
         QueueNowArtist.Text = t?.GroupArtist ?? "";
+        // The big cover view has its own volume slider: follow it
+        if (Math.Abs(VolumeSlider.Value - P.Volume * 100) > 0.5) VolumeSlider.Value = P.Volume * 100;
         UpdatePosition();
     }
 
@@ -108,6 +110,8 @@ public sealed partial class NowPlayingBar : UserControl
         PositionText.Text = P.CurrentTrack == null ? "" : P.PositionText;
         RemainingText.Text = P.CurrentTrack == null ? "" : P.RemainingText;
     }
+
+    private void Cover_Click(object sender, RoutedEventArgs e) => App.MainWindow.ShowBigCover();
 
     private void ShowPlaying_Click(object sender, RoutedEventArgs e)
     {

@@ -49,6 +49,20 @@ public static class PlaySources
         return albums;
     }
 
+    /// <summary>A short name for a destination, e.g. "Albums", "Massive Attack", "Recently Played", a playlist's name.</summary>
+    public static string Label(string tag, object? parameter) => tag switch
+    {
+        "albums" => "Albums",
+        "recent" => "Recently Added",
+        "played" => "Recently Played",
+        "mostplayed" => "Most Played",
+        "favorites" => "Favorites",
+        "songs" => "Songs",
+        "artists" or "genres" => parameter as string ?? (tag == "artists" ? "Artists" : "Genres"),
+        _ when parameter is long id => App.Library.Playlists.Get(id)?.Name ?? "a playlist",
+        _ => "Albums",
+    };
+
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>

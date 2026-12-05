@@ -85,6 +85,9 @@
 
         <controls:NowPlayingBar Grid.Row="2" />
 
+        <!-- The big cover view, over everything under the title bar (opened from the player bar's cover) -->
+        <controls:NowPlayingView x:Name="BigCover" Grid.Row="1" Grid.RowSpan="2" />
+
         <!-- Notices float above the content -->
         <StackPanel Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="230,0,0,16" Spacing="8" MaxWidth="720">
             <InfoBar x:Name="BusyBar" Severity="Informational" IsClosable="False" IsOpen="False">
