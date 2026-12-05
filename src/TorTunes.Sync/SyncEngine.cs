@@ -170,10 +170,39 @@ public sealed class SyncEngine
                 FlushManifestIfDue();
             }
 
-            // 3. Everything that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
             var writes = todo.Where(i => i.WritesFile).ToList();
             eta = new SyncEta(writes.Sum(EtaBytes));
             eta.Start();
+
+            // 3. Tag-only updates, before any converting or copying starts: they're quick (edited in place on the
+            //    card), so the card's songs show the right tags early even if a long sync is stopped part way.
+            foreach (var item in writes.Where(i => i.Action == PlanAction.UpdateTags))
+            {
+                if (cancelled || (cancelled = ct.IsCancellationRequested)) break;
+                var activity = Activity(item);
+                Report(new SyncFileEvent(item, FileStatus.Started, activity), item.DestPath);
+                try
+                {
+                    var size = UpdateTagsInPlace(item, target, manifest, preset);
+                    eta.FileDone(EtaBytes(item), EtaBytes(item));
+                    tags++;
+                    Log($"+ {item.DestPath} [{activity}] ({size:N0} bytes){(item.Reason.Length > 0 ? " — " + item.Reason : "")}");
+                    Report(new SyncFileEvent(item, FileStatus.Done, activity, ActualSize: size));
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Log($"! {item.DestPath}: {ex.Message}");
+                    eta.FileSkipped(EtaBytes(item));
+                    lock (logLock) log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
+                    Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
+                }
+                done++;
+                FlushManifestIfDue();
+            }
+            writes.RemoveAll(i => i.Action == PlanAction.UpdateTags);
+
+            // 4. Everything else that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
             if (!cancelled && writes.Count > 0)
             {
                 var channel = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(Math.Max(2, MaxParallelConversions * 2)) { SingleReader = true });
@@ -255,20 +284,20 @@ public sealed class SyncEngine
 
             if (ct.IsCancellationRequested) cancelled = true;
 
-            // 4. Playlists, built from what actually ended up on the destination.
+            // 5. Playlists, built from what actually ended up on the destination.
             if (!cancelled)
                 playlistsDone = SyncPlaylists(plan, manifest, ref failed, Log);
 
-            // 5. Album covers for the player.
+            // 6. Album covers for the player.
             if (player && !cancelled && !(cancelled = ct.IsCancellationRequested))
                 coversDone = SyncCovers(plan, manifest, ref failed, Log, ct);
 
             await waveformTask;
 
-            // 6. All favorites back to the card (also after a cancel: they don't depend on the songs).
+            // 7. All favorites back to the card (also after a cancel: they don't depend on the songs).
             if (player && !favoritesFileBroken) WriteCardFavorites(target, Log);
 
-            // 7. library.json last, from what is actually on the card, so the player never sees a half-finished sync.
+            // 8. library.json last, from what is actually on the card, so the player never sees a half-finished sync.
             if (player && !cancelled && !(cancelled = ct.IsCancellationRequested))
                 failed += WriteLibrary(plan, manifest, Log) ? 0 : 1;
         }

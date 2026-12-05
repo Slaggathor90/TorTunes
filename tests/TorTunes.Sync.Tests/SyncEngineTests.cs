@@ -391,6 +391,46 @@ public class SyncEngineTests : IDisposable
         Assert.False(Plan().HasChanges);
     }
 
+    [Fact]
+    public async Task Tag_edits_happen_before_any_converting_or_copying()
+    {
+        await Sync();
+        // Two tag-only changes, plus a new song (copied) and a replaced one (new audio, converted again).
+        await new TagEditService(_scanner).ApplyAsync([_tracks.GetByPath(Cd)!, _tracks.GetByPath(Mp3)!], new TagChanges { Comment = "retagged" });
+        var added = Path.Combine(_lib, "Mina", "Trains", "03 new.flac");
+        TestAudio.Make(added, "flac", 44100, 16, 880, 1.0);
+        Tag(added, "New", "Mina", "Trains", 3, null);
+        TestAudio.Make(HiRes, "flac", 96000, 24, 330, 1.5);
+        Tag(HiRes, "Hi Res", "Aurora", "Snow", 1, null);
+        await _scanner.ScanAllAsync();
+
+        var plan = Plan();
+        Assert.Equal(2, plan.Count(PlanAction.UpdateTags));
+        Assert.True(plan.Count(PlanAction.Add) + plan.Count(PlanAction.Replace) >= 2);
+
+        var started = new OrderRecorder();
+        // One at a time, in plan order: the replaced "01 hires" comes before the retagged "02 cd", so only a
+        // separate tag step puts the tag edits first.
+        var engine = Engine();
+        engine.MaxParallelConversions = 1;
+        var r = await engine.RunAsync(plan, started);
+        Assert.Equal(0, r.Failed);
+        var order = started.Actions;
+        var lastTag = order.FindLastIndex(a => a == PlanAction.UpdateTags);
+        var firstWrite = order.FindIndex(a => a is PlanAction.Add or PlanAction.Replace or PlanAction.Repair);
+        Assert.True(lastTag >= 0 && firstWrite > lastTag, string.Join(", ", order));
+    }
+
+    /// <summary>The order files start in (called directly by the engine, no thread hop).</summary>
+    private sealed class OrderRecorder : IProgress<SyncProgress>
+    {
+        public List<PlanAction> Actions { get; } = [];
+        public void Report(SyncProgress value)
+        {
+            if (value.Event is { Status: FileStatus.Started } e) lock (Actions) Actions.Add(e.Item.Action);
+        }
+    }
+
     private sealed class SyncProgressCanceller(CancellationTokenSource cts, int afterFiles) : IProgress<SyncProgress>
     {
         private int _done;
