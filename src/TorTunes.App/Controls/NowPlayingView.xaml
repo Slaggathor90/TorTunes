@@ -103,8 +103,8 @@
                                 Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Play/Pause (Space)" AutomationProperties.Name="Play or pause">
                             <!-- Drawn, centred on the triangle's centre so it spins without wobbling -->
                             <Grid x:Name="PlayIcon" Width="22" Height="22">
-                                <Polygon Points="6.67,3.5 19.67,11 6.67,18.5" StrokeThickness="2" StrokeLineJoin="Round"
-                                         Fill="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Stroke="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                <Polygon Points="6.67,3.5 19.67,11 6.67,18.5" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                         Fill="Transparent" Stroke="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource IconButton}" Click="Next_Click" ToolTipService.ToolTip="Next" AutomationProperties.Name="Next">
