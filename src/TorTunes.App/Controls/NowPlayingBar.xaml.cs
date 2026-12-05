@@ -113,6 +113,10 @@ public sealed partial class NowPlayingBar : UserControl
 
     private void Cover_Click(object sender, RoutedEventArgs e) => App.MainWindow.ShowBigCover();
 
+    // Hovering the cover dims it and shows an "enlarge" arrow, so it's clear it can be clicked.
+    private void Cover_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => CoverHoverOverlay.Opacity = 1;
+    private void Cover_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => CoverHoverOverlay.Opacity = 0;
+
     private void ShowPlaying_Click(object sender, RoutedEventArgs e)
     {
         if (P.CurrentTrack is { } t) App.MainWindow.ShowPlaying(t);
