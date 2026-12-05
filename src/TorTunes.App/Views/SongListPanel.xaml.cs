@@ -119,15 +119,32 @@ public sealed partial class SongListPanel : UserControl
     {
         _rows = tracks.Select(t => new SongRow(t, moveFeatured, included == null ? null : included(t))).ToList();
         foreach (var r in _rows) r.IncludedChanged += Row_IncludedChanged;
+        // Import: songs can be marked (click a row's time or file name; Ctrl/Shift+click, Ctrl+A) to tick or untick several at once
+        List.SelectionMode = included == null ? ListViewSelectionMode.None : ListViewSelectionMode.Extended;
         List.ItemsSource = _rows;
         AllCheck.Visibility = included == null ? Visibility.Collapsed : Visibility.Visible;
-        Hint.Text = included == null ? EditHint : EditHint + " Untick songs you don't want to import.";
+        Hint.Text = included == null ? EditHint : EditHint + " Untick songs you don't want to import; click file names (Ctrl/Shift for more) to untick several at once.";
         UpdateAllCheck();
     }
+
+    private List<SongRow> Marked => List.SelectedItems.OfType<SongRow>().ToList();
 
     private void Row_IncludedChanged(SongRow row)
     {
         if (_bulk) return;
+        // Ticking or unticking a marked song does the same to every marked song
+        var marked = Marked;
+        if (marked.Count > 1 && marked.Contains(row)) SetIncluded(marked, row.Included, notify: false);
+        UpdateAllCheck();
+        IncludedChanged?.Invoke();
+    }
+
+    private void SetIncluded(IEnumerable<SongRow> rows, bool on, bool notify = true)
+    {
+        _bulk = true;
+        try { foreach (var r in rows) r.IsIncluded = on; }
+        finally { _bulk = false; }
+        if (!notify) return;
         UpdateAllCheck();
         IncludedChanged?.Invoke();
     }
@@ -198,6 +215,26 @@ public sealed partial class SongListPanel : UserControl
     {
         if (sender is not FrameworkElement { DataContext: SongRow row } el) return;
         var menu = new MenuFlyout();
+        if (List.SelectionMode != ListViewSelectionMode.None)
+        {
+            // Like File Explorer: right-clicking a song that isn't marked marks just that one
+            if (!List.SelectedItems.Contains(row))
+            {
+                List.SelectedItems.Clear();
+                List.SelectedItems.Add(row);
+            }
+            var marked = Marked;
+            var what = marked.Count == 1 ? "song" : $"{marked.Count} marked songs";
+            if (marked.Any(r => !r.Included))
+                menu.Items.Add(TrackMenu.Item($"Tick {what}", "", () => SetIncluded(marked, true)));
+            if (marked.Any(r => r.Included))
+                menu.Items.Add(TrackMenu.Item($"Untick {what}", "", () => SetIncluded(marked, false)));
+            menu.Items.Add(new MenuFlyoutSeparator());
+            if (marked.Count < _rows.Count)
+                menu.Items.Add(TrackMenu.Item("Mark all", "", () => List.SelectAll()));
+            menu.Items.Add(TrackMenu.Item("Unmark all", "", () => List.SelectedItems.Clear()));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         menu.Items.Add(TrackMenu.Item("Copy title", "î£ˆ", () => CopyText(row.Title)));
         menu.Items.Add(TrackMenu.Item("Copy file name", "î£ˆ", () => CopyText(row.FileName)));
         menu.Items.Add(new MenuFlyoutSeparator());
