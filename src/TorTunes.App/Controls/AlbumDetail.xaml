@@ -43,7 +43,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border x:Name="CoverBorder" Width="220" Height="220" CornerRadius="6" VerticalAlignment="Top"
+        <Border x:Name="CoverBorder" Width="220" Height="220" CornerRadius="4" VerticalAlignment="Top"
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                 AllowDrop="True" DragOver="Cover_DragOver" DragLeave="Cover_DragLeave" Drop="Cover_Drop"
@@ -65,7 +65,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
-                    <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TitleText" Style="{StaticResource AlbumTitleTextBlockStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="ArtistText" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontSize="15" />
                     <TextBlock x:Name="MetaText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>

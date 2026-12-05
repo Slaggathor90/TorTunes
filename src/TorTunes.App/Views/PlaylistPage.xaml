@@ -21,7 +21,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Width="96" Height="96" CornerRadius="8" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+            <Border Width="96" Height="96" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                 <Grid>
                     <FontIcon Glyph="&#xE90B;" FontSize="34" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     <Image x:Name="Cover" Stretch="UniformToFill" />
@@ -29,7 +29,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                 <TextBlock Text="Playlist" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="NameText" Style="{StaticResource TitleTextBlockStyle}" DoubleTapped="Name_DoubleTapped" />
+                <TextBlock x:Name="NameText" Style="{StaticResource PageTitleTextBlockStyle}" DoubleTapped="Name_DoubleTapped" />
                 <TextBox x:Name="NameBox" Visibility="Collapsed" FontSize="22" KeyDown="NameBox_KeyDown" LostFocus="NameBox_LostFocus" MaxWidth="500" HorizontalAlignment="Left" />
                 <TextBlock x:Name="InfoText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>

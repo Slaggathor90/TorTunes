@@ -89,7 +89,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="1" Width="80" Height="80" CornerRadius="6" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                                <Border Grid.Column="1" Width="80" Height="80" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                                     <Grid>
                                         <FontIcon Glyph="&#xE8D6;" FontSize="18" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                         <Image x:Name="QueueNowCover" Stretch="UniformToFill" />

@@ -24,7 +24,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
-            <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleTextBlockStyle}" />
             <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 

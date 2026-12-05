@@ -12,7 +12,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock Text="Recently Added" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
+        <TextBlock Text="Recently Added" Style="{StaticResource PageTitleTextBlockStyle}" Margin="0,0,0,12" />
         <ScrollViewer x:Name="Scroller" Grid.Row="1" Padding="0,0,0,24">
             <StackPanel>
                 <TextBlock x:Name="EmptyText" Text="Nothing added yet." Visibility="Collapsed"

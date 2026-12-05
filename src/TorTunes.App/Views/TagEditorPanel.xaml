@@ -12,7 +12,7 @@
 
         <!-- Art well -->
         <StackPanel x:Name="ArtPanel" Spacing="8">
-            <Border x:Name="ArtWell" Width="200" Height="200" CornerRadius="6"
+            <Border x:Name="ArtWell" Width="200" Height="200" CornerRadius="4"
                     Background="{ThemeResource ControlFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                     AllowDrop="True" DragOver="Art_DragOver" DragLeave="Art_DragLeave" Drop="Art_Drop">

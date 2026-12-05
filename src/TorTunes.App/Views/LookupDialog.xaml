@@ -85,7 +85,7 @@
         </Grid>
 
         <!-- ===== Results ===== -->
-        <Border Grid.Row="1" CornerRadius="6" BorderThickness="1"
+        <Border Grid.Row="1" CornerRadius="8" BorderThickness="1"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -170,7 +170,7 @@
 
             <!-- Artwork -->
             <StackPanel Spacing="6">
-                <Border Width="160" Height="160" CornerRadius="6" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                <Border Width="160" Height="160" CornerRadius="4" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                     <Grid>
                         <StackPanel x:Name="ArtPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
                             <FontIcon Glyph="&#xEB9F;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
@@ -271,7 +271,7 @@
         </Grid>
 
         <!-- ===== Tracks ===== -->
-        <Border Grid.Row="5" CornerRadius="6" BorderThickness="1"
+        <Border Grid.Row="5" CornerRadius="8" BorderThickness="1"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>

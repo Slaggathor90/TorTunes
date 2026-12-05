@@ -38,7 +38,7 @@
         <ScrollViewer x:Name="Scroller" Grid.Column="1" Padding="24,8,24,24">
             <StackPanel Spacing="20">
                 <Grid>
-                    <TextBlock x:Name="ArtistName" Style="{StaticResource TitleTextBlockStyle}" />
+                    <TextBlock x:Name="ArtistName" Style="{StaticResource PageTitleTextBlockStyle}" />
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <controls:YearSortButton x:Name="YearToggle" Page="artists" Changed="Sort_Changed" />
                         <Button x:Name="PlayAllButton" Style="{StaticResource AccentButtonStyle}" Click="PlayAll_Click">

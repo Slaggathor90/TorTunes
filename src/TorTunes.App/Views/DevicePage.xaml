@@ -35,7 +35,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock x:Name="NameText" Style="{StaticResource TitleTextBlockStyle}" />
+                    <TextBlock x:Name="NameText" Style="{StaticResource PageTitleTextBlockStyle}" />
                     <Border x:Name="ConnectedBadge" Style="{StaticResource BadgeBorder}">
                         <TextBlock x:Name="ConnectedText" FontSize="12" />
                     </Border>

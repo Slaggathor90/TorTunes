@@ -30,7 +30,7 @@
         </Grid.RowDefinitions>
 
         <Grid Margin="0,0,0,12">
-            <TextBlock x:Name="TitleText" Text="Songs" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="TitleText" Text="Songs" Style="{StaticResource PageTitleTextBlockStyle}" />
             <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <controls:SortButton x:Name="SortToggle" Page="songs" VerticalAlignment="Center" Changed="Sort_Changed" />
                 <!-- Favorites only: songs, albums or artists you've hearted (styled like the Albums page view buttons) -->

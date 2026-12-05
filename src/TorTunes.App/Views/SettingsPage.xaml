@@ -26,7 +26,7 @@
 
     <ScrollViewer>
         <StackPanel Padding="24,8,24,24" Spacing="10" MaxWidth="900" HorizontalAlignment="Left">
-            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Settings" Style="{StaticResource PageTitleTextBlockStyle}" />
 
             <!-- Library -->
             <TextBlock Text="Library folders" Style="{StaticResource Section}" />

@@ -6,14 +6,14 @@
     >
 
     <StackPanel Spacing="2">
-        <Border x:Name="CoverBorder" CornerRadius="6" Margin="0,0,0,6"
+        <Border x:Name="CoverBorder" CornerRadius="4" Margin="0,0,0,6"
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                 AllowDrop="True" DragOver="Cover_DragOver" DragLeave="Cover_DragLeave" Drop="Cover_Drop">
             <Grid>
                 <FontIcon Glyph="&#xE93C;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <Image x:Name="CoverImage" Stretch="UniformToFill" />
-                <Border x:Name="SelectedOverlay" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="6" Visibility="Collapsed" />
+                <Border x:Name="SelectedOverlay" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="4" Visibility="Collapsed" />
             </Grid>
         </Border>
         <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />

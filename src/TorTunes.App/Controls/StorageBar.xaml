@@ -38,7 +38,7 @@
     </UserControl.Resources>
 
     <StackPanel Spacing="8">
-        <Grid x:Name="Bar" Height="18" CornerRadius="5" Background="{ThemeResource SegFree}">
+        <Grid x:Name="Bar" Height="18" CornerRadius="4" Background="{ThemeResource SegFree}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColOther" Width="0*" />
                 <ColumnDefinition x:Name="ColSynced" Width="0*" />

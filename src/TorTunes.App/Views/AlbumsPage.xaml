@@ -35,7 +35,7 @@
         </Grid.RowDefinitions>
         <Grid Margin="0,0,24,16">
             <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="Albums" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Albums" Style="{StaticResource PageTitleTextBlockStyle}" />
                 <TextBlock x:Name="CountText" VerticalAlignment="Bottom" Margin="0,0,0,4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -105,7 +105,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="GalleryCover" Width="320" Height="320" CornerRadius="8" VerticalAlignment="Top"
+                <Border x:Name="GalleryCover" Width="320" Height="320" CornerRadius="4" VerticalAlignment="Top"
                         Background="{ThemeResource ControlFillColorSecondaryBrush}"
                         BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                         AllowDrop="True" DragOver="GalleryCover_DragOver" DragLeave="GalleryCover_DragLeave" Drop="GalleryCover_Drop"

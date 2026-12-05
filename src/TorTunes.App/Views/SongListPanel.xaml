@@ -36,7 +36,7 @@
     <StackPanel Spacing="6">
         <TextBlock x:Name="Hint" Text="Songs: click a number, artist or title to change it." FontSize="12"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Border CornerRadius="6" BorderThickness="1"
+        <Border CornerRadius="8" BorderThickness="1"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
