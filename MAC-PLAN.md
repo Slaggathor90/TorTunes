@@ -102,9 +102,9 @@ Steps 1–3 also improve the Windows version and can be tested on the PC first.
 
 ## Tor's to-dos
 
-- [ ] Create an empty private `TorTunes` repo on GitHub
-- [ ] Let Claude Code connect the repo and push
-- [ ] Add the commit-and-push rule to `CLAUDE.md`
+- [x] Create an empty private `TorTunes` repo on GitHub
+- [x] Let Claude Code connect the repo and push
+- [x] Add the commit-and-push rule to `CLAUDE.md`
 - [ ] *(Later)* Install the .NET SDK and Git on the MacBook
 - [ ] *(Later)* Test with the real library disk and the JM21 card on both machines
 - [ ] *(Later)* Allow TorTunes once in macOS Privacy & Security
