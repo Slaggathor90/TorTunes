@@ -230,10 +230,6 @@ public sealed partial class SongListPanel : UserControl
             if (marked.Any(r => r.Included))
                 menu.Items.Add(TrackMenu.Item($"Untick {what}", "", () => SetIncluded(marked, false)));
             menu.Items.Add(new MenuFlyoutSeparator());
-            if (marked.Count < _rows.Count)
-                menu.Items.Add(TrackMenu.Item("Mark all", "", () => List.SelectAll()));
-            menu.Items.Add(TrackMenu.Item("Unmark all", "", () => List.SelectedItems.Clear()));
-            menu.Items.Add(new MenuFlyoutSeparator());
         }
         menu.Items.Add(TrackMenu.Item("Copy title", "î£ˆ", () => CopyText(row.Title)));
         menu.Items.Add(TrackMenu.Item("Copy file name", "î£ˆ", () => CopyText(row.FileName)));
