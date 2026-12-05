@@ -14,6 +14,7 @@ namespace TorTunes.App.Controls;
 public sealed partial class NowPlayingBar : UserControl
 {
     private PlayerService P => App.Player;
+    private readonly RecordSpin _spin;
     private readonly Brush _normalBackground;
     private readonly Brush _normalLine;
     private Track? _tintTrack;
@@ -22,6 +23,7 @@ public sealed partial class NowPlayingBar : UserControl
     public NowPlayingBar()
     {
         InitializeComponent();
+        _spin = new RecordSpin(PlayIcon);
         _normalBackground = BarRoot.Background;
         _normalLine = BarRoot.BorderBrush;
         Loaded += OnLoaded;
@@ -81,7 +83,8 @@ public sealed partial class NowPlayingBar : UserControl
         CoverImage.Source = P.Cover;
         UpdateTint(t);
         SeekWave.ShowTrack(t);
-        PlayIcon.Glyph = P.IsPlaying ? "" : "";
+        _spin.Set(P.IsPlaying); // the triangle spins like a record while playing (no pause icon)
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PlayButton, P.IsPlaying ? "Pause" : "Play");
         ShuffleButton.IsChecked = P.IsShuffle;
         RepeatButton.IsChecked = P.Repeat != RepeatMode.Off;
         RepeatIcon.Glyph = P.Repeat == RepeatMode.One ? "" : "";

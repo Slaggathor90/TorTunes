@@ -23,6 +23,7 @@ namespace TorTunes.App.Controls;
 public sealed partial class NowPlayingView : UserControl
 {
     private PlayerService P => App.Player;
+    private readonly RecordSpin _spin;
     private readonly Brush _normalBackground;
     private readonly Brush _normalLine;
     private bool _open;
@@ -34,6 +35,7 @@ public sealed partial class NowPlayingView : UserControl
     public NowPlayingView()
     {
         InitializeComponent();
+        _spin = new RecordSpin(PlayIcon);
         Visibility = Visibility.Collapsed;
         _normalBackground = Root.Background;
         _normalLine = Root.BorderBrush;
@@ -105,6 +107,7 @@ public sealed partial class NowPlayingView : UserControl
         _open = false;
         P.PropertyChanged -= OnPlayerChanged;
         App.Library.Changed -= OnLibraryChanged;
+        _spin.Set(false); // hidden: no need to keep it turning (it spins up again on open)
         Closed?.Invoke();
         if (_from == null || !Zoom(opening: false)) Visibility = Visibility.Collapsed;
         else IsHitTestVisible = false; // shrinking back into the player bar: clicks go to the window again
@@ -224,7 +227,8 @@ public sealed partial class NowPlayingView : UserControl
             ShowAlbum(t);
         }
 
-        PlayIcon.Glyph = P.IsPlaying ? "" : "";
+        _spin.Set(P.IsPlaying); // the triangle spins like a record while playing (no pause icon)
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PlayButton, P.IsPlaying ? "Pause" : "Play");
         ShuffleButton.IsChecked = P.IsShuffle;
         RepeatButton.IsChecked = P.Repeat != RepeatMode.Off;
         RepeatIcon.Glyph = P.Repeat == RepeatMode.One ? "" : "";
