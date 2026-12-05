@@ -90,6 +90,7 @@ public sealed partial class AlbumTagsPanel : UserControl
     {
         MaxHeight = 620; // the panel scrolls inside itself, so its dialog never needs to
         var grid = _grid = new Grid { ColumnSpacing = 24 };
+        grid.SizeChanged += (_, _) => FitSoon();   // a taller album can push the panel past the dialog's bottom
         // ...and it shrinks to what fits in the dialog, so the bottom of the album list is never hidden.
         Loaded += (_, _) =>
         {
@@ -261,6 +262,7 @@ public sealed partial class AlbumTagsPanel : UserControl
     private readonly Grid _grid;
     private double _rightHeight;
     private double _fitHeight = double.PositiveInfinity;   // what fits in the dialog
+    private double _fitShortfall;                          // how much the fit estimate turned out too tall
     private ScrollViewer? _dialogScroller;
 
     /// <summary>The panel's height limit: its MaxHeight, or less when the dialog has less room.</summary>
@@ -287,10 +289,12 @@ public sealed partial class AlbumTagsPanel : UserControl
         double fit = double.PositiveInfinity;
         ScrollViewer? content = null;
         Border? dialog = null;
+        var scrollers = new List<ScrollViewer>();
         for (var p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this); p != null; p = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(p))
         {
             if (p is ScrollViewer sv)
             {
+                scrollers.Add(sv);
                 if (sv.Name == "ContentScrollViewer") content = sv;      // the dialog's own scrolling area
                 else if (!double.IsInfinity(sv.MaxHeight)) fit = Math.Min(fit, sv.MaxHeight - TopIn(sv));
             }
@@ -307,6 +311,17 @@ public sealed partial class AlbumTagsPanel : UserControl
             var tallest = Math.Min(dialog.MaxHeight, XamlRoot.Size.Height);
             fit = Math.Min(fit, tallest - chrome - TopIn(content));
         }
+        // Check the estimate against what's really on screen: if the panel's bottom sticks out of a scroll area that's
+        // full, it's cut off by that much. Remember the shortfall (it's a fixed error in the estimate, so it stays),
+        // which keeps the panel from growing back into the cut-off area.
+        foreach (var sv in scrollers)
+        {
+            if (sv.ScrollableHeight < 0.5 || ActualHeight <= 0) continue;
+            var bottom = TransformToVisual(sv).TransformPoint(new Windows.Foundation.Point(0, ActualHeight)).Y;
+            var over = bottom - sv.ViewportHeight;
+            if (over > 0.5) _fitShortfall += Math.Ceiling(over);
+        }
+        if (!double.IsInfinity(fit)) fit -= _fitShortfall;
         var next = double.IsInfinity(fit) ? fit : Math.Max(240, Math.Floor(fit) - 2);
         if (next == _fitHeight) return;
         _fitHeight = next;
