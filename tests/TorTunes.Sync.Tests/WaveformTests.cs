@@ -63,4 +63,33 @@ public class WaveformTests : IDisposable
         Assert.Empty(repo.Get("bad")!);
         Assert.Equal(["abc", "bad"], repo.Known(["abc", "bad", "missing"]).Order());
     }
+
+    [Fact]
+    public void Levels_without_peaks_are_a_low_flat_wave()
+    {
+        var levels = Waveform.Levels([], 120);
+        Assert.Equal(120, levels.Length);
+        Assert.All(levels, l => Assert.Equal(Waveform.FlatLevel, l));
+    }
+
+    [Fact]
+    public void Levels_stretch_a_loud_song_so_its_shape_shows()
+    {
+        // A loud, compressed song: peaks between 230 and 255, plus a quiet fade-in at the start.
+        var peaks = new byte[120];
+        for (int i = 0; i < 120; i++) peaks[i] = (byte)(230 + i % 26);
+        peaks[0] = 20;
+        var levels = Waveform.Levels(peaks, 120);
+        Assert.Equal(1f, levels.Max(), 3);          // the loudest peak fills the bar
+        Assert.True(levels[1] < 0.2f);              // 230 is near the bottom of the song's own range now
+        Assert.True(levels[0] < 0.1f);              // the fade-in shrinks below the floor
+        Assert.All(levels, l => Assert.InRange(l, 0f, 1f));
+    }
+
+    [Fact]
+    public void Levels_keep_a_flat_file_as_it_is()
+    {
+        var peaks = Enumerable.Repeat((byte)255, 120).ToArray();
+        Assert.All(Waveform.Levels(peaks, 120), l => Assert.Equal(1f, l));
+    }
 }

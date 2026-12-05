@@ -79,8 +79,8 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="PositionText" FontSize="12" MinWidth="36" TextAlignment="Right" VerticalAlignment="Center"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" StepFrequency="0.1" IsThumbToolTipEnabled="False"
-                            VerticalAlignment="Center" AutomationProperties.Name="Position" />
+                    <!-- The song's waveform, like the JM21 player; click or drag to seek -->
+                    <local:WaveformSeekBar x:Name="SeekWave" Grid.Column="1" VerticalAlignment="Center" />
                     <TextBlock x:Name="RemainingText" Grid.Column="2" FontSize="12" MinWidth="36" VerticalAlignment="Center"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>

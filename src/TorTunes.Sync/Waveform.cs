@@ -63,4 +63,39 @@ public static class Waveform
         if (samples.Length == 0) throw new InvalidOperationException("No audio could be decoded.");
         return FromSamples(samples);
     }
+
+    /// <summary>Bar height when there's no waveform: a low flat wave, so seeking still works.</summary>
+    public const float FlatLevel = 0.3f;
+
+    /// <summary>
+    /// The peaks as 0–1 bar heights for drawing, the same way the JM21 player does. Loud, heavily compressed
+    /// recordings have peaks that are nearly all at the top, which would draw as a flat block; stretching the range
+    /// from the quieter parts (the 15th percentile) up to the loudest peak brings back their shape. Anything quieter
+    /// than that (fade-ins, silences) shrinks towards the bottom. No peaks gives a low flat wave.
+    /// </summary>
+    public static float[] Levels(ReadOnlySpan<byte> peaks, int bars)
+    {
+        var levels = new float[bars];
+        if (peaks.Length == 0) { Array.Fill(levels, FlatLevel); return levels; }
+        var raw = new float[bars];
+        for (int i = 0; i < bars; i++)
+        {
+            int from = i * peaks.Length / bars;
+            int to = Math.Min(peaks.Length, Math.Max(from + 1, (i + 1) * peaks.Length / bars));
+            int m = 0;
+            for (int j = from; j < to; j++) m = Math.Max(m, peaks[j]);
+            raw[i] = m / 255f;
+        }
+        var sorted = raw.Order().ToArray();
+        var lo = sorted[sorted.Length * 15 / 100];
+        var hi = sorted[^1];
+        if (hi - lo < 0.02f) return raw; // nothing to stretch (silence, or a perfectly flat file)
+        const float floor = 0.1f;
+        for (int i = 0; i < bars; i++)
+        {
+            var v = raw[i];
+            levels[i] = v >= lo ? floor + (1f - floor) * ((v - lo) / (hi - lo)) : floor * (lo > 0f ? v / lo : 0f);
+        }
+        return levels;
+    }
 }
