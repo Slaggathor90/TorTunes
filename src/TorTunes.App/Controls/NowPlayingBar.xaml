@@ -14,7 +14,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid x:Name="BarRoot" Height="84" Padding="16,0" ColumnSpacing="16"
+    <Grid x:Name="BarRoot" Height="96" Padding="16,0" ColumnSpacing="16"
           Background="{ThemeResource LayerFillColorDefaultBrush}"
           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <Grid.ColumnDefinitions>
@@ -30,19 +30,19 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <!-- Click the cover for the big cover view -->
-            <Button Width="56" Height="56" Padding="0" CornerRadius="4" BorderThickness="0" Click="Cover_Click"
+            <Button Width="68" Height="68" Padding="0" CornerRadius="4" BorderThickness="0" Click="Cover_Click"
                     PointerEntered="Cover_PointerEntered" PointerExited="Cover_PointerExited" PointerCanceled="Cover_PointerExited"
                     Background="{ThemeResource ControlFillColorSecondaryBrush}"
                     ToolTipService.ToolTip="Show big cover" AutomationProperties.Name="Show big cover">
-                <Grid Width="56" Height="56">
-                    <FontIcon Glyph="&#xE8D6;" FontSize="22" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Grid Width="68" Height="68">
+                    <FontIcon Glyph="&#xE8D6;" FontSize="26" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     <Image x:Name="CoverImage" Stretch="UniformToFill" />
                     <!-- Shown on hover: the cover dims and an "enlarge" arrow appears -->
                     <Border x:Name="CoverHoverOverlay" Background="#80000000" Opacity="0" IsHitTestVisible="False">
                         <Border.OpacityTransition>
                             <ScalarTransition Duration="0:0:0.12" />
                         </Border.OpacityTransition>
-                        <FontIcon Glyph="&#xE740;" FontSize="20" Foreground="White" />
+                        <FontIcon Glyph="&#xE740;" FontSize="22" Foreground="White" />
                     </Border>
                 </Grid>
             </Button>
