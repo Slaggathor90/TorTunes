@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         {
             if (BigCover.Visibility == Visibility.Collapsed && !_immersive) PlaceBigCover(overTitleBar: false);
         });
-        AppWindow.Changed += (_, e) => { if (e.DidPresenterChange || e.DidSizeChange) UpdateImmersive(); };
+        AppWindow.Changed += (_, _) => UpdateImmersive(); // any change: maximize, restore, back from minimized…
         _edgeTimer.Tick += (_, _) => CheckTopEdge();
     }
 
@@ -134,20 +134,20 @@ public sealed partial class MainWindow
     private void CheckTopEdge()
     {
         if (!_immersive || !GetCursorPos(out var p)) return;
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        if (!ScreenToClient(hwnd, ref p)) return;
+        // In screen pixels, against the screen the window is maximized on (its edges are the window's edges).
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var scale = Content.XamlRoot?.RasterizationScale ?? 1;
-        var width = AppWindow.ClientSize.Width;
-        var inside = p.X >= 0 && p.X < width && p.Y >= 0;
+        var inside = p.X >= area.X && p.X < area.X + area.Width && p.Y >= area.Y - 1 && p.Y < area.Y + area.Height;
+        var y = p.Y - area.Y;
 
         if (!_titleBarShown)
         {
-            if (inside && p.Y <= 1) ShowTitleBar(true, animate: true);
+            if (inside && y <= 1) ShowTitleBar(true, animate: true);
         }
         else
         {
             var typing = SearchBox.FocusState != FocusState.Unfocused;
-            var away = !inside || p.Y > (TitleBarHeight + 32) * scale;
+            var away = !inside || y > (TitleBarHeight + 32) * scale;
             if (away && !typing) ShowTitleBar(false, animate: true);
         }
     }
@@ -158,8 +158,4 @@ public sealed partial class MainWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT p);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ScreenToClient(IntPtr hwnd, ref POINT p);
 }
