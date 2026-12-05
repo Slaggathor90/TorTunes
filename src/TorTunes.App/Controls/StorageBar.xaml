@@ -7,18 +7,30 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
+                <!-- Orange (the app accent) for synced, light orange for to add, striped red for to remove
+                     (stripes so it can't be mistaken for the oranges), neutral grey for other files. -->
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="SegOther" Color="#FF9AA0A6" />
-                    <SolidColorBrush x:Key="SegSynced" Color="#FF3B82F6" />
-                    <SolidColorBrush x:Key="SegAdd" Color="#FF22A06B" />
-                    <SolidColorBrush x:Key="SegRemove" Color="#FFE5484D" />
+                    <SolidColorBrush x:Key="SegOther" Color="#FF9A9A9A" />
+                    <SolidColorBrush x:Key="SegSynced" Color="#FFE2622B" />
+                    <SolidColorBrush x:Key="SegAdd" Color="#FFF5B48F" />
+                    <LinearGradientBrush x:Key="SegRemove" MappingMode="Absolute" StartPoint="0,0" EndPoint="7,7" SpreadMethod="Repeat">
+                        <GradientStop Color="#FFC0392B" Offset="0" />
+                        <GradientStop Color="#FFC0392B" Offset="0.55" />
+                        <GradientStop Color="#FF7A1F17" Offset="0.55" />
+                        <GradientStop Color="#FF7A1F17" Offset="1" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="SegFree" Color="#22000000" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="SegOther" Color="#FF6B7280" />
-                    <SolidColorBrush x:Key="SegSynced" Color="#FF60A5FA" />
-                    <SolidColorBrush x:Key="SegAdd" Color="#FF34D399" />
-                    <SolidColorBrush x:Key="SegRemove" Color="#FFF87171" />
+                    <SolidColorBrush x:Key="SegOther" Color="#FF6B6B6B" />
+                    <SolidColorBrush x:Key="SegSynced" Color="#FFE2622B" />
+                    <SolidColorBrush x:Key="SegAdd" Color="#FFF5B48F" />
+                    <LinearGradientBrush x:Key="SegRemove" MappingMode="Absolute" StartPoint="0,0" EndPoint="7,7" SpreadMethod="Repeat">
+                        <GradientStop Color="#FFC0392B" Offset="0" />
+                        <GradientStop Color="#FFC0392B" Offset="0.55" />
+                        <GradientStop Color="#FF5E1A14" Offset="0.55" />
+                        <GradientStop Color="#FF5E1A14" Offset="1" />
+                    </LinearGradientBrush>
                     <SolidColorBrush x:Key="SegFree" Color="#22FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
