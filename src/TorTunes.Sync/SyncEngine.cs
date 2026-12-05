@@ -171,8 +171,6 @@ public sealed class SyncEngine
             }
 
             var writes = todo.Where(i => i.WritesFile).ToList();
-            eta = new SyncEta(writes.Sum(EtaBytes));
-            eta.Start();
 
             // 3. Tag-only updates, before any converting or copying starts: they're quick (edited in place on the
             //    card), so the card's songs show the right tags early even if a long sync is stopped part way.
@@ -184,7 +182,6 @@ public sealed class SyncEngine
                 try
                 {
                     var size = UpdateTagsInPlace(item, target, manifest, preset);
-                    eta.FileDone(EtaBytes(item), EtaBytes(item));
                     tags++;
                     Log($"+ {item.DestPath} [{activity}] ({size:N0} bytes){(item.Reason.Length > 0 ? " — " + item.Reason : "")}");
                     Report(new SyncFileEvent(item, FileStatus.Done, activity, ActualSize: size));
@@ -193,7 +190,6 @@ public sealed class SyncEngine
                 {
                     failed++;
                     Log($"! {item.DestPath}: {ex.Message}");
-                    eta.FileSkipped(EtaBytes(item));
                     lock (logLock) log.WriteLine($"    {ex.GetType().Name} {ex.StackTrace?.Replace("\n", "\n    ")}");
                     Report(new SyncFileEvent(item, FileStatus.Failed, activity, ex.Message));
                 }
@@ -201,6 +197,11 @@ public sealed class SyncEngine
                 FlushManifestIfDue();
             }
             writes.RemoveAll(i => i.Action == PlanAction.UpdateTags);
+
+            // Time left is only estimated from here on: tag edits are slow per file on a card but move almost no
+            // data, so timing them made the copying ahead look like it would take hours.
+            eta = new SyncEta(writes.Sum(EtaBytes));
+            eta.Start();
 
             // 4. Everything else that writes a file: prepare in parallel (convert / retag in the temp folder), write one at a time.
             if (!cancelled && writes.Count > 0)
