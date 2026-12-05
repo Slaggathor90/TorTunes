@@ -3,7 +3,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using TorTunes.App.Services;
+using TorTunes.Core.Library;
 using TorTunes.Core.Models;
 using TorTunes.Playback;
 
@@ -13,11 +15,29 @@ public sealed partial class NowPlayingBar : UserControl
 {
     private PlayerService P => App.Player;
     private bool _updatingSlider;
+    private readonly Brush _normalBackground;
+    private readonly Brush _normalLine;
+    private Track? _tintTrack;
+    private CoverTint? _tint;
 
     public NowPlayingBar()
     {
         InitializeComponent();
+        _normalBackground = BarRoot.Background;
+        _normalLine = BarRoot.BorderBrush;
         Loaded += OnLoaded;
+        ActualThemeChanged += (_, _) => CoverTints.Apply(BarRoot, _tint, _normalBackground, _normalLine);
+    }
+
+    /// <summary>Tints the bar with the playing album's cover colour (or the normal background when there's none).</summary>
+    private async void UpdateTint(Track? t)
+    {
+        if (ReferenceEquals(t, _tintTrack) && t != null) return;
+        _tintTrack = t;
+        var tint = await CoverTints.GetAsync(t);
+        if (!ReferenceEquals(t, _tintTrack)) return; // the song changed meanwhile
+        _tint = tint;
+        CoverTints.Apply(BarRoot, tint, _normalBackground, _normalLine);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -64,6 +84,7 @@ public sealed partial class NowPlayingBar : UserControl
         TitleText.Text = t?.DisplayTitle ?? "";
         SubtitleText.Text = t == null ? "" : string.Join(" — ", new[] { t.Artist, t.Album }.Where(s => !string.IsNullOrWhiteSpace(s)));
         CoverImage.Source = P.Cover;
+        UpdateTint(t);
         PlayIcon.Glyph = P.IsPlaying ? "" : "";
         ShuffleButton.IsChecked = P.IsShuffle;
         RepeatButton.IsChecked = P.Repeat != RepeatMode.Off;

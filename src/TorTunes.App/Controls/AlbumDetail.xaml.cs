@@ -12,9 +12,16 @@ public sealed partial class AlbumDetail : UserControl
     private Album? _album;
     private bool _syncingSelection;
 
+    private readonly Microsoft.UI.Xaml.Media.Brush _normalBackground;
+    private readonly Microsoft.UI.Xaml.Media.Brush _normalLine;
+    private CoverTint? _tint;
+
     public AlbumDetail()
     {
         InitializeComponent();
+        _normalBackground = Root.Background;
+        _normalLine = Root.BorderBrush;
+        ActualThemeChanged += (_, _) => CoverTints.Apply(Root, _tint, _normalBackground, _normalLine);
         DataContextChanged += (_, _) => Bind(DataContext as Album);
         TrackMenu.Attach(ListA, SelectedOrAll);
         TrackMenu.Attach(ListB, SelectedOrAll);
@@ -44,7 +51,12 @@ public sealed partial class AlbumDetail : UserControl
         if (ReferenceEquals(album, _album)) return;
         var sameCover = AlbumTile.SameCover(_album, album);
         _album = album;
-        if (!sameCover) CoverImage.Source = null; // keep the picture when only the tags changed
+        if (!sameCover)
+        {
+            CoverImage.Source = null; // keep the picture when only the tags changed
+            _tint = null;
+            CoverTints.Apply(Root, null, _normalBackground, _normalLine);
+        }
         if (album == null) return;
 
         TitleText.Text = album.Title;
@@ -78,6 +90,10 @@ public sealed partial class AlbumDetail : UserControl
         if (sameCover) return;
         var src = await CoverLoader.LoadAsync(album.CoverTrack, 480);
         if (ReferenceEquals(_album, album)) CoverImage.Source = src;
+        var tint = await CoverTints.GetAsync(album.CoverTrack);
+        if (!ReferenceEquals(_album, album)) return; // recycled for another album meanwhile
+        _tint = tint;
+        CoverTints.Apply(Root, tint, _normalBackground, _normalLine);
     }
 
     private IReadOnlyList<Track> SelectedOrAll()
