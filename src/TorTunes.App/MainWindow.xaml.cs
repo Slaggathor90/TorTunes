@@ -24,6 +24,37 @@ public sealed partial class MainWindow : Window
     public string SearchText { get; private set; } = "";
     public event EventHandler? SearchChanged;
 
+    private static bool IsTextInput(DependencyObject d) =>
+        d is TextBox or NumberBox or AutoSuggestBox or PasswordBox or RichEditBox or ComboBox;
+
+    /// <summary>
+    /// Empty parts of the window can't take focus, so a number box (with its up/down arrows) or a suggestion box would
+    /// stay "active" after a click elsewhere. Clicking anything that isn't that box moves focus off it.
+    /// </summary>
+    private void OnClickAway(object sender, PointerRoutedEventArgs e)
+    {
+        var xamlRoot = Content.XamlRoot;
+        if (FocusManager.GetFocusedElement(xamlRoot) is not DependencyObject focused) return;
+
+        // The outermost input control around the focused element (a NumberBox holds a TextBox).
+        DependencyObject? owner = null;
+        for (var d = focused; d != null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+            if (IsTextInput(d)) owner = d;
+        if (owner == null) return;
+
+        // Clicks inside the box or its popups (arrows, suggestion list) are part of using it. Another input is fine too.
+        for (var d = e.OriginalSource as DependencyObject; d != null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, owner) || IsTextInput(d)) return;
+
+        // Let a clicked button or list take focus first; only step in if the box still has it.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (FocusManager.GetFocusedElement(xamlRoot) is not DependencyObject now) return;
+            for (var d = now; d != null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+                if (ReferenceEquals(d, owner)) { FocusSink.Focus(FocusState.Programmatic); return; }
+        });
+    }
+
     public MainWindow()
     {
         App.MainWindow = this;
@@ -37,6 +68,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon("Assets/TorTunes.ico");
         AppWindow.Closing += OnAppClosing;
+        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnClickAway), handledEventsToo: true);
 
         App.Library.PropertyChanged += (_, e) =>
         {
