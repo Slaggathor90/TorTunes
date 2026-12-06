@@ -31,18 +31,29 @@
 
 ### ffmpeg
 
-Options, in my order of preference:
+**Decided (2026-12-06): not bundled, and we build our own small LGPL ffmpeg for both platforms** (Windows x64 and Apple Silicon). Settings → Tools gets a **"Get ffmpeg"** button that downloads it into the app's own data folder; the app looks there first. The download is checked against a fixed SHA-256 checksum before use. It's published as a Release asset together with its source, the configure line and the licence texts, which is what the LGPL asks for. Downloaded by our own app, the file shouldn't trigger Gatekeeper's quarantine prompt on Mac; *to verify on the Mac.* On Mac the program must be ad-hoc signed to run; our build script does that.
 
-1. **Don't bundle it. Settings → Tools gets a "Get ffmpeg" button (chosen).** It downloads an **LGPL** build into the app's own data folder and the app looks there first. Smallest download. Settings already detects ffmpeg and shows an install hint.
-   - **Windows:** BtbN publishes `lgpl` variants (they leave out GPL-only libraries such as x264 and x265). The button downloads one from a pinned address.
-   - **Mac, without Homebrew:** I found **no official, verified LGPL ffmpeg for Apple Silicon**. Third-party static builds exist (osxexperts.net, ffmpeg.martin-riedl.de; evermeet.cx is Intel only), but their licence settings aren't something we've checked, and they can change or disappear. So the plan is **our own small audio-only LGPL build**, compiled once on the Mac with a script kept in the repo, ad-hoc signed (an Apple Silicon program must be signed to run), and published as a Release asset together with its source and configure line, which is what the LGPL asks for. The button downloads that.
-   - **For both:** the app checks the download against a fixed SHA-256 checksum before using it, so a changed or tampered file is rejected. Downloaded by our own app, the file shouldn't trigger Gatekeeper's quarantine prompt; *to verify on the Mac.*
-   - Later option: use our own minimal build on Windows too, for a smaller download than BtbN's (about 65–140 MB).
-2. **Bundle an LGPL build.** Friendlier for users, but we'd then follow FFmpeg's LGPL checklist: no `--enable-gpl` or `--enable-nonfree`, the source for that exact build hosted next to our download, the configure line, and a credit line with the licence version and source link.
-3. Keep bundling the current GPL build: not recommended.
+**What the app actually needs from ffmpeg** (read from the code, 2026-12-06):
+- **Converting:** read any format we scan, resample with soxr (`aresample=resampler=soxr:precision=28:dither_method=triangular`), write **FLAC only** (compression level 5, 16 or 24 bit). Lossy files are never converted, so **no MP3, AAC or Opus encoders** are needed.
+- **Waveforms:** decode to raw 16-bit PCM over a pipe.
+- **AcoustID fingerprints:** ffmpeg's `chromaprint` output, which needs libchromaprint built with ffmpeg's own FFT (the FFTW alternative is GPL).
+- **Reading:** FLAC, MP3, AAC/M4A/ALAC, WAV, AIFF, Ogg Vorbis and Opus, all through ffmpeg's own decoders.
 
-Either way, **check that the LGPL build does everything the sync needs** before switching: `aresample` with `resampler=soxr`, triangular dither, and the encoders we write (FLAC, ALAC, AAC, MP3, Opus). The 157 sync tests, including the conversion rules, are the safety net: they must pass against the new build. Native build flags decide whether soxr and lame are included, so this is a real check, not an assumption.
+That list is the **minimum**, not what we build. **Rule (Tor, 2026-12-06): don't cut audio functionality that other sound files might need. Video can go; audio stays.** So the build includes **every audio decoder, demuxer, encoder, muxer and audio filter ffmpeg offers** (all of ffmpeg's built-in audio support, for example WMA, APE, WavPack, TTA, DSD, AC-3/E-AC-3/DTS, AMR, tracker modules), plus the audio libraries whose licences allow it: libsoxr, libmp3lame, libopus, libvorbis, libspeex, libtwolame, libshine, libopenmpt, libmodplug, libgme, libopencore-amr, libchromaprint (with ffmpeg's own FFT). What's left out is video codecs and filters, hardware video acceleration, subtitles, network protocols and capture devices, **plus the few audio features whose libraries are GPL-only**, which cannot go in an LGPL build: pitch and time stretching (`librubberband`) and CD reading (`libcdio`). The current sync, scanner and AcoustID code uses none of those. Another reason for our own build: a generic LGPL build such as BtbN's may lack chromaprint and some of these audio libraries.
 
+Expected size: well under 231 MB, probably tens of MB, since most of that build is video. The exact set of libraries is checked against their licences when the build script is written, and the list goes into `THIRD-PARTY-NOTICES.md`.
+
+**Licences to confirm when building:** ffmpeg itself without `--enable-gpl` or `--enable-nonfree` (LGPL; that also rules out `libfdk_aac`, which is non-free), and each audio library above (libsoxr, libmp3lame and libtwolame LGPL; libopus and libvorbis BSD; libopencore-amr Apache; libchromaprint to check). Any library that turns out GPL-only or non-free is dropped and named in the notes. The "GPL-only" claims for rubberband and libcdio are from memory: verify.
+
+**"No effect on quality" is a test, not an assumption.** The things that decide output quality (the FLAC encoder, soxr at precision 28, triangular dither) are the same components as in the current build, but versions may differ. Before switching Windows:
+1. Convert a test set that covers every conversion rule (each source rate and bit depth we reduce) with the current build and with ours.
+2. Decode both outputs to PCM and compare. Expect them bit-identical; if the dither differs, require the difference to sit at the dither noise floor and nowhere else.
+3. Compare the AcoustID fingerprints and the waveform data for the same files: they must match.
+4. All 157 sync tests pass with our build.
+
+If any of these fails, Windows keeps its current ffmpeg until it's fixed (the button then downloads the vendor's own build, so we still redistribute nothing). Mac has no earlier build to compare with, so it uses the same test set against Windows output.
+
+**Cost we take on:** ffmpeg decodes files from the internet, so we rebuild when ffmpeg publishes security fixes. The build scripts live in `scripts/` so a rebuild is one command per platform.
 ## Routes to a working app
 
 **Windows**
@@ -82,19 +93,14 @@ Before adding any bundled library, font, icon set, sound or image: check its lic
 
 ## Decided (2026-12-06)
 
-1. ffmpeg: not bundled; "Get ffmpeg" button.
+1. ffmpeg: not bundled; "Get ffmpeg" button; **our own small LGPL build on both Windows and Mac**, switching Windows once the quality test passes.
 2. Windows: portable zip as the main download; MSIX optional.
 3. Mac: Apple Silicon only, no Homebrew.
 4. Donation links: not for now. If wanted later, ask Un4seen first.
 
-## Still open
-
-- **Mac ffmpeg source:** our own minimal LGPL build (recommended above) versus pointing the button at a third-party static build. Tor's call when we reach the Mac steps.
-- Whether to also swap Windows to our own minimal build, for size.
-
 ## Steps (not started, in order)
 
-1. Check an LGPL ffmpeg build (BtbN) against the sync tests; add the "Get ffmpeg" button with checksum verification; stop bundling ffmpeg.
+1. Write the ffmpeg build script (in `scripts/`), keeping all audio support as described above, build the small LGPL ffmpeg for Windows, and run the quality comparison above. If it passes: add the "Get ffmpeg" button with checksum verification and stop bundling ffmpeg.
 2. Generate `THIRD-PARTY-NOTICES.md` with a script; add the licences section to Settings.
 3. Check the app runs unpackaged; write `package-portable.ps1`.
 4. Write the install script for the MSIX route.
@@ -105,5 +111,5 @@ Before adding any bundled library, font, icon set, sound or image: check its lic
 
 - BASS licence: `bass.txt` in https://www.un4seen.com/files/bass24.zip (read 2026-12-06)
 - FFmpeg legal page and LGPL checklist: https://www.ffmpeg.org/legal.html
-- LGPL ffmpeg builds for Windows: https://github.com/BtbN/FFmpeg-Builds
+- Generic LGPL ffmpeg builds (reference, not used): https://github.com/BtbN/FFmpeg-Builds
 - Mac static ffmpeg leads (unverified, not relied on): https://ffmpeg.martin-riedl.de, https://www.osxexperts.net, https://evermeet.cx/ffmpeg/
