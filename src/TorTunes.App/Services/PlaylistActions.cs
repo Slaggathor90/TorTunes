@@ -50,7 +50,7 @@ public static class PlaylistActions
             catch (Exception) { return; } // another dialog is already open
             if (choice == ContentDialogResult.None) return;
             if (choice == ContentDialogResult.Primary) tracks = tracks.Where(t => !inList.Contains(t.Id)).ToList();
-            if (tracks.Count == 0) { App.MainWindow.ShowInfo($"Nothing new to add to \"{p.Name}\"."); return; }
+            if (tracks.Count == 0) { App.MainWindow.ShowInfo($"No new songs added to \"{p.Name}\"."); return; }
         }
         App.Library.Playlists.AddTracks(p.Id, tracks.Select(t => t.Id));
         App.MainWindow.ShowInfo($"Added {tracks.Count} {(tracks.Count == 1 ? "song" : "songs")} to \"{p.Name}\".");
