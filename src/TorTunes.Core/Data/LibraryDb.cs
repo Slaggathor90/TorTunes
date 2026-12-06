@@ -6,7 +6,7 @@ namespace TorTunes.Core.Data;
 /// <summary>Owns the SQLite file and its schema. Open short-lived connections via <see cref="Open"/>.</summary>
 public sealed class LibraryDb
 {
-    private const int SchemaVersion = 10;
+    private const int SchemaVersion = 11;
 
     public string FilePath { get; }
 
@@ -244,6 +244,24 @@ public sealed class LibraryDb
             // Waveforms for the JM21 player, by audio hash (tag edits never recalculate them).
             using var tx = c.BeginTransaction();
             c.Execute("CREATE TABLE IF NOT EXISTS waveforms (audio_hash TEXT PRIMARY KEY, data BLOB NOT NULL);", transaction: tx);
+            c.Execute("PRAGMA user_version = 10;", transaction: tx);
+            tx.Commit();
+        }
+        if (version < 11)
+        {
+            // Playlists travel with the library disk: each has a change time, and a deleted one stays as a marker
+            // (deleted = 1) so the deletion reaches the other computer. uids_json holds the full song list of a
+            // playlist taken from the disk while some of its songs weren't in this library yet.
+            using var tx = c.BeginTransaction();
+            void AddColumn(string column, string definition)
+            {
+                if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('playlists') WHERE name = @column", new { column }, tx) == 0)
+                    c.Execute($"ALTER TABLE playlists ADD COLUMN {column} {definition};", transaction: tx);
+            }
+            AddColumn("changed_ticks", "INTEGER NOT NULL DEFAULT 0");
+            AddColumn("deleted", "INTEGER NOT NULL DEFAULT 0");
+            AddColumn("uids_json", "TEXT");
+            c.Execute("UPDATE playlists SET changed_ticks = @now WHERE changed_ticks = 0", new { now = DateTime.UtcNow.Ticks }, tx);
             c.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
             tx.Commit();
         }

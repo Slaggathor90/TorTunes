@@ -22,7 +22,7 @@ public sealed class PlaylistRepository(LibraryDb db)
         using var c = db.Open();
         return c.Query<Playlist>("""
             SELECT p.id, p.name, p.uid, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS count
-            FROM playlists p ORDER BY p.name COLLATE NOCASE
+            FROM playlists p WHERE p.deleted = 0 ORDER BY p.name COLLATE NOCASE
             """).AsList();
     }
 
@@ -41,7 +41,7 @@ public sealed class PlaylistRepository(LibraryDb db)
     public Playlist Create(string name, IEnumerable<long>? trackIds = null)
     {
         using var c = db.Open();
-        var id = c.ExecuteScalar<long>("INSERT INTO playlists(name, uid) VALUES (@name, @uid) RETURNING id", new { name = UniqueName(c, name), uid = GroupIds.NewId("pl_") });
+        var id = c.ExecuteScalar<long>("INSERT INTO playlists(name, uid, changed_ticks) VALUES (@name, @uid, @now) RETURNING id", new { now = Now(), name = UniqueName(c, name), uid = GroupIds.NewId("pl_") });
         if (trackIds != null) SetItems(c, id, trackIds.ToList());
         Changed?.Invoke(this, EventArgs.Empty);
         return Get(id)!;
@@ -50,14 +50,20 @@ public sealed class PlaylistRepository(LibraryDb db)
     public void Rename(long id, string name)
     {
         using var c = db.Open();
-        c.Execute("UPDATE playlists SET name = @name WHERE id = @id", new { id, name = name.Trim() });
+        c.Execute("UPDATE playlists SET name = @name, changed_ticks = @now WHERE id = @id", new { id, name = name.Trim(), now = Now() });
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Delete(long id)
     {
         using var c = db.Open();
-        c.Execute("DELETE FROM playlists WHERE id = @id", new { id });
+        // Kept as a marker so the deletion reaches the library disk and the other computer.
+        using (var tx = c.BeginTransaction())
+        {
+            c.Execute("DELETE FROM playlist_items WHERE playlist_id = @id", new { id }, tx);
+            c.Execute("UPDATE playlists SET deleted = 1, uids_json = NULL, changed_ticks = @now WHERE id = @id", new { id, now = Now() }, tx);
+            tx.Commit();
+        }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -78,15 +84,18 @@ public sealed class PlaylistRepository(LibraryDb db)
     {
         using var tx = c.BeginTransaction();
         c.Execute("DELETE FROM playlist_items WHERE playlist_id = @id", new { id }, tx);
+        c.Execute("UPDATE playlists SET changed_ticks = @now, uids_json = NULL WHERE id = @id", new { id, now = Now() }, tx);
         for (int i = 0; i < trackIds.Count; i++)
             c.Execute("INSERT INTO playlist_items(playlist_id, position, track_id) VALUES (@id, @i, @t)", new { id, i, t = trackIds[i] }, tx);
         tx.Commit();
     }
 
+    private static long Now() => DateTime.UtcNow.Ticks - DateTime.UtcNow.Ticks % TimeSpan.TicksPerMillisecond;
+
     private static string UniqueName(Microsoft.Data.Sqlite.SqliteConnection c, string name)
     {
         name = string.IsNullOrWhiteSpace(name) ? "Untitled Playlist" : name.Trim();
-        var existing = c.Query<string>("SELECT name FROM playlists").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existing = c.Query<string>("SELECT name FROM playlists WHERE deleted = 0").ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!existing.Contains(name)) return name;
         for (int n = 2; ; n++)
             if (!existing.Contains($"{name} {n}")) return $"{name} {n}";

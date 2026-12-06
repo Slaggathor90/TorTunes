@@ -115,7 +115,11 @@ public sealed class TrackRepository(LibraryDb db)
         using var c = db.Open();
         using var tx = c.BeginTransaction();
         foreach (var p in paths)
-            c.Execute("DELETE FROM tracks WHERE path_key = @key", new { key = PathUtil.Key(p) }, tx);
+        {
+            var key = PathUtil.Key(p);
+            TouchPlaylistsOf(c, tx, "path_key = @key", new { key });
+            c.Execute("DELETE FROM tracks WHERE path_key = @key", new { key }, tx);
+        }
         tx.Commit();
     }
 
@@ -124,7 +128,17 @@ public sealed class TrackRepository(LibraryDb db)
     {
         var key = PathUtil.Key(folder);
         using var c = db.Open();
-        return c.Execute("DELETE FROM tracks WHERE path_key = @key OR substr(path_key, 1, length(@prefix)) = @prefix",
-            new { key, prefix = PathUtil.FolderPrefix(key) });
+        var args = new { key, prefix = PathUtil.FolderPrefix(key) };
+        TouchPlaylistsOf(c, null, "path_key = @key OR substr(path_key, 1, length(@prefix)) = @prefix", args);
+        return c.Execute("DELETE FROM tracks WHERE path_key = @key OR substr(path_key, 1, length(@prefix)) = @prefix", args);
+    }
+
+    /// <summary>Playlists that lose a song because it is deleted count as changed (so the library disk learns of it).</summary>
+    private static void TouchPlaylistsOf(SqliteConnection c, SqliteTransaction? tx, string trackWhere, object args)
+    {
+        var now = DateTime.UtcNow.Ticks - DateTime.UtcNow.Ticks % TimeSpan.TicksPerMillisecond;
+        var p = new DynamicParameters(args);
+        p.Add("now", now);
+        c.Execute($"UPDATE playlists SET changed_ticks = @now WHERE id IN (SELECT playlist_id FROM playlist_items WHERE track_id IN (SELECT id FROM tracks WHERE {trackWhere}))", p, tx);
     }
 }
