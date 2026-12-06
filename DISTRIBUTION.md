@@ -53,6 +53,13 @@ Expected size: well under 231 MB, probably tens of MB, since most of that build 
 
 If any of these fails, Windows keeps its current ffmpeg until it's fixed (the button then downloads the vendor's own build, so we still redistribute nothing). Mac has no earlier build to compare with, so it uses the same test set against Windows output.
 
+**Result (2026-12-06, Windows):** `scripts\build-ffmpeg.ps1` builds ffmpeg 9.1 from the official source (signature checked against FFmpeg's release key) with MSYS2: **LGPL v3, 23.7 MB** (11 MB zipped; the Gyan build is 231 MB). Quality test `scripts\compare-ffmpeg.ps1`, against the current Gyan 9.1 build: **all 112 checks bit-identical** (conversions with the app's exact arguments for 16 source files at 4 targets, decoding of every source format, AcoustID fingerprints, waveforms). All 439 tests, including the 157 sync tests, pass with our build in place of the old one. Audio decoders 211 vs 233, encoders 80 vs 92; what is missing, and why:
+- GPL-only in ffmpeg itself (not allowed in an LGPL build): game-audio decoders ahx, rka, 8svx, adpcm_circus, adpcm_ima_hvqm/escape/magix/pda, adpcm_n64, adpcm_psxc, s302m, dvaudio, comfortnoise.
+- No static library in MSYS2, or no package at all: codec2, gsm, ilbc, lc3, shine (and the Windows-only MediaFoundation AAC/MP3 encoders). The built-in AAC and the LAME MP3 encoder cover those formats.
+- Audio filters that only draw pictures (showwaves, showspectrum and similar) and filters needing GPL or missing libraries (rubberband, ladspa, flite, whisper, sofalizer, zmq).
+- Kept on purpose for the test suites: the test-signal source (`-f lavfi`), the colour source, scaler, and JPEG/PNG encoders.
+If one of the dropped items is ever needed, add it to `scripts/build-ffmpeg.sh` (or build the library from source) and re-run the comparison.
+
 **Cost we take on:** ffmpeg decodes files from the internet, so we rebuild when ffmpeg publishes security fixes. The build scripts live in `scripts/` so a rebuild is one command per platform.
 ## Routes to a working app
 
@@ -100,7 +107,7 @@ Before adding any bundled library, font, icon set, sound or image: check its lic
 
 ## Steps (not started, in order)
 
-1. Write the ffmpeg build script (in `scripts/`), keeping all audio support as described above, build the small LGPL ffmpeg for Windows, and run the quality comparison above. If it passes: add the "Get ffmpeg" button with checksum verification and stop bundling ffmpeg.
+1. ~~Write the ffmpeg build script~~ **Built and checked 2026-12-06** (see "Result" below). Left to do: publish a Release with the files from `scripts\package-ffmpeg.ps1`, set `FfmpegRelease.Current`, and stop bundling ffmpeg in the installer. Original text: Write the ffmpeg build script (in `scripts/`), keeping all audio support as described above, build the small LGPL ffmpeg for Windows, and run the quality comparison above. If it passes: add the "Get ffmpeg" button with checksum verification and stop bundling ffmpeg.
 2. ~~Generate `THIRD-PARTY-NOTICES.md` with a script; add the licences section to Settings.~~ Done 2026-12-06 (`scripts/make-notices.ps1`, `AboutInfo`, Settings "About and licences"). Re-run the script when packages change; the ffmpeg line in `scripts/notices-extra.md` needs updating once our own build exists.
 3. ~~Check the app runs unpackaged; write `package-portable.ps1`.~~ Done 2026-12-06: `scripts/package-portable.ps1` makes `dist/TorTunes-<version>-win-x64.zip` (about 98 MB, no ffmpeg); an unzipped copy starts and runs on its own.
 4. ~~Write the install script for the MSIX route.~~ Done 2026-12-06: `scripts/install-msix.ps1` (trusts the release's `.cer`, installs the `.msix`); `build-installer.ps1 -Install` stays for development.

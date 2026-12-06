@@ -14,7 +14,7 @@ if (-not (Test-Path $bash)) { throw "MSYS2 not found at $Msys. Install it with: 
 $env:MSYSTEM = 'UCRT64'
 $env:CHERE_INVOKING = '1'
 $p = 'mingw-w64-ucrt-x86_64'
-$pkgs = 'gcc nasm pkgconf make libsoxr lame opus libvorbis libogg speex twolame libopenmpt libmodplug libgme opencore-amr vo-amrwbenc codec2 libbs2b chromaprint zlib bzip2 xz libiconv' -split ' ' | ForEach-Object { "$p-$_" }
+$pkgs = 'gcc nasm pkgconf make libsoxr lame opus libvorbis libogg speex twolame libopenmpt libmodplug libgme opencore-amr vo-amrwbenc libbs2b chromaprint zlib bzip2 xz libiconv' -split ' ' | ForEach-Object { "$p-$_" }
 & $bash -lc "pacman -S --noconfirm --needed $($pkgs -join ' ') make diffutils tar xz"
 if ($LASTEXITCODE -ne 0) { throw 'Installing the build packages failed.' }
 $unix = ($root -replace '\\', '/') -replace '^([A-Za-z]):', { '/' + $_.Groups[1].Value.ToLower() }
