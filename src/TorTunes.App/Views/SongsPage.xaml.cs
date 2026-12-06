@@ -192,28 +192,10 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
     private void ArtistShuffle_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is FavoriteArtistRow r)
-            App.Player.PlayTracks(TracksOf(r.Artist).OrderBy(_ => Random.Shared.Next()).ToList());
+            App.Player.PlayTracks(PageRules.Shuffled(TracksOf(r.Artist)));
     }
 
-    private IEnumerable<Track> Sort(IEnumerable<Track> src)
-    {
-        var cmp = StringComparer.CurrentCultureIgnoreCase;
-        IOrderedEnumerable<Track> o = _sortKey switch
-        {
-            "Title" => src.OrderBy(t => t.DisplayTitle, cmp),
-            "Time" => src.OrderBy(t => t.DurationMs),
-            "Album" => src.OrderBy(t => t.Album, cmp).ThenBy(t => t.DiscNo).ThenBy(t => t.TrackNo),
-            "Genre" => src.OrderBy(t => t.Genre, cmp).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Album, cmp),
-            "Year" => src.OrderBy(t => t.Year).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Album, cmp),
-            "Format" => src.OrderBy(t => t.Codec).ThenBy(t => t.BitDepth).ThenBy(t => t.SampleRate),
-            "Favorite" => src.OrderBy(t => App.Favorites.IsFavorite(t) ? 0 : 1).ThenBy(t => t.GroupArtist, cmp).ThenBy(t => t.Year)
-                .ThenBy(t => t.Album, cmp).ThenBy(t => t.DiscNo).ThenBy(t => t.TrackNo),
-            _ => src.OrderBy(t => t.GroupArtist, cmp).ThenBy(t => t.Year).ThenBy(t => t.Album, cmp).ThenBy(t => t.DiscNo).ThenBy(t => t.TrackNo),
-        };
-        var list = o.ToList();
-        if (_sortDesc) list.Reverse();
-        return list;
-    }
+    private IEnumerable<Track> Sort(IEnumerable<Track> src) => PageRules.SortSongs(src, _sortKey, _sortDesc, App.Favorites.IsFavorite);
 
     private void Header_Click(object sender, RoutedEventArgs e)
     {

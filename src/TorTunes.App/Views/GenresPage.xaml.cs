@@ -51,10 +51,7 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
     private void Reload()
     {
         var query = App.MainWindow.SearchText;
-        IEnumerable<Core.Models.Track> tracks = string.IsNullOrWhiteSpace(query) ? App.Library.AllTracks : LibraryFilter.Apply(App.Library.AllTracks, query);
-        var fresh = Grouping.Genres(tracks);
-        if (SortToggle.Descending) // Z to A, still with "No genre" last
-            fresh = fresh.Where(g => g.Name != Grouping.NoGenre).Reverse().Concat(fresh.Where(g => g.Name == Grouping.NoGenre)).ToList();
+        var fresh = PageRules.GenresFor(App.Library.AllTracks, query, SortToggle.Descending);
 
         // Reuse album objects that didn't change, so the album views on the right stay put.
         // (An album can be in several genres with different songs, so match by position, not by key.)
@@ -112,7 +109,7 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
     private void PlayAll_Click(object sender, RoutedEventArgs e) => App.Player.PlayTracks(SelectedTracks());
 
     private void ShuffleAll_Click(object sender, RoutedEventArgs e) =>
-        App.Player.PlayTracks(SelectedTracks().OrderBy(_ => Random.Shared.Next()).ToList());
+        App.Player.PlayTracks(PageRules.Shuffled(SelectedTracks()));
 
     private void GenreList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e) =>
         App.Player.PlayTracks(SelectedTracks());

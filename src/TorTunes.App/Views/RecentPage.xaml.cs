@@ -37,7 +37,7 @@ public sealed partial class RecentPage : Page
         // Reuse album objects that didn't change, so the album views stay put after tag edits.
         var all = LiveList.ReuseAlbums(_knownAlbums, Grouping.Albums(App.Library.AllTracks));
         _knownAlbums = all;
-        var albums = string.IsNullOrWhiteSpace(query) ? all : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
+        var albums = PageRules.MatchingAlbums(all, query);
         var sections = Grouping.RecentlyAdded(albums, DateTime.Now, MaxAlbums);
 
         // Only rebuild when something visible changed (rebuilding resets the album views).

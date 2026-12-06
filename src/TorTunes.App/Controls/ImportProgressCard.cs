@@ -11,7 +11,7 @@ namespace TorTunes.App.Controls;
 /// The import running in the background, at the bottom of the sidebar: what it's doing, a progress bar and a Stop
 /// button. When it's done it shows the result until dismissed (or for a few seconds, if nothing went wrong).
 /// </summary>
-public sealed partial class ImportProgressCard : UserControl
+public sealed partial class ImportProgressCard : UserControl, IImportProgress
 {
     private readonly TextBlock _title = new() { Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _detail = new() { FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, MaxLines = 3 };

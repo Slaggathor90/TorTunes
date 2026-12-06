@@ -54,7 +54,7 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
         var query = App.MainWindow.SearchText;
         var all = LiveList.ReuseAlbums(_allAlbums, Grouping.Albums(App.Library.AllTracks));
         _allAlbums = all;
-        var albums = string.IsNullOrWhiteSpace(query) ? all : all.Where(a => LibraryFilter.Apply(a.Tracks, query).Any()).ToList();
+        var albums = PageRules.MatchingAlbums(all, query);
         var artists = LiveList.Reuse(_artists, SortToggle.Apply(Grouping.Artists(albums)), a => a.Name,
             (o, n) => o.Albums.Count == n.Albums.Count && o.Albums.Zip(n.Albums).All(p => ReferenceEquals(p.First, p.Second)));
 
@@ -98,7 +98,7 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
     private void PlayAll_Click(object sender, RoutedEventArgs e) => App.Player.PlayTracks(SelectedTracks());
 
     private void ShuffleAll_Click(object sender, RoutedEventArgs e) =>
-        App.Player.PlayTracks(SelectedTracks().OrderBy(_ => Random.Shared.Next()).ToList());
+        App.Player.PlayTracks(PageRules.Shuffled(SelectedTracks()));
 
     private void ArtistList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e) =>
         App.Player.PlayTracks(SelectedTracks());

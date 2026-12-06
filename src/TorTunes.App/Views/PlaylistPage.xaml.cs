@@ -152,7 +152,7 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
     private void Play_Click(object sender, RoutedEventArgs e) => App.Player.PlayTracks(_items.ToList());
 
     private void Shuffle_Click(object sender, RoutedEventArgs e) =>
-        App.Player.PlayTracks(_items.OrderBy(_ => Random.Shared.Next()).ToList());
+        App.Player.PlayTracks(PageRules.Shuffled(_items));
 
     // ---------- rename ----------
 

@@ -11,6 +11,8 @@ public partial class App : Application
     public static IPlatform Platform { get; } = new WindowsPlatform();
     public static TagOperations Tags { get; private set; } = null!;
     public static DeleteOperations Deletes { get; private set; } = null!;
+    public static SyncOperations SyncOps { get; private set; } = null!;
+    public static ImportOperations Imports { get; private set; } = null!;
     public static AppSettings Settings { get; private set; } = null!;
     public static Core.Library.CoverCache Covers { get; private set; } = null!;
     public static SyncService Sync { get; private set; } = null!;
@@ -70,6 +72,8 @@ public partial class App : Application
         Sync.SyncFinished += (_, _) => Favorites.Reload(); // hearts from the JM21 show up right away
         Tags = new TagOperations(Library, Settings, Notices);
         Deletes = new DeleteOperations(Library, Player, Notices, new WindowsTrash());
+        SyncOps = new SyncOperations(Sync, Settings, Notices);
+        Imports = new ImportOperations(Library, Tags, new WindowsTrash());
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
         Player.SourceProvider = () => MainWindow.CurrentPlaySource();
         Notices.Target = MainWindow;
