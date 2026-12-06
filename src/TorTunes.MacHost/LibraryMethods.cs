@@ -13,7 +13,7 @@ public static class LibraryMethods
     public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
 
-    public static void Register(Bridge bridge, LibraryService library)
+    public static (AlbumIndex Albums, SongIndex Songs) Register(Bridge bridge, LibraryService library)
     {
         var albums = new AlbumIndex(library);
         var songs = new SongIndex(library);
@@ -70,24 +70,26 @@ public static class LibraryMethods
             var root = library.AddRoot(Str(args, "path"));
             return Task.FromResult<object?>(new { root.Id, root.Path });
         });
+
+        return (albums, songs);
     }
 
     private static object Status(LibraryService library) => new { songs = library.AllTracks.Count, status = library.Status, scanning = library.IsScanning };
 
-    private static int Int(JsonElement args, string name, int fallback) =>
+    internal static int Int(JsonElement args, string name, int fallback) =>
         args.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : fallback;
 
-    private static bool Bool(JsonElement args, string name) =>
+    internal static bool Bool(JsonElement args, string name) =>
         args.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
-    private static string Str(JsonElement args, string name, string fallback) =>
+    internal static string Str(JsonElement args, string name, string fallback) =>
         args.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
 
-    private static string Str(JsonElement args, string name) =>
+    internal static string Str(JsonElement args, string name) =>
         args.TryGetProperty(name, out var v) && v.GetString() is { Length: > 0 } s ? s : throw new ArgumentException($"Missing {name}.");
 
     /// <summary>Albums of the current song list, grouped once per change and not once per page.</summary>
-    private sealed class AlbumIndex(LibraryService library)
+    public sealed class AlbumIndex(LibraryService library)
     {
         private readonly object _lock = new();
         private IReadOnlyList<Track>? _source;
@@ -121,7 +123,7 @@ public static class LibraryMethods
     }
 
     /// <summary>One sorted, filtered list of songs, kept while the app pages through it. A new search, sort or library change builds the next one.</summary>
-    private sealed class SongIndex(LibraryService library)
+    public sealed class SongIndex(LibraryService library)
     {
         private readonly object _lock = new();
         private (IReadOnlyList<Track> Source, string Query, string Sort, bool Desc)? _key;

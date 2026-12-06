@@ -23,6 +23,13 @@ out="$(
       echo '{"id":5,"method":"library.songs","params":{"query":"karnivool"}}'
       echo '{"id":6,"method":"library.albums","params":{"query":"aurora"}}'
       echo '{"id":7,"method":"sidebar.get"}'
+      echo '{"id":8,"method":"player.volume","params":{"value":0}}' # no beep while checking
+      echo '{"id":9,"method":"player.playSongs","params":{"sort":"Title","row":2}}'
+      sleep 0.4 # the test songs are only a second long
+      echo '{"id":10,"method":"player.state"}'
+      echo '{"id":11,"method":"player.playPause"}'
+      sleep 0.3
+      echo '{"id":12,"method":"player.state"}'
       sleep 1
     } | dotnet "$repo/src/TorTunes.MacHost/bin/Debug/net10.0/TorTunesHost.dll" 2>"$work/stderr"
 )"
@@ -34,6 +41,8 @@ grep -q '"id":4,"result":{"total":3,"offset":0,"items":\[{[^]]*"title":"Song 2"'
 grep -q '"id":5,"result":{"total":1' <<<"$out" || { echo "FAIL: song search"; exit 1; }
 grep -q '"id":6,"result":{"total":1' <<<"$out" || { echo "FAIL: album search"; exit 1; }
 grep -q '"tag":"songs"' <<<"$out" || { echo "FAIL: sidebar"; exit 1; }
+grep -q '"id":10,"result":{"playing":true,[^}]*"track":{"id":[0-9]*,"title":"Song 2"' <<<"$out" || { echo "FAIL: playing song 2 (third by title)"; cat "$work/stderr"; exit 1; }
+grep -q '"id":12,"result":{"playing":false' <<<"$out" || { echo "FAIL: pause"; exit 1; }
 # every stdout line must be JSON (nothing else may write there)
 while IFS= read -r line; do python3 -c 'import json,sys; json.loads(sys.argv[1])' "$line" || { echo "FAIL: not JSON: $line"; exit 1; }; done <<<"$out"
 echo "OK"

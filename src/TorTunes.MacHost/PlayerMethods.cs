@@ -1,0 +1,82 @@
+using System.ComponentModel;
+using System.Text.Json;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
+using TorTunes.Shared;
+using static TorTunes.MacHost.LibraryMethods;
+
+namespace TorTunes.MacHost;
+
+/// <summary>Playback for the app. The engine's PlayerService does the work; this only translates (BRIDGE.md).</summary>
+public static class PlayerMethods
+{
+    public sealed record TrackDto(long Id, string Title, string Artist, string Album, string AlbumKey, int Year);
+    public sealed record StateDto(bool Playing, double Position, double Duration, TrackDto? Track, bool Shuffle, string Repeat, float Volume);
+
+    public static void Register(Bridge bridge, HostDispatcher ui, PlayerService? player, LibraryService library,
+        LibraryMethods.AlbumIndex albums, LibraryMethods.SongIndex songs, string? unavailable)
+    {
+        // The engine's playback code expects the interface thread, as on Windows, so commands go through it.
+        Task<object?> OnUi(Func<object?> work)
+        {
+            var done = new TaskCompletionSource<object?>();
+            if (!ui.TryEnqueue(() => { try { done.SetResult(work()); } catch (Exception ex) { done.SetException(ex); } }))
+                done.SetException(new InvalidOperationException("The engine is shutting down."));
+            return done.Task;
+        }
+
+        Task<object?> Do(Func<PlayerService, object?> work) =>
+            player == null ? throw new InvalidOperationException(unavailable ?? "Playback isn't available.") : OnUi(() => work(player));
+
+        if (player != null)
+        {
+            player.Volume = new AppSettings(library.Db).Volume;
+            player.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PlayerService.LastError) && player.LastError is { } error) bridge.Emit("player.error", new { message = error });
+                else bridge.Emit("player.state", State(player));
+            };
+        }
+
+        bridge.Add("player.state", _ => Do(p => State(p)));
+
+        // "Play the list I'm looking at, from this row": the same search and sort as library.songs.
+        bridge.Add("player.playSongs", args => Do(p =>
+        {
+            var list = songs.Get(Str(args, "query", ""), Str(args, "sort", ""), Bool(args, "descending"));
+            if (list.Count == 0) return null;
+            p.PlayTracks(list, Math.Clamp(Int(args, "row", 0), 0, list.Count - 1));
+            return null;
+        }));
+
+        bridge.Add("player.playAlbum", args => Do(p =>
+        {
+            var key = Str(args, "albumKey");
+            var album = albums.Get().FirstOrDefault(a => a.Key == key) ?? throw new ArgumentException("No such album.");
+            var tracks = Bool(args, "shuffle") ? PageRules.Shuffled(album.Tracks) : album.Tracks.ToList();
+            p.PlayTracks(tracks, Math.Clamp(Int(args, "index", 0), 0, tracks.Count - 1));
+            return null;
+        }));
+
+        bridge.Add("player.playPause", _ => Do(p => { p.PlayPauseCommand.Execute(null); return null; }));
+        bridge.Add("player.next", _ => Do(p => { p.NextCommand.Execute(null); return null; }));
+        bridge.Add("player.previous", _ => Do(p => { p.PreviousCommand.Execute(null); return null; }));
+        bridge.Add("player.toggleShuffle", _ => Do(p => { p.ToggleShuffleCommand.Execute(null); return null; }));
+        bridge.Add("player.cycleRepeat", _ => Do(p => { p.CycleRepeatCommand.Execute(null); return null; }));
+        bridge.Add("player.seek", args => Do(p => { p.SeekTo(Math.Max(0, Dbl(args, "seconds"))); return null; }));
+        bridge.Add("player.volume", args => Do(p =>
+        {
+            p.Volume = (float)Math.Clamp(Dbl(args, "value"), 0, 1);
+            new AppSettings(library.Db).Volume = p.Volume;
+            return null;
+        }));
+    }
+
+    private static StateDto State(PlayerService p) => new(
+        p.IsPlaying, p.Position, p.Duration,
+        p.CurrentTrack is { } t ? new TrackDto(t.Id, t.DisplayTitle, t.Artist, t.Album, Grouping.AlbumKey(t), t.Year) : null,
+        p.IsShuffle, p.Repeat.ToString().ToLowerInvariant(), p.Volume);
+
+    private static double Dbl(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var v) && v.TryGetDouble(out var d) ? d : throw new ArgumentException($"Missing {name}.");
+}

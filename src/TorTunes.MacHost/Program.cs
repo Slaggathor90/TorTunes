@@ -16,8 +16,17 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TORTUNES_DB")))
 Volumes.Locator = new MacVolumeLocator();
 
 var bridge = new Bridge(Console.In, bridgeOut);
-using var library = new LibraryService(new HostDispatcher());
-LibraryMethods.Register(bridge, library);
+var ui = new HostDispatcher();
+using var library = new LibraryService(ui);
+var (albums, songs) = LibraryMethods.Register(bridge, library);
+
+// No sound (BASS missing, no output device) must not stop the library from working: playback methods then answer with the reason.
+PlayerService? player = null;
+string? playerProblem = null;
+try { player = new PlayerService(ui, library, TorTunes.Playback.OutputMode.Shared); }
+catch (Exception ex) { playerProblem = $"Playback isn't available: {ex.Message}"; Console.Error.WriteLine(ex); }
+using var playerDisposer = player;
+PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
 
 _ = library.StartAsync(); // scan in the background; the app hears about it through events
 await bridge.RunAsync();  // ends when the app closes our input

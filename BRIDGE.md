@@ -25,6 +25,12 @@ Rules
 | `library.albums` | `offset`, `limit`, `query` (optional search) | `{total, offset, items:[{key, title, artist, year, songs, durationMs, hasCover}]}` |
 | `library.songs` | `offset`, `limit`, `query`, `sort` (`Title`, `Time`, `Album`, `Genre`, `Year`, `Format`; else by artist), `descending` | `{total, offset, items:[{id, title, artist, album, genre, year, durationMs, trackNo, format}]}` |
 | `sidebar.get` | — | `[{tag, title, on}]`: the Library pages in the chosen order (`SidebarLayout`, shared with Windows) |
+| `player.state` | — | `{playing, position, duration, track:{id,title,artist,album,albumKey,year}\|null, shuffle, repeat:"off"\|"all"\|"one", volume}` |
+| `player.playSongs` | `row`, and the same `query`, `sort`, `descending` as `library.songs` | plays the list the person is looking at, from that row |
+| `player.playAlbum` | `albumKey`, `index`, `shuffle` | plays the album |
+| `player.playPause`, `player.next`, `player.previous`, `player.toggleShuffle`, `player.cycleRepeat` | — | — |
+| `player.seek` | `seconds` | — |
+| `player.volume` | `value` (0 to 1; remembered) | — |
 | `library.cover` | `albumKey`, `size` (px) | path of a JPEG, or `null` |
 | `library.roots` | — | `[{id, path}]` |
 | `library.addRoot` | `path` | `{id, path}` (scans in the background) |
@@ -35,6 +41,8 @@ Rules
 |---|---|
 | `library.changed` | `{songs, status, scanning}`: the song list changed, ask again |
 | `library.status` | the same, for the status line while scanning |
+| `player.state` | the same as the `player.state` answer; sent whenever something changes, and about four times a second while playing (the position) |
+| `player.error` | `{message}` playback problem to show |
 
 ## Checking it
 
