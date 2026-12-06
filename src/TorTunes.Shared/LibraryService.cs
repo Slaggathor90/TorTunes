@@ -25,6 +25,43 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     /// <summary>Songs deleted from the library with their files kept (scans skip them).</summary>
     public RemovedPathsRepository Removed { get; }
 
+    /// <summary>Playlists, favorites, ids and history kept on the library disk (off until the user turns it on).</summary>
+    public Core.Home.HomeCoordinator Home { get; }
+
+    /// <summary>Raised on the UI thread when the library disk brought in changes (refresh playlists, hearts, history).</summary>
+    public event EventHandler? HomeChanged;
+
+    [ObservableProperty] public partial string HomeStatus { get; set; } = "";
+
+    private CancellationTokenSource? _homeDebounce;
+
+    /// <summary>Something that lives on the library disk changed here: save it there shortly (changes arrive in bursts).</summary>
+    public void RequestHomeSync()
+    {
+        if (!Home.Enabled) return;
+        _homeDebounce?.Cancel();
+        var cts = _homeDebounce = new CancellationTokenSource();
+        _ = Task.Delay(TimeSpan.FromSeconds(4), cts.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled) _ = SyncHomeAsync();
+        }, TaskScheduler.Default);
+    }
+
+    public async Task SyncHomeAsync()
+    {
+        if (!Home.Enabled) { HomeStatus = ""; return; }
+        try
+        {
+            var r = await Task.Run(Home.SyncAll);
+            _ui.TryEnqueue(() => HomeStatus = r.Message);
+            if (r.ChangedLocal)
+            {
+                await ReloadAsync();
+                _ui.TryEnqueue(() => HomeChanged?.Invoke(this, EventArgs.Empty));
+            }
+        }
+        catch (Exception ex) { ErrorLog.Log(ex); }
+    }
     /// <summary>Raised on the UI thread after a play is recorded (Recently Played / Most Played refresh).</summary>
     public event EventHandler? PlaysChanged;
 
@@ -75,15 +112,20 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Playlists = new PlaylistRepository(Db);
         History = new PlayHistoryRepository(Db);
         Removed = new RemovedPathsRepository(Db);
+        Home = new Core.Home.HomeCoordinator(Db);
+        Playlists.Changed += (_, _) => RequestHomeSync();
+        PlaysChanged += (_, _) => RequestHomeSync();
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
         Scanner.RootsMoved += (_, _) => _ui.TryEnqueue(Watcher.Restart); // watch the folders at their new paths
     }
 
     public async Task StartAsync()
     {
+        await Task.Run(Home.Prepare); // the disk's ids first, so new songs get them
         await ReloadAsync();
         Watcher.Restart();
         await RescanAsync();
+        await SyncHomeAsync();
     }
 
     public async Task ReloadAsync()
@@ -165,6 +207,8 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public void Dispose()
     {
         _scanCts?.Cancel();
+        _homeDebounce?.Cancel();
         Watcher.Dispose();
+        try { if (Home.Enabled) Home.SyncAll(); } catch (Exception ex) { ErrorLog.Log(ex); } // last save on the way out
     }
 }

@@ -90,6 +90,8 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - Store library roots the same way SD card presets are stored: disk ID plus a path inside the disk. `E:\Music` on the PC and `/Volumes/<disk>/Music` on the Mac then resolve to the same library. This also fixes changing drive letters on Windows.
 
 ### 3. Store playlists and presets on the disk
+
+*Status 2026-12-06: **done for ids, playlists, favorites, kept-out songs and play history** (`LIBRARY-DISK-FORMAT.md`, `TorTunes.Core.Home`, Settings -> Library disk, switched off until Tor turns it on). **Not done: sync presets** (destinations are Windows drive serials, selections use absolute paths and local playlist numbers, so they need a portable form and a per-computer destination first).*
 - **On each computer (cache, can be rebuilt):** scan results, cover thumbnails, audio hashes.
 - **On the disk (`.tortunes/`):** playlists, sync presets, library settings. Whichever machine the disk is plugged into sees the same setup.
 - Write a one-time move from the current database.

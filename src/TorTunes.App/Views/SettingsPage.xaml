@@ -62,6 +62,17 @@
                         ToolTipService.ToolTip="Add songs deleted from the library (files kept) back in" />
             </StackPanel>
 
+            <!-- Library disk -->
+            <TextBlock Text="Library disk" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <ToggleSwitch x:Name="HomeToggle" Header="Keep playlists, favorites and play history on the library disk" Toggled="Home_Toggled" />
+                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
+                               Text="Saved in a .tortunes folder inside your library folder, so another computer using the same disk sees the same playlists, hearts and history. Your music files are never touched." />
+                    <TextBlock x:Name="HomeStatusText" Style="{StaticResource Hint}" />
+                </StackPanel>
+            </Border>
+
             <!-- Sidebar -->
             <TextBlock Text="Sidebar" Style="{StaticResource Section}" />
             <Border Style="{StaticResource Card}">

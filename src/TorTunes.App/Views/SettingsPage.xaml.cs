@@ -40,6 +40,8 @@ public sealed partial class SettingsPage : Page
         QualityBox.Value = s.CoverJpegQuality;
         MaxPxBox.IsEnabled = QualityBox.IsEnabled = s.ResizeCoverOnEmbed;
         FolderCoverToggle.IsOn = s.WriteFolderCover;
+        HomeToggle.IsOn = App.Library.Home.Enabled;
+        HomeStatusText.Text = App.Library.HomeStatus;
         PreviewToggle.IsOn = s.SyncPreview;
         AcoustIdBox.Text = s.AcoustIdKey;
 
@@ -133,6 +135,29 @@ public sealed partial class SettingsPage : Page
     }
 
     // ---------- tag editor ----------
+
+    private async void Home_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        try
+        {
+            if (!HomeToggle.IsOn)
+            {
+                App.Library.Home.Enabled = false;
+                HomeStatusText.Text = "Off. What is already on the disk stays there.";
+                return;
+            }
+            HomeStatusText.Text = "Saving a backup of the database, then syncingâ€¦";
+            var backup = await Task.Run(App.Library.Home.Enable);
+            await App.Library.SyncHomeAsync();
+            HomeStatusText.Text = App.Library.HomeStatus + "  Backup of the database before switching on: " + backup;
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Log(ex);
+            HomeStatusText.Text = "Couldn't switch on: " + ex.Message;
+        }
+    }
 
     private void Resize_Toggled(object sender, RoutedEventArgs e)
     {

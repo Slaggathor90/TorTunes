@@ -17,6 +17,9 @@ public sealed class PlaylistRepository(LibraryDb db)
 {
     public event EventHandler? Changed;
 
+    /// <summary>Tells screens to reload (playlists were changed from the library disk).</summary>
+    public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
     public IReadOnlyList<Playlist> GetAll()
     {
         using var c = db.Open();

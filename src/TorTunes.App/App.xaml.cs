@@ -69,6 +69,8 @@ public partial class App : Application
             throw;
         }
         Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
+        Favorites.Changed += (_, _) => Library.RequestHomeSync();
+        Library.HomeChanged += (_, _) => { Favorites.Reload(); Library.Playlists.RaiseChanged(); };
         Sync = new SyncService(ui, Library);
         Sync.SyncFinished += (_, _) => Favorites.Reload(); // hearts from the JM21 show up right away
         Tags = new TagOperations(Library, Settings, Notices);
