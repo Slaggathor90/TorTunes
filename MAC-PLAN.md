@@ -1,6 +1,6 @@
 # TorTunes — Mac version and GitHub plan
 
-*Status: plan only, not started. Written 2026-11-29.*
+*Status: plan only, not started. Written 2026-11-29. **Decision 2026-12-06: hybrid** (native SwiftUI interface on the Mac, the C# engine underneath). Windows stays WinUI 3, untouched.*
 
 ## Why
 
@@ -8,9 +8,10 @@ Tor also has a MacBook Air and wants TorTunes there too. The music library lives
 
 ## Summary
 
-- **Effort:** moderate, roughly 35–50% of the original build. Nearly all of it is rebuilding the interface.
-- **Approach:** move the interface from WinUI 3 (Windows only) to **Avalonia** (C#, runs on Windows and Mac). Core, Sync and Playback keep their code.
-- **Result:** one app, one codebase, running on both machines.
+- **Effort:** roughly 45–70% of the original build: a full SwiftUI interface (about the size of any interface rebuild) plus a bridge between Swift and C#.
+- **Approach (chosen):** the Mac app is **native SwiftUI**. The C# engine (Core, Sync, Playback, and the shared logic extracted from the Windows screens) runs underneath as a helper process inside the app bundle; Swift asks it for things and listens for events. Windows keeps its WinUI 3 app.
+- **Result:** each app looks and behaves like it belongs on its own system, both run on the same engine and the same tests, and Mac screens pick up new macOS looks automatically.
+- **Consequences:** the Mac interface is built and tested on the MacBook (Xcode); the PC can't compile Swift. Every user-visible change is built in both interfaces, tracked in `PARITY.md`.
 
 | Part | Size | Runs on Mac? |
 |---|---|---|
@@ -24,8 +25,9 @@ Analogy: the engine and gearbox (Core, Sync, Playback) can be moved into a new c
 
 ### Options considered
 
-- **Avalonia (chosen):** its layout language is close to WinUI XAML, so views can be translated rather than redesigned. It gives one codebase for both systems.
-- **Native SwiftUI:** looks the most like a Mac app, but means rewriting everything, losing the tests and maintaining two codebases. That's about 1.5–2× the original effort.
+- **Hybrid: SwiftUI on top of the C# engine (chosen 2026-12-06):** fully native on the Mac, and the engine and tests are kept. Costs a bridge layer and means Mac work happens on the Mac.
+- **Avalonia (runner-up):** one C# interface codebase for both systems. Cheaper and buildable on the PC, but its controls are drawn by Avalonia, so it only gets "very close" to native and doesn't pick up new macOS looks by itself.
+- **Fully native SwiftUI (engine ported to Swift):** about 1.5–2× the original effort, loses the shared tests. Not needed now that the engine can run underneath.
 - **.NET MAUI:** a poor fit for a desktop app with many lists and tables.
 
 ---
@@ -59,6 +61,13 @@ commit after each step                (private)                 rebuilds + insta
 
 Steps 1–3 also improve the Windows version and can be tested on the PC first.
 
+### 0. Shared logic layer (first, on the PC; benefits Windows too)
+Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces need it, so move it into a UI-free project (`TorTunes.Shared` or into Core) with tests:
+- Playlist rules (add, duplicate check), sidebar layout (which pages, what order), drag payloads, favorites, sort and filter, play-source and navigation rules, `AppSettings`.
+- Put Windows-only things behind small interfaces: media keys, Recycle Bin/Trash, "Show in File Explorer/Finder", file pickers, device detection.
+- Make wording per system: "Recycle Bin"/"Trash", "File Explorer"/"Finder".
+- Make an inventory of every feature as the starting list in `PARITY.md`.
+
 ### 1. Make the engine work on any system
 - `PathUtil`: handle `/` as well as `\`, and make the case handling platform-aware. exFAT ignores case, so the current behaviour is right for the library disk.
 - **Unicode normalization:** standardize paths when comparing them. Accented letters such as Ø, Å and é can be stored in two forms, and Mac and Windows don't always agree. Without this, tracks show up as "new" or "missing" after switching machines.
@@ -83,13 +92,16 @@ Steps 1–3 also improve the Windows version and can be tested on the PC first.
 - Exclusive mode (WASAPI) is Windows-only. Leave it out of the Mac v1. A later Mac option could switch the output's sample rate to match each track through CoreAudio.
 - `DeviceWatcher` uses Windows audio APIs (COM). Replace it with CoreAudio notifications, or rely on BASS's "device lost" signal.
 
-### 5. Rebuild the interface in Avalonia
-- Go view by view in SPEC §10 order: Songs → now-playing bar → Albums/Artists → tag editor → device view → playlists → settings.
-- Replace Mica and Windows 11 styling with Mac-appropriate styling: a sidebar, dark mode that follows the system, and native menus.
-- Keep drag-and-drop cover art and virtualized lists (20,000+ tracks) working on both systems.
+### 5. The engine as a helper, and the SwiftUI interface
+- **Bridge first:** the C# engine runs as a helper program inside the Mac app. Swift sends requests (list albums, play, start sync) and receives events (now playing changed, library updated). Start with a local channel (stdio or a Unix socket), not a compiled library. Big lists use a paged interface, never all 20,000 songs at once.
+- **Small test before committing:** a SwiftUI window that lists albums through the helper, to check the bridge feels solid.
+- Then go view by view in SPEC §10 order: Songs → now-playing bar → Albums/Artists → tag editor → device view → playlists → settings.
+- **Mac look and behaviour, not a copy of Windows:** traffic-light window frame, a real menu bar with Cmd shortcuts (Cmd+, for settings), a translucent system sidebar, SF font and SF Symbols, sheets instead of centred dialogs, selection and focus following the system accent (amber stays for the icon and brand moments), trackpad scrolling, Quick Look on spacebar, Now Playing and media keys through the system.
+- Keep drag-and-drop cover art and virtualized lists (20,000+ tracks) working.
+- Develop and test on the MacBook (Xcode). The PC can't build Swift.
 
 ### 6. Package the Mac app
-- Build a `.app` for Apple Silicon, with the BASS `.dylib` files and an arm64 `ffmpeg` bundled inside.
+- Build a `.app` for Apple Silicon, with the C# helper (and the .NET runtime it needs), the BASS `.dylib` files and an arm64 `ffmpeg` bundled inside. Sign the helper as well as the app.
 - For personal use, ad-hoc signing is enough; allow the app once in Privacy & Security. The Apple Developer account ($99/year) is only needed to share it without warnings.
 
 ---

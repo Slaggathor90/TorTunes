@@ -58,4 +58,5 @@ Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
 - Prefer small, focused commits with clear messages.
 - **Commit after each completed step** (build and tests passing), and push to GitHub once the repo has a remote.
 - Tell Tor when you start changing files and when you're done, so he doesn't run build scripts in between.
+- **Two interfaces, one engine (Windows WinUI, Mac SwiftUI; see `MAC-PLAN.md`).** At the start of a session, `git pull` and read `PARITY.md`. Any change to what the user sees or does gets a line in `PARITY.md` for the other side, committed with the change. Shared engine and logic changes reach both apps by themselves.
 - Commits use Tor's GitHub no-reply address (set in this repo's git config), never his personal email.
