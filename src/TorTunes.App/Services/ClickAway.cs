@@ -50,6 +50,10 @@ public static class ClickAway
             if (IsTextInput(d)) owner = d;
         if (owner == null) return;
 
+        // An open suggestion list or drop-down lives in its own popup, outside the box in the visual tree. Clicking an
+        // entry must reach it, so leave everything alone while one is open; it closes itself when the choice is made.
+        if (owner is AutoSuggestBox { IsSuggestionListOpen: true } or ComboBox { IsDropDownOpen: true }) return;
+
         // Clicks inside the box or its popups (arrows, suggestion list) are part of using it; another input takes focus itself.
         for (var d = e.OriginalSource as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
             if (ReferenceEquals(d, owner) || IsTextInput(d)) return;
