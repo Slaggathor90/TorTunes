@@ -67,7 +67,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="10">
                     <TextBlock Style="{StaticResource Hint}"
-                               Text="Choose which Library pages show in the left panel (Recently Added, Albums, Songs and so on), and in what order." />
+                               Text="Choose what pages are shown, and in what order" />
                     <Button Content="Customize sidebar…" Click="CustomizeSidebar_Click" />
                 </StackPanel>
             </Border>

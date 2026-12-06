@@ -37,7 +37,7 @@ public sealed partial class SidebarLayoutDialog : ContentDialog
             {
                 new TextBlock
                 {
-                    Text = "Turn pages on or off, and drag them (or use the arrows) to change the order. Playlists and devices always stay below.",
+                    Text = "Turn pages on or off, and drag them to change the order.",
                     TextWrapping = TextWrapping.Wrap,
                     Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                 },
