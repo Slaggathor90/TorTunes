@@ -91,7 +91,7 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 
 ### 3. Store playlists and presets on the disk
 
-*Status 2026-12-06: **done for ids, playlists, favorites, kept-out songs and play history** (`LIBRARY-DISK-FORMAT.md`, `TorTunes.Core.Home`, Settings -> Library disk, switched off until Tor turns it on). **Not done: sync presets** (destinations are Windows drive serials, selections use absolute paths and local playlist numbers, so they need a portable form and a per-computer destination first).*
+*Status 2026-12-06: **done for ids, playlists, favorites, kept-out songs, play history and sync presets** (`LIBRARY-DISK-FORMAT.md`, `TorTunes.Core.Home`, Settings -> Library disk, switched off until Tor turns it on). Presets travel without their destination (a drive is per computer); a preset that arrives on a computer with no destination yet needs one chosen.*
 - **On each computer (cache, can be rebuilt):** scan results, cover thumbnails, audio hashes.
 - **On the disk (`.tortunes/`):** playlists, sync presets, library settings. Whichever machine the disk is plugged into sees the same setup.
 - Write a one-time move from the current database.

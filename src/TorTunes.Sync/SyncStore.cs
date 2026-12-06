@@ -65,6 +65,25 @@ public sealed class SyncStore
             """);
         AddFirstSyncedColumn();
         FoldKeysOnce();
+        AddPresetHomeColumns();
+    }
+
+    /// <summary>
+    /// Presets travel with the library disk (see PresetsDomain): each has a change time, a deleted preset stays as a
+    /// marker, and pending_json keeps selections whose songs or playlists weren't in this library yet.
+    /// </summary>
+    private void AddPresetHomeColumns()
+    {
+        using var c = _db.Open();
+        void Add(string column, string definition)
+        {
+            if (c.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('sync_presets') WHERE name = @column", new { column }) == 0)
+                c.Execute($"ALTER TABLE sync_presets ADD COLUMN {column} {definition};");
+        }
+        Add("changed_ticks", "INTEGER NOT NULL DEFAULT 0");
+        Add("deleted", "INTEGER NOT NULL DEFAULT 0");
+        Add("pending_json", "TEXT");
+        c.Execute("UPDATE sync_presets SET changed_ticks = @now WHERE changed_ticks = 0", new { now = DateTime.UtcNow.Ticks });
     }
 
     /// <summary>
@@ -107,12 +126,17 @@ public sealed class SyncStore
 
     public event EventHandler? PresetsChanged;
 
+    internal static long Now() => DateTime.UtcNow.Ticks - DateTime.UtcNow.Ticks % TimeSpan.TicksPerMillisecond;
+
+    /// <summary>Raises <see cref="PresetsChanged"/> (presets were changed from the library disk).</summary>
+    public void RaisePresetsChanged() => PresetsChanged?.Invoke(this, EventArgs.Empty);
+
     // ---------- presets ----------
 
     public IReadOnlyList<Preset> GetPresets()
     {
         using var c = _db.Open();
-        return c.Query<string>("SELECT json FROM sync_presets")
+        return c.Query<string>("SELECT json FROM sync_presets WHERE deleted = 0")
             .Select(j => JsonSerializer.Deserialize<Preset>(j, Json)!)
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
@@ -125,8 +149,15 @@ public sealed class SyncStore
     public void SavePreset(Preset p)
     {
         using var c = _db.Open();
-        c.Execute("INSERT INTO sync_presets(id, json) VALUES (@id, @json) ON CONFLICT(id) DO UPDATE SET json = excluded.json",
-            new { id = p.Id, json = JsonSerializer.Serialize(p, Json) });
+        var json = JsonSerializer.Serialize(p, Json);
+        // The change time moves only when what travels changes (not when only this computer's destination does).
+        var old = c.QuerySingleOrDefault<string>("SELECT json FROM sync_presets WHERE id = @id AND deleted = 0", new { id = p.Id });
+        var changed = old == null || PresetsDomain.Portable(old) != PresetsDomain.Portable(json);
+        c.Execute("""
+            INSERT INTO sync_presets(id, json, changed_ticks, deleted) VALUES (@id, @json, @now, 0)
+            ON CONFLICT(id) DO UPDATE SET json = excluded.json, deleted = 0, pending_json = NULL,
+                changed_ticks = CASE WHEN @changed = 1 OR deleted = 1 THEN @now ELSE changed_ticks END
+            """, new { id = p.Id, json, now = Now(), changed = changed ? 1 : 0 });
         PresetsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -134,7 +165,8 @@ public sealed class SyncStore
     public void DeletePreset(string id)
     {
         using var c = _db.Open();
-        c.Execute("DELETE FROM sync_presets WHERE id = @id; DELETE FROM sync_manifest WHERE preset_id = @id;", new { id });
+        // Kept as a marker so the deletion reaches the library disk and the other computer.
+        c.Execute("UPDATE sync_presets SET deleted = 1, pending_json = NULL, changed_ticks = @now WHERE id = @id; DELETE FROM sync_manifest WHERE preset_id = @id;", new { id, now = Now() });
         PresetsChanged?.Invoke(this, EventArgs.Empty);
     }
 

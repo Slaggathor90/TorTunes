@@ -24,6 +24,7 @@ All share one wrapper: `{"format": 1, "writer": "<machine>", "saved": "<UTC>", "
 | `playlists.json` | `pl\|<playlist id>` | `{name, songs:[song ids in order]}` |
 | `favorites.json` | `<track\|album\|artist>\|<id>` | `{}`; `deleted` = un-hearted |
 | `removed.json` | same key as a song | `{root, rel}`; songs deleted from the library with the files kept; `deleted` = restored |
+| `presets.json` | `preset\|<preset id>` | the whole preset (name, what to include, conversion, covers, naming) **without its destination**; songs and playlists inside the selection are ids. Each computer keeps its own destination, so a preset new on a computer waits for one |
 | `plays.json` | `p\|<song id>\|<start ticks>` | `{counted: 0 or 1}` |
 
 Nothing on the disk contains a local database number or an absolute path.
@@ -39,6 +40,5 @@ Nothing on the disk contains a local database number or an absolute path.
 
 ## Not on the disk yet
 
-- **Sync presets** (they point at a drive by its Windows serial number, and select songs by absolute path and local playlist number). They need a portable form first; tracked in `MAC-PLAN.md` step 3.
 - Machine settings (volume, output device, window layout) stay local on purpose.
 - Several library folders on different disks: all shared files live on the home folder's disk, so they sync only while that disk is connected.

@@ -22,6 +22,9 @@ public sealed class HomeCoordinator(LibraryDb db)
     private readonly FavoritesRepository _favorites = new(db);
     private readonly Lock _lock = new();
 
+    /// <summary>More kinds of data from projects that sit on top of Core (sync presets).</summary>
+    public Func<IReadOnlyList<IHomeDomain>>? ExtraDomains { get; set; }
+
     public bool Enabled
     {
         get => db.GetSetting(EnabledKey) == "on";
@@ -70,6 +73,7 @@ public sealed class HomeCoordinator(LibraryDb db)
             [
                 new IdMapDomain(db, roots), new PlaylistsDomain(db), new FavoritesDomain(_favorites),
                 new RemovedDomain(db, roots), new PlaysDomain(db),
+                .. ExtraDomains?.Invoke() ?? [],
             ];
             int took = 0, wrote = 0, blocked = 0;
             try

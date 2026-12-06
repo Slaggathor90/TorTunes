@@ -35,6 +35,9 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         _ui = ui;
         _library = library;
         Store = new SyncStore(library.Db);
+        library.Home.ExtraDomains = () => [new PresetsDomain(Store)];
+        library.HomeChanged += (_, _) => Store.RaisePresetsChanged();
+        Store.PresetsChanged += (_, _) => library.RequestHomeSync();
         Playlists = library.Playlists;
         Store.PresetsChanged += (_, _) => _ui.TryEnqueue(() => { _includedCache = null; PresetsChanged?.Invoke(this, EventArgs.Empty); });
         Playlists.Changed += (_, _) => _includedCache = null;
