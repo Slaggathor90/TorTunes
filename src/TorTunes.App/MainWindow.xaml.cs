@@ -184,7 +184,7 @@ public sealed partial class MainWindow : Window, IAppNotices
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, p.Name);
             // On the name (not the whole row) so it doesn't cover the sync button's own tooltip.
-            ToolTipService.SetToolTip(name, syncing ? "Syncing…" : connected ? "Connected" : "Not connected");
+            ToolTipService.SetToolTip(name, syncing ? "Syncing…" : connected ? "Connected" : p.Destination.IsChosen ? "Not connected" : TorTunes.Sync.Models.Destination.ChooseText);
             if (connected) item.InfoBadge = new InfoBadge { Style = (Style)Application.Current.Resources["SuccessDotInfoBadgeStyle"] };
             if (connected) AddRowSyncButton(item, row, p, syncing);
             Add(item);

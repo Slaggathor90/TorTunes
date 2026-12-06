@@ -92,10 +92,10 @@ public sealed partial class DevicePage : Page
     {
         NameText.Text = _preset.Name;
         var connected = Connected;
-        ConnectedText.Text = connected ? "Connected" : "Not connected";
+        ConnectedText.Text = connected ? "Connected" : _preset.Destination.IsChosen ? "Not connected" : Destination.ChooseText;
         ConnectedBadge.Background = (Brush)Application.Current.Resources[connected ? "SystemFillColorSuccessBackgroundBrush" : "SystemFillColorNeutralBackgroundBrush"];
         var root = VolumeInfo.Resolve(_preset.Destination);
-        var where = root != null ? SyncPlanner.TargetDir(root, _preset) : _preset.Destination.DisplayName;
+        var where = root != null ? SyncPlanner.TargetDir(root, _preset) : _preset.Destination.IsChosen ? _preset.Destination.DisplayName : Destination.ChooseText;
         var p = _preset.Profile;
         DestText.Text = $"{where}  ·  FLAC, max {p.MaxBitDepth}-bit / {p.MaxSampleRate / 1000.0:0.#} kHz" +
                         (_preset.CoverMode == CoverMode.Resize ? $"  ·  covers ≤ {_preset.CoverMaxPx} px" : "");
@@ -181,7 +181,9 @@ public sealed partial class DevicePage : Page
                 _plan = null;
                 Storage.Visibility = Visibility.Collapsed;
                 StorageMessage.Visibility = Visibility.Visible;
-                StorageMessage.Text = _preset.Destination.Kind == DestinationKind.Volume
+                StorageMessage.Text = !_preset.Destination.IsChosen
+                    ? "This preset came from your library disk. Press Settings above and choose the card or folder to sync to on this computer."
+                    : _preset.Destination.Kind == DestinationKind.Volume
                     ? $"Insert \"{_preset.Destination.DisplayName}\" to see its storage and sync."
                     : $"The folder {_preset.Destination.FolderPath} isn't available.";
                 ShowOfflineContents();

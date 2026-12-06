@@ -46,6 +46,17 @@ public sealed class Destination
     /// <summary>Volume kind: path below the volume root (usually empty).</summary>
     public string VolumeRelativePath { get; set; } = "";
 
+    /// <summary>
+    /// A drive or folder has been picked on this computer. A preset that arrived from the library disk has none yet
+    /// (the destination never travels), and says "Choose where to sync" instead of "Not connected".
+    /// </summary>
+    [JsonIgnore]
+    public bool IsChosen => Kind == DestinationKind.Folder
+        ? !string.IsNullOrWhiteSpace(FolderPath)
+        : VolumeId.Length > 0 || VolumeSerial != 0;
+
+    public const string ChooseText = "Choose where to sync";
+
     [JsonIgnore]
     public string DisplayName => Kind == DestinationKind.Folder
         ? FolderPath

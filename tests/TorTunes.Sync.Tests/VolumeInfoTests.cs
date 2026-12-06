@@ -99,6 +99,11 @@ public class VolumeInfoTests : IDisposable
         var none = new Destination { Kind = DestinationKind.Volume };
         Assert.Null(VolumeInfo.Resolve(none));
         Assert.Equal("Removable disk", none.DisplayName);
+        Assert.False(none.IsChosen);
+        Assert.False(new Destination().IsChosen); // what a preset from the library disk starts with
+        Assert.True(new Destination { Kind = DestinationKind.Folder, FolderPath = "X" }.IsChosen);
+        Assert.True(new Destination { Kind = DestinationKind.Volume, VolumeId = "mac-uuid:A" }.IsChosen);
+        Assert.True(new Destination { Kind = DestinationKind.Volume, VolumeSerial = 1 }.IsChosen);
     }
 
     [Fact]

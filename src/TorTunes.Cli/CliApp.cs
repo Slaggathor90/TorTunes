@@ -80,7 +80,9 @@ public static class CliApp
         if (preset == null) return Fail($"No preset called \"{name}\". Presets: {string.Join(", ", store.GetPresets().Select(p => p.Name))}");
 
         var root = VolumeInfo.Resolve(preset.Destination);
-        if (root == null) return Fail($"Destination \"{preset.Destination.DisplayName}\" is not connected.");
+        if (root == null)
+            return Fail(preset.Destination.IsChosen ? $"Destination \"{preset.Destination.DisplayName}\" is not connected."
+                : $"Preset \"{preset.Name}\" has no destination on this computer yet. Choose where to sync.");
 
         var library = new TrackRepository(db).GetAll();
         var playlists = new PlaylistRepository(db);
