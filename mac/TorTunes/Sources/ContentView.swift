@@ -20,6 +20,7 @@ struct ContentView: View {
                 }
             }
             .searchable(text: $library.searchText, placement: .toolbar, prompt: "Search")
+            .safeAreaInset(edge: .bottom, spacing: 0) { PlayerBar() }
         }
         .frame(minWidth: 800, minHeight: 500)
     }

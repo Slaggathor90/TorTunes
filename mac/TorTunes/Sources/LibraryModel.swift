@@ -27,6 +27,28 @@ struct Song: Decodable, Identifiable, Sendable, Hashable {
     let format: String
 }
 
+struct PlayingTrack: Decodable, Sendable, Hashable {
+    let id: Int
+    let title: String
+    let artist: String
+    let album: String
+    let albumKey: String
+}
+
+struct PlayerState: Decodable, Sendable {
+    let playing: Bool
+    let position: Double
+    let duration: Double
+    let track: PlayingTrack?
+    let shuffle: Bool
+    let repeat_: String
+    let volume: Double
+
+    enum CodingKeys: String, CodingKey { case playing, position, duration, track, shuffle, repeat_ = "repeat", volume }
+
+    static let idle = PlayerState(playing: false, position: 0, duration: 1, track: nil, shuffle: false, repeat_: "off", volume: 1)
+}
+
 struct SidebarItem: Decodable, Identifiable, Sendable, Hashable {
     let tag: String
     let title: String
@@ -65,6 +87,9 @@ final class LibraryModel {
     private(set) var songs: [Int: Song] = [:] // by row number; filled a page at a time as rows scroll into view
     private(set) var songSort = ""
     private(set) var songDescending = false
+    private(set) var player = PlayerState.idle
+    private(set) var nowPlayingCover: NSImage?
+    private var coverKeyShown: String?
     var problem: String? // the screens clear it when the person closes the message
     private(set) var engineStarts = 0
 
@@ -95,6 +120,10 @@ final class LibraryModel {
             statusText = event.data["status"] as? String ?? statusText
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
+        case "player.state":
+            if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }
+        case "player.error":
+            if let message = event.data["message"] as? String { problem = message }
         case "host.stopped":
             problem = HostError.stopped.localizedDescription
         default: break
@@ -121,6 +150,36 @@ final class LibraryModel {
             } catch { problem = error.localizedDescription }
             await reloadSongs()
         } while reloadAgain
+    }
+
+    // MARK: playback
+
+    private func applyPlayer(_ state: PlayerState) {
+        player = state
+        let key = state.track?.albumKey
+        guard key != coverKeyShown else { return }
+        coverKeyShown = key
+        guard let key else { nowPlayingCover = nil; return }
+        Task {
+            let image = await cover(forAlbumKey: key, size: 96)
+            if coverKeyShown == key { nowPlayingCover = image }
+        }
+    }
+
+    /// Plays the Songs list the person sees, from this row (double-click).
+    func playSongs(from row: Int) { Task { await tell("player.playSongs", ["row": row, "query": searchText, "sort": songSort, "descending": songDescending]) } }
+    func playAlbum(_ album: Album, shuffle: Bool = false) { Task { await tell("player.playAlbum", ["albumKey": album.key, "shuffle": shuffle]) } }
+    func playPause() { Task { await tell("player.playPause") } }
+    func next() { Task { await tell("player.next") } }
+    func previous() { Task { await tell("player.previous") } }
+    func toggleShuffle() { Task { await tell("player.toggleShuffle") } }
+    func cycleRepeat() { Task { await tell("player.cycleRepeat") } }
+    func seek(to seconds: Double) { Task { await tell("player.seek", ["seconds": seconds]) } }
+    func setVolume(_ value: Double) { Task { await tell("player.volume", ["value": value]) } }
+
+    private func tell(_ method: String, _ params: [String: any Sendable] = [:]) async {
+        do { _ = try await host.call(method, params, as: Ignored.self) }
+        catch { problem = error.localizedDescription }
     }
 
     // MARK: songs
@@ -197,17 +256,24 @@ final class LibraryModel {
         print("songs: \(songTotal), sidebar pages: \(sidebar.count)")
         await sortSongsAndWait(by: "Title")
         print("first song by title: \(songs[0]?.title ?? "none")")
+        setVolume(0) // no beep while checking
+        try? await Task.sleep(for: .milliseconds(300))
+        playSongs(from: 5) // the only "Song 2" when sorted by title
+        try? await Task.sleep(for: .milliseconds(500))
+        print("playing: \(player.playing), \(player.track?.title ?? "nothing"), volume \(player.volume)")
         searchText = "karn" // the typed-search path, debounce included
         try? await Task.sleep(for: .milliseconds(1500))
         print("search karn: albums \(albums.count), songs \(songTotal)")
         exit(albums.isEmpty || problem != nil ? 1 : 0)
     }
 
+    func cover(for album: Album, size: Int = 300) async -> NSImage? { await cover(forAlbumKey: album.key, size: size) }
+
     /// The album's cover as a small picture, or nil if it has none.
-    func cover(for album: Album, size: Int = 300) async -> NSImage? {
-        let key = "\(album.key)|\(size)" as NSString
+    func cover(forAlbumKey albumKey: String, size: Int) async -> NSImage? {
+        let key = "\(albumKey)|\(size)" as NSString
         if let cached = covers.object(forKey: key) { return cached }
-        guard let path = try? await host.call("library.cover", ["albumKey": album.key, "size": size], as: String?.self),
+        guard let path = try? await host.call("library.cover", ["albumKey": albumKey, "size": size], as: String?.self),
               let image = NSImage(contentsOfFile: path) else { return nil }
         covers.setObject(image, forKey: key)
         return image

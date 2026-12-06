@@ -73,6 +73,8 @@ private struct AlbumTile: View {
             Text(album.title).fontWeight(.semibold).lineLimit(1)
             Text(album.artist).foregroundStyle(.secondary).lineLimit(1)
         }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { library.playAlbum(album) }
         .task(id: album.key) { cover = await library.cover(for: album) } // only tiles on screen ask; scrolling away cancels
     }
 }
