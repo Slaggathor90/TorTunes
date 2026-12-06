@@ -23,7 +23,7 @@ public static class TagReader
     /// <summary>Folders macOS and Windows keep for themselves on a disk (Spotlight index, trash, recycle bin…).</summary>
     private static readonly HashSet<string> SystemFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".Spotlight-V100", ".fseventsd", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100", "$RECYCLE.BIN", "System Volume Information",
+        ".tortunes", ".Spotlight-V100", ".fseventsd", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100", "$RECYCLE.BIN", "System Volume Information",
     };
 
     private static bool InSystemFolder(string path) =>

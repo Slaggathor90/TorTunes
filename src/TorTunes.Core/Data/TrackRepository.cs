@@ -60,7 +60,7 @@ public sealed class TrackRepository(LibraryDb db)
         using var tx = c.BeginTransaction();
         foreach (var t in list)
             (t.Id, t.AddedTicks, t.Uid) = UpsertOne(c, tx, t);
-        GroupIds.Assign(c, tx, list);
+        GroupIds.Assign(c, tx, list, db.Hints);
         tx.Commit();
     }
 

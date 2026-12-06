@@ -9,6 +9,9 @@ public sealed class LibraryDb
     private const int SchemaVersion = 10;
 
     public string FilePath { get; }
+
+    /// <summary>Ids read from the library disk, offered to the scanner before it makes up new ones.</summary>
+    public Home.IdHints Hints { get; } = new();
     private readonly string _connectionString;
 
     static LibraryDb()

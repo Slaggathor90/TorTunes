@@ -49,6 +49,8 @@ public sealed class LibraryWatcher : IDisposable
 
     private void Queue(string path)
     {
+        // TorTunes' own files on the library disk (playlists, ids) are not music: their writes must not trigger a refresh.
+        if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(Home.HomeFile.FolderName, StringComparer.OrdinalIgnoreCase)) return;
         lock (_lock)
         {
             _pending.Add(path);

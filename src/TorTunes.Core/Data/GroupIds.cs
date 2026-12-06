@@ -33,13 +33,13 @@ public static class GroupIds
     /// Gives the (just saved) tracks the right album and artist uids, and sets them on the passed objects.
     /// Run inside the transaction that saved the tracks.
     /// </summary>
-    public static void Assign(SqliteConnection c, SqliteTransaction tx, IReadOnlyCollection<Track> tracks)
+    public static void Assign(SqliteConnection c, SqliteTransaction tx, IReadOnlyCollection<Track> tracks, Home.IdHints? hints = null)
     {
         if (tracks.Count == 0) return;
-        foreach (var kind in Kinds) Assign(c, tx, tracks, kind);
+        foreach (var kind in Kinds) Assign(c, tx, tracks, kind, hints);
     }
 
-    private static void Assign(SqliteConnection c, SqliteTransaction tx, IReadOnlyCollection<Track> tracks, Kind k)
+    private static void Assign(SqliteConnection c, SqliteTransaction tx, IReadOnlyCollection<Track> tracks, Kind k, Home.IdHints? hints)
     {
         // Small tables: load them whole rather than sending thousands of ids.
         var keyOf = c.Query<(string Uid, string Key)>($"SELECT uid, key FROM {k.Table}", transaction: tx).ToDictionary(r => r.Uid, r => r.Key);
@@ -50,7 +50,9 @@ public static class GroupIds
         string GetOrCreate(string key)
         {
             if (uidOf.TryGetValue(key, out var uid)) return uid;
-            uid = NewId(k.Prefix);
+            // The library disk may already know this album/artist under an id from another computer.
+            var known = k.Table == "albums" ? hints?.ForAlbum(key) : hints?.ForArtist(key);
+            uid = known != null && !keyOf.ContainsKey(known) ? known : NewId(k.Prefix);
             c.Execute($"INSERT INTO {k.Table}(uid, key) VALUES (@uid, @key)", new { uid, key }, tx);
             uidOf[key] = uid;
             keyOf[uid] = key;

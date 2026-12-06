@@ -19,6 +19,9 @@ public interface IHomeDomain
     /// <summary>File name inside the .tortunes folder.</summary>
     string FileName { get; }
 
+    /// <summary>At the very same change time, the disk's version wins (ids: whoever wrote first is the master).</summary>
+    bool DiskWinsTies => false;
+
     /// <summary>Everything this computer has, deletions as tombstones.</summary>
     IReadOnlyList<HomeItem> Export();
 
@@ -41,8 +44,8 @@ public static class HomeSync
         var local = domain.Export().ToDictionary(i => i.Key);
         var onDisk = disk.Items.GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.MaxBy(i => i.ChangedTicks)!);
 
-        var forLocal = onDisk.Values.Where(d => !local.TryGetValue(d.Key, out var l) || Beats(d, l)).ToList();
-        var forDisk = local.Values.Where(l => !onDisk.TryGetValue(l.Key, out var d) || Beats(l, d)).ToList();
+        var forLocal = onDisk.Values.Where(d => !local.TryGetValue(d.Key, out var l) || Beats(d, l, domain.DiskWinsTies, diskSide: true)).ToList();
+        var forDisk = local.Values.Where(l => !onDisk.TryGetValue(l.Key, out var d) || Beats(l, d, domain.DiskWinsTies, diskSide: false)).ToList();
 
         if (forLocal.Count > 0) domain.Import(forLocal);
         if (forDisk.Count > 0 || (disk.State == HomeReadState.Missing && local.Count > 0))
@@ -58,8 +61,10 @@ public static class HomeSync
     }
 
     /// <summary>Newer wins; at the very same moment the larger text wins, so both computers settle on the same answer.</summary>
-    private static bool Beats(HomeItem a, HomeItem b) =>
+    private static bool Beats(HomeItem a, HomeItem b, bool diskWinsTies, bool diskSide) =>
         a.ChangedTicks != b.ChangedTicks ? a.ChangedTicks > b.ChangedTicks
+        : a.ValueJson == b.ValueJson && a.Deleted == b.Deleted ? false
+        : diskWinsTies ? diskSide
         : a.Deleted != b.Deleted ? a.Deleted
         : string.CompareOrdinal(a.ValueJson, b.ValueJson) > 0;
 }

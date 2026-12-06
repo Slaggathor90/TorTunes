@@ -115,7 +115,9 @@ public sealed class LibraryScanner(LibraryDb db)
         Remember(goneTracks);
         var gone = goneTracks.Select(t => t.Path).ToList();
         _tracks.DeleteByPaths(gone);
-        CarryOver(results.Where(t => !known.ContainsKey(PathUtil.Key(t.Path))));
+        var fresh = results.Where(t => !known.ContainsKey(PathUtil.Key(t.Path))).ToList();
+        CarryOver(fresh);
+        AdoptDiskIds(fresh, [root]);
         _tracks.Upsert(results.ToList());
 
         if (results.Count > 0 || gone.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
@@ -155,7 +157,9 @@ public sealed class LibraryScanner(LibraryDb db)
             _tracks.DeleteByPaths([d]);
             _tracks.DeleteUnderFolder(d); // a deleted/renamed folder
         }
-        CarryOver(upserts.Where(t => _tracks.GetByPath(t.Path) == null));
+        var fresh = upserts.Where(t => _tracks.GetByPath(t.Path) == null).ToList();
+        CarryOver(fresh);
+        AdoptDiskIds(fresh, roots);
         _tracks.Upsert(upserts);
         if (upserts.Count > 0 || deletes.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -197,6 +201,18 @@ public sealed class LibraryScanner(LibraryDb db)
                 t.AddedTicks = g.AddedTicks;
             }
         }
+    }
+
+    /// <summary>A new song the library disk already has an id for (made on another computer) takes that id and date added.</summary>
+    private void AdoptDiskIds(IEnumerable<Track> newTracks, IReadOnlyCollection<LibraryRoot> roots)
+    {
+        var byId = roots.ToDictionary(r => r.Id);
+        foreach (var t in newTracks.Where(t => t.Uid.Length == 0))
+            if (byId.TryGetValue(t.RootId, out var r) && db.Hints.ForTrack(r.VolumePath, t.RelPath, t.AudioHash) is { } h)
+            {
+                t.Uid = h.Uid;
+                if (h.Added > 0) t.AddedTicks = h.Added;
+            }
     }
 
     private static void TryRead(string path, LibraryRoot root, List<Track> into)
