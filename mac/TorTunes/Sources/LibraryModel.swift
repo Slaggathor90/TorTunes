@@ -13,7 +13,7 @@ struct Album: Decodable, Identifiable, Sendable, Hashable {
 }
 
 /// For answers we don't read.
-private struct Ignored: Decodable, Sendable {}
+struct Ignored: Decodable, Sendable {}
 
 struct Song: Decodable, Identifiable, Sendable, Hashable {
     let id: Int
@@ -117,7 +117,8 @@ final class LibraryModel {
     var problem: String? // the screens clear it when the person closes the message
     private(set) var engineStarts = 0
 
-    private let host = HostConnection()
+    let host = HostConnection()
+    let importer: ImportModel
     private let covers = NSCache<NSString, NSImage>()
     private var songGeneration = 0 // a new search or sort makes answers to older questions obsolete
     private var songPagesAsked: Set<Int> = []
@@ -126,6 +127,8 @@ final class LibraryModel {
     private var reloadAgain = false
 
     /// Starts the engine once, however often a window appears (a second helper on the same database would be trouble).
+    init() { importer = ImportModel(host: host) }
+
     func start() async {
         guard engineStarts == 0 else { return }
         engineStarts = 1
@@ -139,6 +142,7 @@ final class LibraryModel {
     }
 
     private func handle(_ event: HostEvent) {
+        if event.name.hasPrefix("import.") { importer.handle(event); return }
         switch event.name {
         case "library.changed", "library.status":
             statusText = event.data["status"] as? String ?? statusText
@@ -287,6 +291,18 @@ final class LibraryModel {
         print("first song by title: \(songs[0]?.title ?? "none")")
         if let first = albums.first, let detail = await albumDetail(first.key) {
             print("album card: \(detail.title), \(detail.songs.count) songs, tint: \(detail.tint != nil), meta: \(detail.meta)")
+        }
+        // Import: scan the library's own folder through the sheet's model; every song should come back "already in the library".
+        let im = importer
+        await im.loadFolders()
+        if let root = im.folders.first?.path {
+            im.begin()
+            im.add([URL(fileURLWithPath: root)])
+            for _ in 0..<80 where im.scanning || im.scanned == nil { try? await Task.sleep(for: .milliseconds(250)) }
+            im.next(); im.next()
+            for _ in 0..<80 where im.plan == nil || im.plan?.hashing.finished == false { try? await Task.sleep(for: .milliseconds(250)) }
+            print("import: scanned \(im.scanned?.songs ?? -1) songs in \(im.scanned?.albums.count ?? -1) albums, plan: \(im.plan?.songs ?? -1) to import, \(im.plan?.alreadyInLibrary ?? -1) already in library")
+            im.showing = false
         }
         setVolume(0) // no beep while checking
         try? await Task.sleep(for: .milliseconds(300))

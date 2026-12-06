@@ -136,3 +136,6 @@ How people outside the project get the app (build from source, unsigned installe
 - [x] Install the .NET SDK and Git on the MacBook (done 2026-12-06, with Xcode, ffmpeg-full and xcodegen)
 - [ ] *(Later)* Test with the real library disk and the JM21 card on both machines
 - [ ] *(Later)* Allow TorTunes once in macOS Privacy & Security
+
+### Import to Library on the Mac (2026-12-07)
+Done: helper methods `import.scan/plan/run/cancel` with progress events (BRIDGE.md), `MacTrash` (originals go to the Trash through NSFileManager, never deleted for good), and the SwiftUI sheet with the Windows dialog's three steps (Source with drop target, Tags per album with song tick boxes, Options with library folder, copy or convert to FLAC, quality, trash originals, live plan and duplicate check) plus a progress/result card at the bottom of the sidebar. Checks: `mac/check-import.sh` (real import through the helper, edited names, originals untouched) and `--check` in `mac/check-app.sh`. Not yet: per-song tag editing and cover choice in the Tags step (album level only), "convert only these quality groups" checkboxes (the helper supports `skipConvert`), folder cover option. Visual look untested here (no display).

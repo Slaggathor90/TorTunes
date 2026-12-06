@@ -6,10 +6,12 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var library = library
+        @Bindable var importer = library.importer
         NavigationSplitView {
             List(library.sidebar, selection: $library.page) { item in
                 Label(item.title, systemImage: Self.symbol(for: item.tag)).tag(item.tag)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { ImportCard() }
             .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
         } detail: {
             Group {
@@ -23,6 +25,10 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { PlayerBar() }
         }
         .frame(minWidth: 800, minHeight: 500)
+        .sheet(isPresented: $importer.showing) { ImportSheet() }
+        .toolbar {
+            ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
+        }
     }
 
     private static func symbol(for tag: String) -> String {
