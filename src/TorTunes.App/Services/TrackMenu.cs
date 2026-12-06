@@ -30,8 +30,8 @@ public static class TrackMenu
             }
 
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Item("Show in File Explorer", "", () =>
-                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{tracks[0].Path}\"")));
+            menu.Items.Add(Item(App.Platform.ShowInText, "", () =>
+                App.Platform.ShowInFileManager(tracks[0].Path)));
             menu.Items.Add(Item(DeleteActions.MenuText(tracks, isAlbum), "", () =>
                 _ = DeleteActions.DeleteAsync(App.MainWindow.Content.XamlRoot, tracks, isAlbum)));
         };

@@ -234,8 +234,8 @@ public sealed partial class SongListPanel : UserControl
         menu.Items.Add(TrackMenu.Item("Copy title", "î£ˆ", () => CopyText(row.Title)));
         menu.Items.Add(TrackMenu.Item("Copy file name", "î£ˆ", () => CopyText(row.FileName)));
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "î ¸", () =>
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{row.FilePath}\"")));
+        menu.Items.Add(TrackMenu.Item(App.Platform.ShowInText, "î ¸", () =>
+            App.Platform.ShowInFileManager(row.FilePath)));
         if (e.TryGetPosition(el, out var at)) menu.ShowAt(el, at);
         else menu.ShowAt(el);
         e.Handled = true;

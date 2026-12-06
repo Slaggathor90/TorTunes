@@ -383,7 +383,7 @@ public sealed partial class DevicePage : Page
             XamlRoot = XamlRoot, Resources = { ["ContentDialogMaxWidth"] = 900.0 },
         };
         if (await dlg.ShowAsync() == ContentDialogResult.Primary)
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+            App.Platform.ShowInFileManager(path);
     }
 
     private async void Edit_Click(object sender, RoutedEventArgs e)

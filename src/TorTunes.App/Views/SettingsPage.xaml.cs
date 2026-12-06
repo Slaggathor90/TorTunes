@@ -169,12 +169,12 @@ public sealed partial class SettingsPage : Page
     // ---------- tools ----------
 
     private void OpenData_Click(object sender, RoutedEventArgs e) =>
-        System.Diagnostics.Process.Start("explorer.exe", $"\"{Path.GetDirectoryName(App.Library.Db.FilePath)}\"");
+        App.Platform.OpenFolder(Path.GetDirectoryName(App.Library.Db.FilePath)!);
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         var logs = Path.Combine(App.DataFolder, "logs");
         Directory.CreateDirectory(logs);
-        System.Diagnostics.Process.Start("explorer.exe", $"\"{logs}\"");
+        App.Platform.OpenFolder(logs);
     }
 }

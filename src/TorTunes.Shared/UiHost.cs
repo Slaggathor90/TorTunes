@@ -68,3 +68,19 @@ public interface ITrash
     /// <summary>Removes folders that were left empty after <paramref name="deletedFiles"/> went, up to <paramref name="top"/>.</summary>
     void RemoveEmptyFolders(IEnumerable<string> deletedFiles, string top, bool keepTop = false);
 }
+
+/// <summary>Things that differ per operating system: what the file manager is called and how to open it.</summary>
+public interface IPlatform
+{
+    /// <summary>"File Explorer" or "Finder".</summary>
+    string FileManagerName { get; }
+
+    /// <summary>Opens the file manager with this file selected.</summary>
+    void ShowInFileManager(string filePath);
+
+    /// <summary>Opens this folder in the file manager.</summary>
+    void OpenFolder(string folderPath);
+
+    /// <summary>The menu text "Show in File Explorer" / "Show in Finder".</summary>
+    string ShowInText => $"Show in {FileManagerName}";
+}

@@ -558,8 +558,8 @@ public sealed partial class LookupDialog : ContentDialog
     {
         if (sender is not FrameworkElement { DataContext: TrackRow { File: { } file } } row) return;
         var menu = new MenuFlyout();
-        menu.Items.Add(TrackMenu.Item("Show in File Explorer", "", () =>
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file.Path}\"")));
+        menu.Items.Add(TrackMenu.Item(App.Platform.ShowInText, "", () =>
+            App.Platform.ShowInFileManager(file.Path)));
         if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, at);
         else menu.ShowAt(row);
         e.Handled = true;

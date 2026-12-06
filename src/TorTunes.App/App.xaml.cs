@@ -8,6 +8,7 @@ public partial class App : Application
     public static LibraryService Library { get; private set; } = null!;
     public static WinPlayerService Player { get; private set; } = null!;
     public static NoticeHub Notices { get; } = new();
+    public static IPlatform Platform { get; } = new WindowsPlatform();
     public static TagOperations Tags { get; private set; } = null!;
     public static DeleteOperations Deletes { get; private set; } = null!;
     public static AppSettings Settings { get; private set; } = null!;
