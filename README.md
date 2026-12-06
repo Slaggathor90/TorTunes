@@ -32,6 +32,19 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
   - The engine only ever deletes files it created itself.
 - **Playlists**: create, reorder, import and export `.m3u8`, and copy them to the device alongside the songs.
 
+## Download
+
+Windows 11, from the repository's Releases page once a release is published:
+
+- **Portable zip** (easiest): unzip anywhere and run `TorTunes\TorTunes.exe`. No installer, no certificate, no administrator rights.
+- **Installer** (`TorTunes.msix`): signed with a personal certificate, so Windows asks you to trust it once. Put `TorTunes.msix`, `TorTunes.cer` and `install-msix.ps1` in one folder and run `powershell -ExecutionPolicy Bypass -File install-msix.ps1`.
+- You can also build either yourself: see *Build, test, run* and `scripts\package-portable.ps1` below. Neither needs a paid signing account.
+
+**ffmpeg** is used for conversion, waveforms and identifying songs by sound. It isn't in the download; until the app can fetch it for you, run `winget install Gyan.FFmpeg`.
+
+TorTunes is free and open source (MIT) and has no ads, because the BASS audio library it plays through is free only for non-commercial use. The full list of components and their licences is in **Settings â†’ About and licences** and in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+**Privacy:** nothing leaves your PC unless you ask for a lookup. Looking up an album sends artist and album names to MusicBrainz; identifying by sound sends an audio fingerprint of each song to AcoustID. There is no tracking and no account.
 ## Setup on a new PC
 
 ```powershell
@@ -100,8 +113,9 @@ When installed from the MSIX, Windows keeps the app's `%LOCALAPPDATA%` files ins
 src/TorTunes.Core/      library DB, scanning, tags, audio hash, covers, playlists (no UI)
 src/TorTunes.Sync/      conversion rules, planner, sync engine, manifest (no UI)
 src/TorTunes.Playback/  BASS engine, queue, gapless (no UI)
+src/TorTunes.Shared/    logic both the Windows and the planned Mac interface use: services, sync-all, import run, tag and delete operations, page rules (no UI)
 src/TorTunes.Cli/       tortunes-sync
 src/TorTunes.App/       WinUI 3 app
 tests/                  xUnit tests (real audio generated with ffmpeg; sync runs against temp folders)
-scripts/                dependency download, sample library, installer
+scripts/                dependency download, sample library, installer, portable zip, licence notices
 ```

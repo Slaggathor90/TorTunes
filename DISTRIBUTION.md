@@ -75,13 +75,13 @@ No route needs paid signing. The cost is a warning on first run, which the READM
 
 ## Ready to go public: checklist (no rework needed later)
 
-- [ ] Scan the git history for anything personal or secret: paths, email addresses, keys. (Commits already use the GitHub no-reply address; the AcoustID key lives in app settings, not in code. Verify, don't assume.)
+- [x] Scan the git history for anything personal or secret (2026-12-06): all 124 commits use the GitHub no-reply address; no personal email, user paths or key-like strings in any commit or tracked file; no databases, certificates or key files tracked.
 - [ ] Decide what stays in the repo: `CLAUDE.md` names Tor; `Claude outputs/` and `branding/` ownership; personal paths in docs.
-- [ ] `LICENSE` (MIT) stays; add `THIRD-PARTY-NOTICES.md`; README gets a Download section and a Build-from-source section per platform.
+- [x] `LICENSE` (MIT), `THIRD-PARTY-NOTICES.md`, README Download and privacy sections (Windows done 2026-12-06; Mac added with the Mac app).
 - [ ] Release assets per version on GitHub Releases: Windows zip and MSIX (+ `.cer` and install script), Mac zip, `THIRD-PARTY-NOTICES.md`, and a checksums file. One version number for both apps.
-- [ ] Packaging scripts: `package-portable.ps1` (new) next to `build-installer.ps1`; `package-mac.sh` later.
+- [x] Packaging scripts: `package-portable.ps1`, `install-msix.ps1` next to `build-installer.ps1` (done); `package-mac.sh` later.
 - [ ] Optional later: GitHub Actions to build and attach releases (free on public repos; Mac builds need a Mac runner).
-- [ ] A short privacy note in the README: lookups send artist and album names to MusicBrainz, and sound fingerprints to AcoustID (already explained in Settings).
+- [x] Privacy note in the README (done).
 
 ## A future website
 
@@ -104,7 +104,7 @@ Before adding any bundled library, font, icon set, sound or image: check its lic
 2. ~~Generate `THIRD-PARTY-NOTICES.md` with a script; add the licences section to Settings.~~ Done 2026-12-06 (`scripts/make-notices.ps1`, `AboutInfo`, Settings "About and licences"). Re-run the script when packages change; the ffmpeg line in `scripts/notices-extra.md` needs updating once our own build exists.
 3. ~~Check the app runs unpackaged; write `package-portable.ps1`.~~ Done 2026-12-06: `scripts/package-portable.ps1` makes `dist/TorTunes-<version>-win-x64.zip` (about 98 MB, no ffmpeg); an unzipped copy starts and runs on its own.
 4. ~~Write the install script for the MSIX route.~~ Done 2026-12-06: `scripts/install-msix.ps1` (trusts the release's `.cer`, installs the `.msix`); `build-installer.ps1 -Install` stays for development.
-5. Public-readiness checklist: history scan, README download and build sections.
+5. ~~Public-readiness checklist: history scan, README download and build sections.~~ Done 2026-12-06 except the items that need Tor (below).
 6. Mac equivalents once the Mac app exists, including the script that builds our small ffmpeg for Apple Silicon and the Release that holds it.
 
 ## Sources
