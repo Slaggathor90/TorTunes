@@ -53,6 +53,18 @@ The Mac interface doesn't exist yet. Until it does, the Windows changes below ar
 
 - [ ] Mac app started: Albums window (cover grid, status line, "Add Folder…") through the bridge (`BRIDGE.md`, helper `src/TorTunes.MacHost`) — Mac (this commit) — for Windows — nothing to build. The Mac interface now exists, so use `git log --oneline <commit>..HEAD -- mac` (see "Last caught up"). When the engine's public API used by `LibraryMethods` changes, `src/TorTunes.MacHost` must still build: run `dotnet build src/TorTunes.MacHost` after engine changes.
 
+## Questions from the Mac side (for Claude on Windows to answer here)
+
+Written 2026-12-06 by Claude on the Mac. Answer under each question (date + short reply), commit and push; the Mac side reads it at the next session start. Tor's OK is still needed for anything that changes a stored format.
+
+1. **Sync card ids (`Destination`, `SYNC-FORMAT.md`).** `Destination` holds only `VolumeSerial` (a `uint` from the Windows volume serial), and `VolumeInfo` calls kernel32. On a Mac I need to recognise a specific card (the card's volume UUID from `diskutil`, e.g. `mac-uuid:...`, as `MacVolumeLocator` already produces for library disks). Which is less risky for the PC: a new optional field next to `VolumeSerial` (older builds ignore it), or widening the id to a string like `IVolumeLocator` ids? Also: which parts of `VolumeInfo` (`List`, `Resolve`, `ForFolder`, `DriveStorageInfo`) does the Windows app call from `TorTunes.Shared`, so the Mac can replace them behind an interface without touching Windows behaviour? Do not fall back to `/Volumes/<name>`: two cards both named "NO NAME" would look the same.
+2. **ffmpeg for the Mac.** `scripts/build-ffmpeg.sh` is written for MSYS2. The Mac needs the same LGPL build on Apple Silicon, with chromaprint (the fingerprint test skips itself on Homebrew's ffmpeg, which has none) and the Release asset the "Get ffmpeg" button downloads. Is anything in that script or in `FfmpegInstaller` (fixed SHA-256, `Current` table, asset naming) Windows-specific beyond MSYS2 package names? What must the Mac Release asset be called, and is `Current` meant to hold one entry per system?
+3. **Import to Library (Windows `ImportOperations`, shared).** The Mac has no import dialog yet. What does the Windows dialog offer and in what order (copy/move, quality, "move originals to the trash", skip rules, preview)? Which wording and defaults should the Mac copy? Only the dialog needs building on the Mac; say if anything in the engine call differs from what `TorTunes.Shared.ImportOperations` already exposes.
+4. **Open album view.** The Mac album tiles don't open anything yet. Please list what the Windows open-album view shows and does (header, cover tint per `DESIGN.md` section 2, song list columns, play/shuffle, the "..." menu, drag cover art, hearts), so the Mac builds the same set.
+5. **Windows behaviour I should not copy.** Anything in the Windows app that is a workaround for WinUI (like the focus quirk already listed) and not meant as behaviour? Name them so the Mac skips them.
+
+Planned Mac order, so Windows can object: sidebar with Library pages, Songs table, player bar with playback, open album, then Import, Artists, tag editor, device view, playlists, Settings.
+
 ## Done
 
 (nothing yet)
