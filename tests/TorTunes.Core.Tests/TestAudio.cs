@@ -31,7 +31,7 @@ public static class TestAudio
         if (album != null) meta += $" -metadata album=\"{album}\"";
         if (track > 0) meta += $" -metadata track={track}";
         var ar = ext == "opus" ? 48000 : sampleRate;
-        Run(Ffmpeg, $"-hide_banner -loglevel error -y -f lavfi -i \"sine=frequency={freq}:duration={seconds}:sample_rate={ar}\" -ac 2 {codec}{meta} \"{path}\"");
+        Run(Ffmpeg, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-hide_banner -loglevel error -y -f lavfi -i \"sine=frequency={freq}:duration={seconds}:sample_rate={ar}\" -ac 2 {codec}{meta} \"{path}\""));
         return path;
     }
 

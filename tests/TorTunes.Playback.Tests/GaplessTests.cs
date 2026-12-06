@@ -26,7 +26,7 @@ public class GaplessTests : IDisposable
         var path = Path.Combine(_dir, name);
         var c = codec == "flac" ? "-c:a flac -sample_fmt s16" : "-c:a pcm_s16le";
         var psi = new ProcessStartInfo(FfmpegLocator.Require(),
-            $"-hide_banner -loglevel error -y -f lavfi -i \"aevalsrc={level}|{level}:s={rate}:d={samples / (double)rate}\" -t {samples / (double)rate} {c} \"{path}\"")
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-hide_banner -loglevel error -y -f lavfi -i \"aevalsrc={level}|{level}:s={rate}:d={samples / (double)rate}\" -t {samples / (double)rate} {c} \"{path}\""))
         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
         using var p = Process.Start(psi)!;
         var err = p.StandardError.ReadToEnd();

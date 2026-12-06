@@ -11,8 +11,14 @@ public class FormatAndFilterTests
     [InlineData(1024, "1.0 KB")]
     [InlineData(1536, "1.5 KB")]
     [InlineData(5L * 1024 * 1024 * 1024, "5.0 GB")]
-    public void Bytes_are_shown_in_the_right_unit(long bytes, string expected) =>
-        Assert.Equal(expected, Format.Bytes(bytes));
+    public void Bytes_are_shown_in_the_right_unit(long bytes, string expected)
+    {
+        // Sizes follow the computer's number format (a Norwegian Mac shows "1,5 KB"); the expectations are written with dots.
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try { Assert.Equal(expected, Format.Bytes(bytes)); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
 
     [Theory]
     [InlineData(65_000, "1:05")]
