@@ -127,6 +127,7 @@ public class ImportTests : IDisposable
 
     [Fact]
     public void Album_quality_summarises_mixed_formats()
+    => TestCulture.Invariant(() =>
     {
         Track L(AudioCodec c, int bits, int rate) => new() { Codec = c, BitDepth = bits, SampleRate = rate };
         Track Y(AudioCodec c, int kbps) => new() { Codec = c, Bitrate = kbps };
@@ -134,7 +135,7 @@ public class ImportTests : IDisposable
         Assert.Equal("MP3 192–320 kbps", Track.QualitySummary([Y(AudioCodec.Mp3, 320), Y(AudioCodec.Mp3, 192), Y(AudioCodec.Mp3, 256)]));
         Assert.Equal("FLAC 16/44.1, FLAC 24/96", Track.QualitySummary([L(AudioCodec.Flac, 24, 96000), L(AudioCodec.Flac, 16, 44100), L(AudioCodec.Flac, 16, 44100)]));
         Assert.Equal("AAC, FLAC", Track.QualitySummary([Y(AudioCodec.Aac, 256), Y(AudioCodec.Aac, 128), L(AudioCodec.Flac, 16, 44100), L(AudioCodec.Flac, 24, 48000)]));
-    }
+    });
 
     [Theory]
     [InlineData(ImportQuality.Original, 24, 192000, false, 24, 192000)]

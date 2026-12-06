@@ -136,13 +136,19 @@ public class TagEditTests : IDisposable
     {
         var t = (await Library(("1.flac", "flac", "One", "A"))).Single();
         var bytes = File.ReadAllBytes(t.Path);
-        File.SetAttributes(t.Path, FileAttributes.ReadOnly);
+        // Windows refuses to replace a read-only file. On a Mac that's allowed, so lock the folder instead (no temp file can be made).
+        void Lock(bool on)
+        {
+            if (OperatingSystem.IsWindows()) File.SetAttributes(t.Path, on ? FileAttributes.ReadOnly : FileAttributes.Normal);
+            else File.SetUnixFileMode(_lib, on ? UnixFileMode.UserRead | UnixFileMode.UserExecute : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        Lock(true);
         try
         {
             var r = await _edits.ApplyAsync([t], new TagChanges { Title = "X" });
             Assert.Single(r.Errors);
         }
-        finally { File.SetAttributes(t.Path, FileAttributes.Normal); }
+        finally { Lock(false); }
         Assert.Equal(bytes, File.ReadAllBytes(t.Path));
         Assert.Single(Directory.GetFiles(_lib));
     }

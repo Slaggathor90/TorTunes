@@ -85,3 +85,15 @@ public static class TestPaths
     public static string Win(string path) =>
         OperatingSystem.IsWindows() ? path : "/" + path.Replace(":", "").Replace('\\', '/');
 }
+
+/// <summary>Some text follows the computer's number format (a Norwegian Mac shows 44,1). Tests that compare it run with fixed one.</summary>
+public static class TestCulture
+{
+    public static void Invariant(Action test)
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try { test(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+}
