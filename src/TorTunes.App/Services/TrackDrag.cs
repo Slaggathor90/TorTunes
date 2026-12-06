@@ -64,6 +64,15 @@ public static class TrackDrag
         return true;
     }
 
+    /// <summary>Tints a drop target in the accent colour while a drag is over it; <c>on: false</c> puts it back.</summary>
+    public static void Highlight(Control target, bool on)
+    {
+        if (!on) { target.ClearValue(Control.BackgroundProperty); return; }
+        var accent = ThemeBrushes.Get("AccentFillColorDefaultBrush", Windows.UI.Color.FromArgb(0xFF, 0xE8, 0xA8, 0x38)) is Microsoft.UI.Xaml.Media.SolidColorBrush b
+            ? b.Color : Windows.UI.Color.FromArgb(0xFF, 0xE8, 0xA8, 0x38);
+        target.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x40, accent.R, accent.G, accent.B));
+    }
+
     /// <summary>The songs dropped, or null if this isn't one of our drags. Call from Drop.</summary>
     public static IReadOnlyList<Track>? Dropped(DragEventArgs e)
     {

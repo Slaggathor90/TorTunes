@@ -40,7 +40,7 @@ public static class PlaylistActions
                     : $"{dupes} of {tracks.Count} songs are already in this playlist",
                 Content = $"\"{p.Name}\" already has {(dupes == 1 ? "1 of these songs" : all ? "these songs" : $"{dupes} of these songs")}. Add {(dupes == 1 ? "it" : "them")} again, or skip {(dupes == 1 ? "it" : "them")}?",
                 PrimaryButtonText = "Skip duplicates",
-                SecondaryButtonText = "Add anyway",
+                SecondaryButtonText = "Add duplicates",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = App.MainWindow.Content.XamlRoot,

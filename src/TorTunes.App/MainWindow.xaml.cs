@@ -159,8 +159,9 @@ public sealed partial class MainWindow : Window
             var plItem = new NavigationViewItem { Content = pl.Name, Tag = "playlist:" + pl.Id, Icon = new FontIcon { Glyph = "" }, AllowDrop = true };
             // Drop songs, albums, artists or genres here to add them to the playlist.
             var target = pl;
-            plItem.DragOver += (_, e) => TrackDrag.Over(e, $"Add to {target.Name}");
-            plItem.Drop += (_, e) => { if (TrackDrag.Dropped(e) is { Count: > 0 } tracks) _ = PlaylistActions.Add(target, tracks); };
+            plItem.DragOver += (_, e) => TrackDrag.Highlight(plItem, TrackDrag.Over(e, $"Add to {target.Name}"));
+            plItem.DragLeave += (_, _) => TrackDrag.Highlight(plItem, false);
+            plItem.Drop += (_, e) => { TrackDrag.Highlight(plItem, false); if (TrackDrag.Dropped(e) is { Count: > 0 } tracks) _ = PlaylistActions.Add(target, tracks); };
             Add(plItem);
         }
         Add(new NavigationViewItem { Content = "Import .m3u8…", Tag = "importplaylist", Icon = new FontIcon { Glyph = "" } });
