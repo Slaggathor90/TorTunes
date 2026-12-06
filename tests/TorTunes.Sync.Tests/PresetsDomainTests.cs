@@ -71,7 +71,7 @@ public class PresetsDomainTests : IDisposable
         Assert.Equal([mac.KeyOf(2)], got.Selection.Tracks);
         Assert.Equal([mac.KeyOf(3)], got.Selection.ExcludedTracks);
         Assert.Equal([mac.Playlists.GetAll().Single().Id], got.Selection.Playlists);
-        Assert.Equal(0u, got.Destination.VolumeSerial);       // the PC's card is not the Mac's
+        Assert.Equal((0u, ""), (got.Destination.VolumeSerial, got.Destination.VolumeId));       // the PC's card is not the Mac's
         Assert.Equal(DestinationKind.Folder, got.Destination.Kind);
     }
 

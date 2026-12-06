@@ -37,8 +37,10 @@ public sealed class Destination
     public DestinationKind Kind { get; set; } = DestinationKind.Folder;
     /// <summary>Folder kind: the absolute folder path.</summary>
     public string FolderPath { get; set; } = "";
-    /// <summary>Volume kind: the volume serial number.</summary>
+    /// <summary>Volume kind: the Windows volume serial number (older presets; Windows keeps writing it next to <see cref="VolumeId"/>).</summary>
     public uint VolumeSerial { get; set; }
+    /// <summary>Volume kind: the disk's id as <see cref="Core.Library.IVolumeLocator"/> writes it ("win-serial:XXXXXXXX", "mac-uuid:..."). Empty in older presets; then the serial is used.</summary>
+    public string VolumeId { get; set; } = "";
     /// <summary>Volume kind: label at the time it was chosen (for display).</summary>
     public string VolumeLabel { get; set; } = "";
     /// <summary>Volume kind: path below the volume root (usually empty).</summary>
@@ -47,7 +49,7 @@ public sealed class Destination
     [JsonIgnore]
     public string DisplayName => Kind == DestinationKind.Folder
         ? FolderPath
-        : string.IsNullOrEmpty(VolumeLabel) ? $"Volume {VolumeSerial:X8}" : VolumeLabel;
+        : !string.IsNullOrEmpty(VolumeLabel) ? VolumeLabel : VolumeSerial != 0 ? $"Volume {VolumeSerial:X8}" : "Removable disk";
 }
 
 /// <summary>What a preset includes (SPEC §7.2).</summary>
