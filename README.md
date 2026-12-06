@@ -21,7 +21,7 @@ A Windows 11 music library app: an iTunes-style player and tag editor, plus one-
   - Nothing is written until **Apply**. It saves like the tag editor (atomic, one **Ctrl+Z** undoes it) and also stores the label and MusicBrainz IDs, so the next lookup finds the exact release straight away.
   - **Move "feat." artists to the title** (on by default): artist "A feat. B" becomes artist "A" and title "Song (feat. B)" on every row at once. Rows you've typed in are left as you wrote them.
   - **Apply cover only** writes just the release's artwork and leaves every other tag alone.
-  - Identifying by sound needs a free AcoustID key: *Settings → Online lookup*. The fingerprints are made with the bundled ffmpeg, so no extra tool is needed.
+  - Identifying by sound needs a free AcoustID key: *Settings → Online lookup*. The fingerprints are made with ffmpeg (Settings → Tools → Get ffmpeg), so no extra tool is needed.
 - **Delete Album / Delete Song** (the ⋯ next to an album, or right-click songs): asks first, then removes the songs from the library, playlists and play history. Tick **Also move the files to the Recycle Bin** to delete the files too (restorable from the Recycle Bin; synced copies go at the next sync). Leave it unticked to keep the files: TorTunes won't add them back on rescans, and *Settings → Restore* (or **Undo** right after) brings them back.
 - **Find Cover Art** (right-click): shows the covers the Cover Art Archive has for each edition of the album (the same artwork is shown once). Pick one and only the artwork is written.
 - **Move Featured Artists to Title** (right-click, shown when some selected songs say "feat." in the artist): fixes all of them in one undoable step. The tag editor offers the same as a tick box.
@@ -40,7 +40,7 @@ Windows 11, from the repository's Releases page once a release is published:
 - **Installer** (`TorTunes.msix`): signed with a personal certificate, so Windows asks you to trust it once. Put `TorTunes.msix`, `TorTunes.cer` and `install-msix.ps1` in one folder and run `powershell -ExecutionPolicy Bypass -File install-msix.ps1`.
 - You can also build either yourself: see *Build, test, run* and `scripts\package-portable.ps1` below. Neither needs a paid signing account.
 
-**ffmpeg** is used for conversion, waveforms and identifying songs by sound. It isn't in the download; until the app can fetch it for you, run `winget install Gyan.FFmpeg`.
+**ffmpeg** is used for conversion, waveforms and identifying songs by sound. It isn't in the download: open **Settings â†
 
 TorTunes is free and open source (MIT) and has no ads, because the BASS audio library it plays through is free only for non-commercial use. The full list of components and their licences is in **Settings â†’ About and licences** and in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1            
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Install   # also trusts the certificate and installs
 ```
 
-The package is signed with a personal certificate (`CN=TorTunes`) created on first run. Installing needs that certificate trusted on the PC once, which takes administrator permission. ffmpeg and BASS are bundled inside the package.
+The package is signed with a personal certificate (`CN=TorTunes`) created on first run. Installing needs that certificate trusted on the PC once, which takes administrator permission. BASS is bundled inside the package; ffmpeg is fetched by the app (Settings â†
 
 ## Where things are stored
 

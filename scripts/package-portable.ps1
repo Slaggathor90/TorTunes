@@ -5,10 +5,10 @@ no administrator rights. Settings and the library database live in your user fol
   powershell -ExecutionPolicy Bypass -File scripts\package-portable.ps1
 
 Output: dist\TorTunes-<version>-win-x64.zip
-ffmpeg is not included (it is fetched by the app's "Get ffmpeg" button once that exists; until then the app also
-finds ffmpeg on PATH, e.g. winget install Gyan.FFmpeg). Pass -WithFfmpeg to include tools\ffmpeg.exe if you have it.
+ffmpeg is not included: the app's Settings, Tools, "Get ffmpeg" button downloads our own checked build (the app also
+finds ffmpeg on PATH, e.g. winget install Gyan.FFmpeg).
 #>
-param([switch]$WithFfmpeg)
+param()
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 & $dotnet publish src\TorTunes.App -c Release -r win-x64 -nologo -p:Version=$version -p:WindowsPackageType=None -o $out
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
-if (-not $WithFfmpeg) { Remove-Item (Join-Path $out 'tools\ffmpeg.exe') -ErrorAction SilentlyContinue }
+# ffmpeg is never in the download: the app fetches it (Settings, Tools, Get ffmpeg).
 foreach ($f in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
     if ((Test-Path $f) -and -not (Test-Path (Join-Path $out $f))) { Copy-Item $f $out }
 }

@@ -43,8 +43,7 @@
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Bundled ffmpeg (copied into tools\ by scripts\build-installer.ps1; not committed). Falls back to PATH when absent. -->
-    <Content Include="..\..\tools\ffmpeg.exe" Link="tools\ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\tools\ffmpeg.exe')" />
+    <!-- ffmpeg is not bundled: Settings, Tools, Get ffmpeg downloads it (see DISTRIBUTION.md). Development runs still find tools\ffmpeg.exe in the repo. -->
   </ItemGroup>
 
   <!-- Installer builds: scripts\build-installer.ps1 passes WindowsPackageType=MSIX. -->

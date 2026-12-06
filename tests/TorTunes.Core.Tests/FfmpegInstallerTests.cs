@@ -90,3 +90,30 @@ public class FfmpegInstallerTests : IDisposable
         Assert.False(Directory.Exists(folder));
     }
 }
+
+/// <summary>Checks the real published release. Runs only when TORTUNES_NETWORK_TESTS=1 (needs internet).</summary>
+public class FfmpegReleaseNetworkTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "tortunes-ffnet-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task The_published_release_downloads_verifies_and_runs()
+    {
+        if (Environment.GetEnvironmentVariable("TORTUNES_NETWORK_TESTS") != "1" || FfmpegRelease.Current is not { } release) return;
+        using var http = new HttpClient();
+        var path = await new FfmpegInstaller(http).InstallAsync(release, Path.Combine(_dir, "ffmpeg"));
+
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "-hide_banner -version")
+        { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!;
+        var output = await p.StandardOutput.ReadToEndAsync();
+        await p.WaitForExitAsync();
+        Assert.Equal(0, p.ExitCode);
+        Assert.Contains("ffmpeg version " + release.Version, output);
+        Assert.Equal(release.Version, File.ReadAllText(Path.Combine(_dir, "ffmpeg", "VERSION.txt")).Trim());
+    }
+}

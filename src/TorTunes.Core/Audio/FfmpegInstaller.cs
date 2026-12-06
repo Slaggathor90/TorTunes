@@ -7,10 +7,13 @@ namespace TorTunes.Core.Audio;
 public sealed record FfmpegRelease(string Version, Uri Url, string Sha256)
 {
     /// <summary>
-    /// The current build, from the project's GitHub Release. Null until the first build is published; the app then
-    /// explains how to get ffmpeg another way. Fill in when a release exists (see DISTRIBUTION.md).
+    /// The current Windows build, from the project's GitHub Release "ffmpeg-9.1" (published by scripts\package-ffmpeg.ps1).
+    /// A new build means a new release and a new line here: version, link and the zip's SHA-256 from SHA256SUMS.txt.
     /// </summary>
-    public static FfmpegRelease? Current => null;
+    public static FfmpegRelease? Current { get; } = OperatingSystem.IsWindows()
+        ? new("9.1", new Uri("https://github.com/Slaggathor90/TorTunes/releases/download/ffmpeg-9.1/ffmpeg-9.1-win-x64.zip"),
+            "fd66085862a341e53cb45dc1419b50809318de06c6c94cff77ab9bbba1181ddb")
+        : null; // Mac: its own build, published when the Mac app exists
 }
 
 /// <summary>

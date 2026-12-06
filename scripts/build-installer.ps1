@@ -14,12 +14,7 @@ $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Env
 
 # 1. Native dependencies
 if (-not (Test-Path "tools\bass\bass.dll")) { & "$PSScriptRoot\get-native-deps.ps1" }
-if (-not (Test-Path "tools\ffmpeg.exe")) {
-    $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
-    if (-not $ff) { throw "ffmpeg not found. Install it with: winget install Gyan.FFmpeg" }
-    Copy-Item $ff "tools\ffmpeg.exe"
-    Write-Host "Bundling ffmpeg from $ff"
-}
+# ffmpeg is not bundled any more: the app's Settings, Tools, Get ffmpeg button downloads our own build.
 
 # 2. Signing certificate
 $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq 'CN=TorTunes' -and $_.NotAfter -gt (Get-Date) -and $_.HasPrivateKey } | Select-Object -First 1
