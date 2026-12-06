@@ -79,7 +79,7 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - `PathUtil`: handle `/` as well as `\`, and make the case handling platform-aware. exFAT ignores case, so the current behaviour is right for the library disk.
 - **Unicode normalization:** standardize paths when comparing them. Accented letters such as Ø, Å and é can be stored in two forms, and Mac and Windows don't always agree. Without this, tracks show up as "new" or "missing" after switching machines.
 - `VolumeInfo`: identify volumes on Mac by volume UUID (`diskutil info -plist` or `statfs`) instead of the Windows serial number.
-- `FfmpegLocator`: look for a bundled `ffmpeg` (no `.exe`) or the Homebrew install.
+- `FfmpegLocator`: **done 2026-12-06** (works on Windows and Mac: own downloaded copy first, then `tools/`, then PATH, with Homebrew folders as a Mac fallback). Unicode-normalised path keys and ignoring `._*`/`.DS_Store`/system folders were already in place.
 - `RecycleBin`: use the Mac Trash (`NSFileManager trashItem`) instead of the Windows function.
 - **Ignore macOS junk files when scanning, on both systems:** `._*`, `.DS_Store`, `.Spotlight-V100`, `.fseventsd`, `.Trashes`. On exFAT the Mac writes `._` files next to masters it touches, including after tag edits.
 - Run all existing tests on the Mac.

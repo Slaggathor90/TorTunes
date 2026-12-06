@@ -52,6 +52,7 @@ public partial class App : Application
     {
         var ui = new WinUiDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         ErrorLog.Handler = LogError;
+        TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(DataFolder, "ffmpeg"); // where "Get ffmpeg" will put its copy
         // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
         Library = new LibraryService(ui);
