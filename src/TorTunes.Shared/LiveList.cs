@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using TorTunes.Core.Library;
 using TorTunes.Core.Models;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>
 /// Updates on-screen lists in place after the library reloads (tag edits, scans), so the views don't blink or jump

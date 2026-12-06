@@ -1,4 +1,4 @@
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 public static class Format
 {

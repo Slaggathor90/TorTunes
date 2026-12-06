@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Logic both interfaces (Windows WinUI, Mac SwiftUI via the helper) need. No UI code in here. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TorTunes.Core\TorTunes.Core.csproj" />
+    <ProjectReference Include="..\TorTunes.Playback\TorTunes.Playback.csproj" />
+  </ItemGroup>
+
+</Project>

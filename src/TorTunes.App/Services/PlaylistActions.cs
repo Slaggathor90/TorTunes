@@ -28,17 +28,14 @@ public static class PlaylistActions
     /// <summary>Adds songs to the end of a playlist. If some are already in it, asks whether to add them again or skip them.</summary>
     public static async Task Add(Playlist p, IReadOnlyList<Track> tracks)
     {
-        var inList = App.Library.Playlists.GetTrackIds(p.Id).ToHashSet();
-        var dupes = tracks.Count(t => inList.Contains(t.Id));
-        if (dupes > 0)
+        var (fresh, dupes) = PlaylistRules.SplitDuplicates(App.Library.Playlists.GetTrackIds(p.Id), tracks);
+        if (dupes.Count > 0)
         {
-            var all = dupes == tracks.Count;
+            var (title, message) = PlaylistRules.DuplicatePrompt(p.Name, tracks.Count, dupes.Count);
             var dlg = new ContentDialog
             {
-                Title = all
-                    ? (tracks.Count == 1 ? "Already in this playlist" : "All of these songs are already in this playlist")
-                    : $"{dupes} of {tracks.Count} songs are already in this playlist",
-                Content = $"\"{p.Name}\" already has {(dupes == 1 ? "1 of these songs" : all ? "these songs" : $"{dupes} of these songs")}. Add {(dupes == 1 ? "it" : "them")} again, or skip {(dupes == 1 ? "it" : "them")}?",
+                Title = title,
+                Content = message,
                 PrimaryButtonText = "Skip duplicates",
                 SecondaryButtonText = "Add duplicates",
                 CloseButtonText = "Cancel",
@@ -49,11 +46,11 @@ public static class PlaylistActions
             try { choice = await dlg.ShowAsync(); }
             catch (Exception) { return; } // another dialog is already open
             if (choice == ContentDialogResult.None) return;
-            if (choice == ContentDialogResult.Primary) tracks = tracks.Where(t => !inList.Contains(t.Id)).ToList();
-            if (tracks.Count == 0) { App.MainWindow.ShowInfo($"No new songs added to \"{p.Name}\"."); return; }
+            if (choice == ContentDialogResult.Primary) tracks = fresh;
+            if (tracks.Count == 0) { App.MainWindow.ShowInfo(PlaylistRules.AddedNotice(p.Name, 0)); return; }
         }
         App.Library.Playlists.AddTracks(p.Id, tracks.Select(t => t.Id));
-        App.MainWindow.ShowInfo($"Added {tracks.Count} {(tracks.Count == 1 ? "song" : "songs")} to \"{p.Name}\".");
+        App.MainWindow.ShowInfo(PlaylistRules.AddedNotice(p.Name, tracks.Count));
     }
 
     /// <summary>"Add to Playlist" submenu for the track context menu.</summary>

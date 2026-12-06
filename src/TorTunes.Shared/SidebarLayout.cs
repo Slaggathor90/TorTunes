@@ -1,4 +1,4 @@
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>One page in the sidebar's Library section.</summary>
 public sealed record SidebarEntry(string Tag, string Title, string Glyph);

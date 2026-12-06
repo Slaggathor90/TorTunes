@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:TorTunes.Core.Models"
-    xmlns:svc="using:TorTunes.App.Services"
+    xmlns:svc="using:TorTunes.Shared"
     xmlns:local="using:TorTunes.App.Controls">
 
     <UserControl.Resources>

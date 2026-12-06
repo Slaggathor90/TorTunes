@@ -38,9 +38,9 @@ Format: `- [ ] <what changed> — came in <commit> — for <Windows|Mac> — <no
 
 The Mac interface doesn't exist yet. Until it does, the Windows changes below are the starting list for it, and the feature inventory from step 0 of `MAC-PLAN.md` replaces this seed.
 
-- [ ] Customize sidebar: choose which Library pages show and their order (Settings → Sidebar). Saved as `sidebar_library`, format `recent,-played,albums,…` — Windows `0582838`, `45a51f4` — for Mac — the Mac sidebar should offer the same; pages: Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs. Playlists and Devices are not part of it.
+- [ ] Customize sidebar: choose which Library pages show and their order (Settings → Sidebar). Saved as `sidebar_library`, format `recent,-played,albums,…` — Windows `0582838`, `45a51f4` — for Mac — the Mac sidebar should offer the same; pages: Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs. Playlists and Devices are not part of it. Parsing and saving the layout is shared (`TorTunes.Shared.SidebarLayout`).
 - [ ] Drag albums, artists, genres and songs onto a playlist (sidebar row or an open playlist page) — Windows `36b1c18`, `1a545ef` — for Mac — drop highlight and "Add to <name>" caption.
-- [ ] Adding songs to a playlist asks "Skip duplicates / Add duplicates / Cancel" when some are already in it; notice "No new songs added to "<name>"." when all were — Windows `5d5f1b2`, `d3b1c30` — for Mac — applies to every way of adding (drop and the "Add to Playlist" menu). Duplicate check is shared logic, so move it into the shared layer.
+- [ ] Adding songs to a playlist asks "Skip duplicates / Add duplicates / Cancel" when some are already in it; notice "No new songs added to "<name>"." when all were — Windows `5d5f1b2`, `d3b1c30` — for Mac — applies to every way of adding (drop and the "Add to Playlist" menu). The duplicate check and its wording are shared (`TorTunes.Shared.PlaylistRules`); the Mac app only needs the dialog.
 - [ ] Clicking away from a text, number or suggestion box moves focus off it — Windows `d3c0f5c`, `69295e7` — for Mac — n/a, Windows-only quirk (WinUI can't focus empty areas). Check that macOS text fields behave normally.
 
 ## Done

@@ -2,7 +2,7 @@ using System.Globalization;
 using TorTunes.Core.Data;
 using TorTunes.Playback;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>User preferences, stored in the library DB's settings table.</summary>
 public sealed class AppSettings(LibraryDb db)

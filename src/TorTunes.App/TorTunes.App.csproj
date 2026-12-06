@@ -25,6 +25,12 @@
     <ProjectReference Include="..\TorTunes.Core\TorTunes.Core.csproj" />
     <ProjectReference Include="..\TorTunes.Playback\TorTunes.Playback.csproj" />
     <ProjectReference Include="..\TorTunes.Sync\TorTunes.Sync.csproj" />
+    <ProjectReference Include="..\TorTunes.Shared\TorTunes.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The logic shared with the Mac app lives in TorTunes.Shared; every file here can use it without a using line. -->
+    <Using Include="TorTunes.Shared" />
   </ItemGroup>
 
   <ItemGroup>

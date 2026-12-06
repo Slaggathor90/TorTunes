@@ -1,6 +1,6 @@
 using TorTunes.Core.Models;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 public static class LibraryFilter
 {

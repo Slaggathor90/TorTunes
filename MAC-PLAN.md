@@ -68,6 +68,13 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - Make wording per system: "Recycle Bin"/"Trash", "File Explorer"/"Finder".
 - Make an inventory of every feature as the starting list in `PARITY.md`.
 
+**Progress (updated as slices land):**
+- [x] Slice 1 (2026-12-06): new `src/TorTunes.Shared` project (no UI code) with tests in `tests/TorTunes.Shared.Tests`. Moved in: `AppSettings`, `SidebarLayout`, `Format`, `LibraryFilter`, `LiveList`. New: `PlaylistRules` (duplicate split, prompt wording, notices).
+- [ ] Slice 2: replace the WinUI `DispatcherQueue` in `LibraryService`, `FavoritesService`, `SyncService`, `PlayerService` with a small dispatcher interface, then move them. (This is the only thing tying them to the UI.)
+- [ ] Slice 3: pull the logic out of `PlaySource`, `TrackDrag.TracksOf` (and `FavoriteArtistRow`), `TagActions`, `DeleteActions`, `SyncActions`, `ImportActions`, `FolderActions` and the pages' code-behind (sort and filter, navigation rules).
+- [ ] Slice 4: put Windows-only pieces behind interfaces: `RecycleBin`, `DriveKind`, `MediaKeys`, `MultiFolderPicker`, "Show in File Explorer".
+- [ ] Slice 5: per-system wording; the full feature inventory in `PARITY.md`.
+
 ### 1. Make the engine work on any system
 - `PathUtil`: handle `/` as well as `\`, and make the case handling platform-aware. exFAT ignores case, so the current behaviour is right for the library disk.
 - **Unicode normalization:** standardize paths when comparing them. Accented letters such as Ø, Å and é can be stored in two forms, and Mac and Windows don't always agree. Without this, tracks show up as "new" or "missing" after switching machines.
