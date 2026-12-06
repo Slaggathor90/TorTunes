@@ -27,6 +27,8 @@ public interface IAppNotices
 {
     void ShowInfo(string message, string? actionText = null, Action? action = null);
     void ShowError(string message, string? title = null);
+    void ShowBusy(string message);
+    void HideBusy();
 }
 
 /// <summary>Where unexpected errors go. The interface sets <see cref="Handler"/> (Windows writes errors.log).</summary>
@@ -38,4 +40,31 @@ public static class ErrorLog
     {
         if (ex != null) Handler(ex);
     }
+}
+
+/// <summary>
+/// Notices that can be wired up after the services exist: the interface sets <see cref="Target"/> once it has a
+/// window to show them in. Until then messages are dropped.
+/// </summary>
+public sealed class NoticeHub : IAppNotices
+{
+    public IAppNotices? Target { get; set; }
+
+    public void ShowInfo(string message, string? actionText = null, Action? action = null) => Target?.ShowInfo(message, actionText, action);
+    public void ShowError(string message, string? title = null) => Target?.ShowError(message, title);
+    public void ShowBusy(string message) => Target?.ShowBusy(message);
+    public void HideBusy() => Target?.HideBusy();
+}
+
+/// <summary>Moving files to the system's trash: the Recycle Bin on Windows, the Trash on Mac. Never a permanent delete.</summary>
+public interface ITrash
+{
+    /// <summary>What the user calls it: "Recycle Bin" or "Trash".</summary>
+    string Name { get; }
+
+    /// <summary>Moves the files to the trash; returns how many are gone afterwards.</summary>
+    int Send(IReadOnlyList<string> paths);
+
+    /// <summary>Removes folders that were left empty after <paramref name="deletedFiles"/> went, up to <paramref name="top"/>.</summary>
+    void RemoveEmptyFolders(IEnumerable<string> deletedFiles, string top, bool keepTop = false);
 }

@@ -71,7 +71,7 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 **Progress (updated as slices land):**
 - [x] Slice 1 (2026-12-06): new `src/TorTunes.Shared` project (no UI code) with tests in `tests/TorTunes.Shared.Tests`. Moved in: `AppSettings`, `SidebarLayout`, `Format`, `LibraryFilter`, `LiveList`. New: `PlaylistRules` (duplicate split, prompt wording, notices).
 - [x] Slice 2 (2026-12-06): `IUiDispatcher`/`IUiTimer`/`IAppNotices`/`ErrorLog` in `TorTunes.Shared`; `LibraryService`, `FavoritesService`, `SyncService`, `PlayerService`, `SyncSession`, the play-source rules and the device row models moved in. The Windows app supplies `WinUiDispatcher` and `WinPlayerService` (cover pictures).
-- [ ] Slice 3: pull the logic out of `PlaySource`, `TrackDrag.TracksOf` (and `FavoriteArtistRow`), `TagActions`, `DeleteActions`, `SyncActions`, `ImportActions`, `FolderActions` and the pages' code-behind (sort and filter, navigation rules).
+- [x] Slice 3 (2026-12-06, partly): tag saving/undo/featured-artist rules (`TagOperations`), delete rules, wording and deleting (`DeleteRules`, `DeleteOperations`), `TrackSets`, `FavoriteArtistRow`, `NoticeHub`, `ITrash` are shared. Windows keeps only the dialogs. Left for later: sync-all/import flows still mix dialogs and logic; pages' sort/filter code-behind.
 - [ ] Slice 4: put Windows-only pieces behind interfaces: `RecycleBin`, `DriveKind`, `MediaKeys`, `MultiFolderPicker`, "Show in File Explorer".
 - [ ] Slice 5: per-system wording; the full feature inventory in `PARITY.md`.
 

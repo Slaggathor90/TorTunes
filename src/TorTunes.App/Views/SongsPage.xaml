@@ -6,7 +6,7 @@
     xmlns:controls="using:TorTunes.App.Controls"
     xmlns:models="using:TorTunes.Core.Models"
     xmlns:svc="using:TorTunes.Shared"
-    xmlns:views="using:TorTunes.App.Views"
+    xmlns:views="using:TorTunes.App.Views" xmlns:shared="using:TorTunes.Shared"
     Background="Transparent">
 
     <Page.Resources>
@@ -155,7 +155,7 @@
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
-                <DataTemplate x:DataType="views:FavoriteArtistRow">
+                <DataTemplate x:DataType="shared:FavoriteArtistRow">
                     <Grid ColumnSpacing="8" Padding="0,10" ToolTipService.ToolTip="Show in Artists">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

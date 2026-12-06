@@ -19,15 +19,7 @@ public static class TrackDrag
     private static IReadOnlyList<Track>? Current { get; set; }
 
     /// <summary>The songs a library item stands for: a song, an album, an artist (all their albums) or a genre.</summary>
-    public static List<Track> TracksOf(object? item) => item switch
-    {
-        Track t => [t],
-        Album a => a.Tracks.ToList(),
-        Artist a => a.Albums.SelectMany(x => x.Tracks).ToList(),
-        Genre g => g.Albums.SelectMany(x => x.Tracks).ToList(),
-        Views.FavoriteArtistRow r => r.Artist.Albums.SelectMany(x => x.Tracks).ToList(),
-        _ => [],
-    };
+    public static List<Track> TracksOf(object? item) => TrackSets.Of(item);
 
     private static void Start(DataPackage data, List<Track> tracks)
     {

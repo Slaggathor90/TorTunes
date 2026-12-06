@@ -9,7 +9,6 @@ using TorTunes.Core.Models;
 namespace TorTunes.App.Views;
 
 /// <summary>A hearted artist in Favorites, with its stable id for the heart.</summary>
-public sealed record FavoriteArtistRow(Artist Artist, string Uid);
 
 public sealed partial class SongsPage : Page, ITrackSelectionSource
 {

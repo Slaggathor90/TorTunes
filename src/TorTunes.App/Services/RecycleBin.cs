@@ -3,6 +3,14 @@ using System.Runtime.InteropServices;
 namespace TorTunes.App.Services;
 
 /// <summary>Sends files to the Windows Recycle Bin (so "delete the originals" can be undone from there).</summary>
+public sealed class WindowsTrash : ITrash
+{
+    public string Name => "Recycle Bin";
+    public int Send(IReadOnlyList<string> paths) => RecycleBin.Send(paths);
+    public void RemoveEmptyFolders(IEnumerable<string> deletedFiles, string top, bool keepTop = false) =>
+        RecycleBin.RemoveEmptyFolders(deletedFiles, top, keepTop);
+}
+
 public static class RecycleBin
 {
     /// <summary>Recycles the files without prompts. Returns how many no longer exist afterwards.</summary>

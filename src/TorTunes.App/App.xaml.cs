@@ -7,6 +7,9 @@ public partial class App : Application
 {
     public static LibraryService Library { get; private set; } = null!;
     public static WinPlayerService Player { get; private set; } = null!;
+    public static NoticeHub Notices { get; } = new();
+    public static TagOperations Tags { get; private set; } = null!;
+    public static DeleteOperations Deletes { get; private set; } = null!;
     public static AppSettings Settings { get; private set; } = null!;
     public static Core.Library.CoverCache Covers { get; private set; } = null!;
     public static SyncService Sync { get; private set; } = null!;
@@ -64,9 +67,12 @@ public partial class App : Application
         Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
         Sync = new SyncService(ui, Library);
         Sync.SyncFinished += (_, _) => Favorites.Reload(); // hearts from the JM21 show up right away
+        Tags = new TagOperations(Library, Settings, Notices);
+        Deletes = new DeleteOperations(Library, Player, Notices, new WindowsTrash());
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
         Player.SourceProvider = () => MainWindow.CurrentPlaySource();
-        Sync.Notices = MainWindow;
+        Notices.Target = MainWindow;
+        Sync.Notices = Notices;
         MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); };
         MainWindow.Activate();
         Run(Library.StartAsync());
