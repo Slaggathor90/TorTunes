@@ -62,24 +62,8 @@
                         </Button>
                     </Grid>
                 </NavigationViewItemHeader>
-                <NavigationViewItem Content="Recently Added" Tag="recent">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE823;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Recently Played" Tag="played">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Most Played" Tag="mostplayed">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D2;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Favorites" Tag="favorites">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xEB51;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem x:Name="AlbumsItem" Content="Albums" Tag="albums" Icon="Pictures" />
-                <NavigationViewItem Content="Artists" Tag="artists" Icon="Contact" />
-                <NavigationViewItem Content="Genres" Tag="genres">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8EC;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem x:Name="SongsItem" Content="Songs" Tag="songs" Icon="MusicInfo" />
+                <!-- The Library pages (Recently Added … Songs) are added in code: which ones show, and their
+                     order, come from Settings → Customize sidebar. -->
             </NavigationView.MenuItems>
             <NavigationView.PaneFooter>
                 <controls:ImportProgressCard x:Name="ImportProgress" />

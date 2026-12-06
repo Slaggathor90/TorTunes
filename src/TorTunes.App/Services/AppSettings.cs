@@ -99,6 +99,13 @@ public sealed class AppSettings(LibraryDb db)
 
     public void SetSidebarSectionCollapsed(string section, bool value) => db.SetSetting("sidebar_collapsed_" + section, value ? "1" : "0");
 
+    /// <summary>Which Library pages the sidebar shows and in what order (see <see cref="SidebarLayout"/>). Empty = the default.</summary>
+    public string SidebarLibrary
+    {
+        get => db.GetSetting("sidebar_library") ?? "";
+        set => db.SetSetting("sidebar_library", value);
+    }
+
     /// <summary>Online lookup: move "feat." artists from the Artist into the title ("Song (feat. X)"). On by default.</summary>
     public bool FeaturedInTitle
     {

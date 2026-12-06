@@ -62,6 +62,16 @@
                         ToolTipService.ToolTip="Add songs deleted from the library (files kept) back in" />
             </StackPanel>
 
+            <!-- Sidebar -->
+            <TextBlock Text="Sidebar" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Choose which Library pages show in the left panel (Recently Added, Albums, Songs and so on), and in what order." />
+                    <Button Content="Customize sidebar…" Click="CustomizeSidebar_Click" />
+                </StackPanel>
+            </Border>
+
             <!-- Playback -->
             <TextBlock Text="Playback" Style="{StaticResource Section}" />
             <Border Style="{StaticResource Card}">

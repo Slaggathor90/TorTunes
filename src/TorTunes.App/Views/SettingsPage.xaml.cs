@@ -54,6 +54,14 @@ public sealed partial class SettingsPage : Page
         _loading = false;
     }
 
+    private async void CustomizeSidebar_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SidebarLayoutDialog(App.Settings.SidebarLibrary) { XamlRoot = XamlRoot };
+        if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
+        App.Settings.SidebarLibrary = dlg.Result;
+        App.MainWindow.ApplyLibraryItems(); // the sidebar changes right away
+    }
+
     private void LoadRoots()
     {
         var roots = App.Library.Roots.GetAll();

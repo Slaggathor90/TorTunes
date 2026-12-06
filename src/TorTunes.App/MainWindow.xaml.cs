@@ -89,10 +89,36 @@ public sealed partial class MainWindow : Window
         App.Sync.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SyncService.SyncingPresetId)) RebuildSidebar(); };
         SyncActions.SyncAllRunningChanged += (_, _) => RebuildSidebar();
         LibraryHeaderGrid.Children.Insert(0, SectionToggle("Library"));
+        ApplyLibraryItems();
         RebuildSidebar();
 
-        Nav.SelectedItem = AlbumsItem;
+        Nav.SelectedItem = DefaultItem();
     }
+
+    // ---------- sidebar: Library pages (chosen in Settings → Customize sidebar) ----------
+
+    private readonly Dictionary<string, NavigationViewItem> _libraryItems = [];
+
+    /// <summary>Shows the Library pages the user turned on, in the order they chose, right under the Library header.</summary>
+    public void ApplyLibraryItems()
+    {
+        foreach (var item in _libraryItems.Values) Nav.MenuItems.Remove(item);
+        var at = Nav.MenuItems.IndexOf(LibraryHeader) + 1;
+        foreach (var (entry, on) in SidebarLayout.Parse(App.Settings.SidebarLibrary))
+        {
+            if (!_libraryItems.TryGetValue(entry.Tag, out var item))
+                _libraryItems[entry.Tag] = item = new NavigationViewItem { Content = entry.Title, Tag = entry.Tag, Icon = new FontIcon { Glyph = entry.Glyph } };
+            if (on) Nav.MenuItems.Insert(at++, item);
+        }
+        // A page that was just turned off can't be where "go back" lands.
+        if (_lastPageItem != null && _libraryItems.ContainsValue(_lastPageItem) && !Nav.MenuItems.Contains(_lastPageItem)) _lastPageItem = null;
+        ApplySectionVisibility();
+    }
+
+    /// <summary>Where the app starts, and where "go back" lands: Albums if it's on, otherwise the first page that is.</summary>
+    private NavigationViewItem DefaultItem() =>
+        (_libraryItems.TryGetValue("albums", out var albums) && Nav.MenuItems.Contains(albums) ? albums : null)
+        ?? Nav.MenuItems.OfType<NavigationViewItem>().First(i => _libraryItems.ContainsValue(i));
 
     /// <summary>The master's context menu shows which presets include it (SPEC §8).</summary>
     private MenuFlyoutItemBase PresetsMenu(IReadOnlyList<Track> tracks)
@@ -433,7 +459,7 @@ public sealed partial class MainWindow : Window
         {
             // Not pages: run the command and keep the previous page selected.
             _suppressNav = true;
-            Nav.SelectedItem = _lastPageItem ?? AlbumsItem;
+            Nav.SelectedItem = _lastPageItem ?? DefaultItem();
             _suppressNav = false;
             _ = tag switch
             {
@@ -534,6 +560,8 @@ public sealed partial class MainWindow : Window
             Nav.SelectedItem = item;
             return;
         }
+        // A page turned off in the sidebar still opens (e.g. from the player bar), with nothing highlighted.
+        if (item == null && Nav.SelectedItem != null) { _suppressNav = true; Nav.SelectedItem = null; _suppressNav = false; }
         NavigateTo(tag, parameter);
     }
 
