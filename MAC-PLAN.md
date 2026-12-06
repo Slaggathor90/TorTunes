@@ -85,6 +85,8 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - Run all existing tests on the Mac.
 
 ### 2. Identify library folders by disk, not by path
+
+*Status 2026-12-06: the engine side is done (`IVolumeLocator`, `RootRepository` remembers each folder's disk id and the path inside it, `WindowsVolumeLocator`). The Mac needs its own locator (volume UUID); written and tested on the Mac.*
 - Store library roots the same way SD card presets are stored: disk ID plus a path inside the disk. `E:\Music` on the PC and `/Volumes/<disk>/Music` on the Mac then resolve to the same library. This also fixes changing drive letters on Windows.
 
 ### 3. Store playlists and presets on the disk
