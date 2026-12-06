@@ -32,6 +32,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
         PrimaryButtonText = isNew ? "Create" : "Save";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
+        TorTunes.App.Services.ClickAway.Attach(this);
         Resources["ContentDialogMaxWidth"] = 760.0;
         _destination = p.Destination;
 

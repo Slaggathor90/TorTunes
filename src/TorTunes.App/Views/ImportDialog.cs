@@ -88,6 +88,7 @@ public sealed partial class ImportDialog : ContentDialog
         Title = "Import to library";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
+        TorTunes.App.Services.ClickAway.Attach(this);
         Resources["ContentDialogMaxWidth"] = WideWidth + 60;
 
         var strong = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];

@@ -44,6 +44,7 @@ public sealed partial class CoverSearchDialog : ContentDialog
     public CoverSearchDialog(IReadOnlyList<Track> tracks)
     {
         InitializeComponent();
+        TorTunes.App.Services.ClickAway.Attach(this);
         Covers.ItemsSource = _covers;
         ArtistSearch.Text = MostCommon(tracks.Select(t => t.GroupArtist));
         AlbumSearch.Text = MostCommon(tracks.Select(t => t.Album));

@@ -54,6 +54,7 @@ public sealed partial class LookupDialog : ContentDialog
     public LookupDialog(IReadOnlyList<Track> tracks)
     {
         InitializeComponent();
+        TorTunes.App.Services.ClickAway.Attach(this);
         _files = tracks
             .OrderBy(t => Math.Max(1, t.DiscNo))
             .ThenBy(t => t.TrackNo > 0 ? t.TrackNo : int.MaxValue)

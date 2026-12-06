@@ -16,6 +16,7 @@ public sealed partial class TagEditorDialog : ContentDialog
     public TagEditorDialog(IReadOnlyList<Track> tracks, string? title = null, bool artistFields = false)
     {
         InitializeComponent();
+        TorTunes.App.Services.ClickAway.Attach(this);
         Title = title ?? (tracks.Count == 1 ? tracks[0].DisplayTitle : $"{tracks.Count} songs");
         if (artistFields)
         {

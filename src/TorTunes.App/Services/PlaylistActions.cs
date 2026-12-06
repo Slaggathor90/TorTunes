@@ -18,6 +18,7 @@ public static class PlaylistActions
             DefaultButton = ContentDialogButton.Primary, XamlRoot = App.MainWindow.Content.XamlRoot,
         };
         box.Loaded += (_, _) => { box.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); box.SelectAll(); };
+        ClickAway.Attach(dlg);
         if (await dlg.ShowAsync() != ContentDialogResult.Primary) return null;
         var p = App.Library.Playlists.Create(box.Text, tracks?.Select(t => t.Id));
         if (tracks is { Count: > 0 }) App.MainWindow.ShowInfo($"Created \"{p.Name}\" with {tracks.Count} {(tracks.Count == 1 ? "song" : "songs")}.");

@@ -27,6 +27,7 @@ public sealed partial class AlbumTagsDialog : ContentDialog
         PrimaryButtonText = "Save";
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
+        TorTunes.App.Services.ClickAway.Attach(this);
         _tags.Load(tracks);
         var wide = _tags.AlbumCount > 1;
         _tags.Width = wide ? 984 : 760;
