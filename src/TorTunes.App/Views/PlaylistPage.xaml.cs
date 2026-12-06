@@ -26,7 +26,7 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
         AddHandler(DragOverEvent, new DragEventHandler((_, e) => TrackDrag.Over(e, $"Add to {_playlist.Name}")), handledEventsToo: true);
         AddHandler(DropEvent, new DragEventHandler((_, e) =>
         {
-            if (TrackDrag.Dropped(e) is { Count: > 0 } tracks) PlaylistActions.Add(_playlist, tracks);
+            if (TrackDrag.Dropped(e) is { Count: > 0 } tracks) _ = PlaylistActions.Add(_playlist, tracks);
         }), handledEventsToo: true);
     }
 

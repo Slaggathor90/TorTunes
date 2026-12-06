@@ -25,8 +25,33 @@ public static class PlaylistActions
         return p;
     }
 
-    public static void Add(Playlist p, IReadOnlyList<Track> tracks)
+    /// <summary>Adds songs to the end of a playlist. If some are already in it, asks whether to add them again or skip them.</summary>
+    public static async Task Add(Playlist p, IReadOnlyList<Track> tracks)
     {
+        var inList = App.Library.Playlists.GetTrackIds(p.Id).ToHashSet();
+        var dupes = tracks.Count(t => inList.Contains(t.Id));
+        if (dupes > 0)
+        {
+            var all = dupes == tracks.Count;
+            var dlg = new ContentDialog
+            {
+                Title = all
+                    ? (tracks.Count == 1 ? "Already in this playlist" : "All of these songs are already in this playlist")
+                    : $"{dupes} of {tracks.Count} songs are already in this playlist",
+                Content = $"\"{p.Name}\" already has {(dupes == 1 ? "1 of these songs" : all ? "these songs" : $"{dupes} of these songs")}. Add {(dupes == 1 ? "it" : "them")} again, or skip {(dupes == 1 ? "it" : "them")}?",
+                PrimaryButtonText = "Skip duplicates",
+                SecondaryButtonText = "Add anyway",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = App.MainWindow.Content.XamlRoot,
+            };
+            ContentDialogResult choice;
+            try { choice = await dlg.ShowAsync(); }
+            catch (Exception) { return; } // another dialog is already open
+            if (choice == ContentDialogResult.None) return;
+            if (choice == ContentDialogResult.Primary) tracks = tracks.Where(t => !inList.Contains(t.Id)).ToList();
+            if (tracks.Count == 0) { App.MainWindow.ShowInfo($"Nothing new to add to \"{p.Name}\"."); return; }
+        }
         App.Library.Playlists.AddTracks(p.Id, tracks.Select(t => t.Id));
         App.MainWindow.ShowInfo($"Added {tracks.Count} {(tracks.Count == 1 ? "song" : "songs")} to \"{p.Name}\".");
     }
@@ -44,7 +69,7 @@ public static class PlaylistActions
         {
             var item = new MenuFlyoutItem { Text = p.Name };
             var target = p;
-            item.Click += (_, _) => Add(target, tracks);
+            item.Click += (_, _) => _ = Add(target, tracks);
             sub.Items.Add(item);
         }
         return sub;
