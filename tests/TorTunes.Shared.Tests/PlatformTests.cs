@@ -9,6 +9,7 @@ public class PlatformTests
         public string FileManagerName => "Finder";
         public void ShowInFileManager(string filePath) { }
         public void OpenFolder(string folderPath) { }
+        public void OpenTextFile(string filePath) { }
     }
 
     [Fact]

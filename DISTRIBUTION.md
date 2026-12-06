@@ -101,7 +101,7 @@ Before adding any bundled library, font, icon set, sound or image: check its lic
 ## Steps (not started, in order)
 
 1. Write the ffmpeg build script (in `scripts/`), keeping all audio support as described above, build the small LGPL ffmpeg for Windows, and run the quality comparison above. If it passes: add the "Get ffmpeg" button with checksum verification and stop bundling ffmpeg.
-2. Generate `THIRD-PARTY-NOTICES.md` with a script; add the licences section to Settings.
+2. ~~Generate `THIRD-PARTY-NOTICES.md` with a script; add the licences section to Settings.~~ Done 2026-12-06 (`scripts/make-notices.ps1`, `AboutInfo`, Settings "About and licences"). Re-run the script when packages change; the ffmpeg line in `scripts/notices-extra.md` needs updating once our own build exists.
 3. Check the app runs unpackaged; write `package-portable.ps1`.
 4. Write the install script for the MSIX route.
 5. Public-readiness checklist: history scan, README download and build sections.

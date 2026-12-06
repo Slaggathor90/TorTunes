@@ -78,6 +78,9 @@ public interface IPlatform
     /// <summary>Opens the file manager with this file selected.</summary>
     void ShowInFileManager(string filePath);
 
+    /// <summary>Opens a text file in the system's text viewer.</summary>
+    void OpenTextFile(string filePath);
+
     /// <summary>Opens this folder in the file manager.</summary>
     void OpenFolder(string folderPath);
 

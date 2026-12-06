@@ -49,8 +49,9 @@ public sealed partial class SettingsPage : Page
         BassText.Text = File.Exists(bass) ? "✓ BASS audio engine (free for non-commercial use, un4seen.com)" : "✗ BASS not found next to the app. Run scripts\\get-native-deps.ps1 and rebuild.";
         DataText.Text = $"Library database: {App.Library.Db.FilePath}";
         // The installer script stamps every package with its own version (1.0.<day>.<minute>); a dev build stays 1.0.0.
-        var v = typeof(App).Assembly.GetName().Version;
-        VersionText.Text = v is { Build: > 0 } ? $"TorTunes {v.ToString(4)}" : $"TorTunes {v?.ToString(3)} (development build)";
+        VersionText.Text = AboutInfo.VersionLine(typeof(App).Assembly.GetName().Version);
+        AboutSummary.Text = AboutInfo.Summary;
+        BuildLicenceList();
         _loading = false;
     }
 
@@ -167,6 +168,34 @@ public sealed partial class SettingsPage : Page
     }
 
     // ---------- tools ----------
+
+    private void BuildLicenceList()
+    {
+        LicenceList.Children.Clear();
+        void AddGroup(string title, IEnumerable<Component> items)
+        {
+            LicenceList.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 6, 0, 0), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+            foreach (var c in items)
+            {
+                var line = new StackPanel { Spacing = 0 };
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                head.Children.Add(new HyperlinkButton { Content = c.Name, NavigateUri = new Uri(c.Url), Padding = new Thickness(0) });
+                head.Children.Add(new TextBlock { Text = c.Licence, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 });
+                line.Children.Add(head);
+                if (c.Note.Length > 0) line.Children.Add(new TextBlock { Text = c.Note, TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.65 });
+                LicenceList.Children.Add(line);
+            }
+        }
+        AddGroup("Built with", AboutInfo.Components);
+        AddGroup("Online services (only when you ask for a lookup)", AboutInfo.Services);
+    }
+
+    private void OpenNotices_Click(object sender, RoutedEventArgs e)
+    {
+        var path = AboutInfo.NoticesPath(AppContext.BaseDirectory);
+        if (File.Exists(path)) App.Platform.OpenTextFile(path);
+        else App.MainWindow.ShowError("The licence file isn't next to the app. It is THIRD-PARTY-NOTICES.md in the TorTunes repository.");
+    }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) =>
         App.Platform.OpenFolder(Path.GetDirectoryName(App.Library.Db.FilePath)!);
