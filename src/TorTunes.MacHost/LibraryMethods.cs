@@ -9,11 +9,14 @@ namespace TorTunes.MacHost;
 public static class LibraryMethods
 {
     public sealed record AlbumDto(string Key, string Title, string Artist, int Year, int Songs, long DurationMs, bool HasCover);
+    public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format);
+    public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
 
     public static void Register(Bridge bridge, LibraryService library)
     {
         var albums = new AlbumIndex(library);
+        var songs = new SongIndex(library);
         var covers = new CoverCache(CoverCache.DefaultFolder);
 
         library.Changed += (_, _) => bridge.Emit("library.changed", Status(library));
@@ -27,7 +30,7 @@ public static class LibraryMethods
 
         bridge.Add("library.albums", args =>
         {
-            var all = albums.Get();
+            var all = albums.Matching(Str(args, "query", ""));
             var offset = Math.Clamp(Int(args, "offset", 0), 0, all.Count);
             var limit = Math.Clamp(Int(args, "limit", 100), 1, 500);
             var page = all.Skip(offset).Take(limit)
@@ -35,6 +38,22 @@ public static class LibraryMethods
                 .ToList();
             return Task.FromResult<object?>(new Page<AlbumDto>(all.Count, offset, page));
         });
+
+        // Songs a page at a time. sort: Title, Time, Album, Genre, Year, Format (anything else: by artist), as PageRules.SortSongs.
+        bridge.Add("library.songs", args =>
+        {
+            var all = songs.Get(Str(args, "query", ""), Str(args, "sort", ""), Bool(args, "descending"));
+            var offset = Math.Clamp(Int(args, "offset", 0), 0, all.Count);
+            var limit = Math.Clamp(Int(args, "limit", 100), 1, 500);
+            var page = all.Skip(offset).Take(limit)
+                .Select(t => new SongDto(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t])))
+                .ToList();
+            return Task.FromResult<object?>(new Page<SongDto>(all.Count, offset, page));
+        });
+
+        // The Library pages in the order and visibility the person chose (shared with Windows: SidebarLayout).
+        bridge.Add("sidebar.get", _ => Task.FromResult<object?>(
+            SidebarLayout.Parse(new AppSettings(library.Db).SidebarLibrary).Select(p => new SidebarItemDto(p.Entry.Tag, p.Entry.Title, p.On)).ToList()));
 
         // The path of a small JPEG on disk (the app and helper share the machine); null if the album has no art.
         bridge.Add("library.cover", args => Task.Run<object?>(() =>
@@ -58,6 +77,12 @@ public static class LibraryMethods
     private static int Int(JsonElement args, string name, int fallback) =>
         args.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : fallback;
 
+    private static bool Bool(JsonElement args, string name) =>
+        args.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private static string Str(JsonElement args, string name, string fallback) =>
+        args.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
+
     private static string Str(JsonElement args, string name) =>
         args.TryGetProperty(name, out var v) && v.GetString() is { Length: > 0 } s ? s : throw new ArgumentException($"Missing {name}.");
 
@@ -68,13 +93,52 @@ public static class LibraryMethods
         private IReadOnlyList<Track>? _source;
         private List<Album> _albums = [];
 
+        private string? _query;
+        private List<Album> _matching = [];
+
         public List<Album> Get()
         {
             var tracks = library.AllTracks; // replaced as a whole on every change, never edited
             lock (_lock)
             {
-                if (!ReferenceEquals(tracks, _source)) { _albums = Grouping.Albums(tracks); _source = tracks; }
+                if (!ReferenceEquals(tracks, _source)) { _albums = Grouping.Albums(tracks); _source = tracks; _query = null; }
                 return _albums;
+            }
+        }
+
+        /// <summary>The albums matching a search (all of them when it is empty), remembered while the same search is paged through.</summary>
+        public List<Album> Matching(string query)
+        {
+            var all = Get();
+            lock (_lock)
+            {
+                if (_query != query || !ReferenceEquals(_matchSource, _source)) { _matching = PageRules.MatchingAlbums(all, query); _query = query; _matchSource = _source; }
+                return _matching;
+            }
+        }
+
+        private IReadOnlyList<Track>? _matchSource;
+    }
+
+    /// <summary>One sorted, filtered list of songs, kept while the app pages through it. A new search, sort or library change builds the next one.</summary>
+    private sealed class SongIndex(LibraryService library)
+    {
+        private readonly object _lock = new();
+        private (IReadOnlyList<Track> Source, string Query, string Sort, bool Desc)? _key;
+        private List<Track> _list = [];
+
+        public List<Track> Get(string query, string sort, bool descending)
+        {
+            var tracks = library.AllTracks;
+            lock (_lock)
+            {
+                if (_key is not { } k || !ReferenceEquals(k.Source, tracks) || k.Query != query || k.Sort != sort || k.Desc != descending)
+                {
+                    // ponytail: hearts aren't wired up yet, so the Favorite sort isn't offered; pass the real check when FavoritesService is.
+                    _list = PageRules.SortSongs(LibraryFilter.Apply(tracks, query), sort, descending, _ => false);
+                    _key = (tracks, query, sort, descending);
+                }
+                return _list;
             }
         }
     }

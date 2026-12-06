@@ -19,6 +19,10 @@ out="$(
       echo "{\"id\":2,\"method\":\"library.addRoot\",\"params\":{\"path\":\"$work/Music\"}}"
       sleep 6 # the scan runs in the background
       echo '{"id":3,"method":"library.albums","params":{"offset":0,"limit":10}}'
+      echo '{"id":4,"method":"library.songs","params":{"offset":0,"limit":2,"sort":"Title","descending":true}}'
+      echo '{"id":5,"method":"library.songs","params":{"query":"karnivool"}}'
+      echo '{"id":6,"method":"library.albums","params":{"query":"aurora"}}'
+      echo '{"id":7,"method":"sidebar.get"}'
       sleep 1
     } | dotnet "$repo/src/TorTunes.MacHost/bin/Debug/net10.0/TorTunesHost.dll" 2>"$work/stderr"
 )"
@@ -26,6 +30,10 @@ echo "$out"
 grep -q '"result":"pong"' <<<"$out" || { echo "FAIL: no pong"; exit 1; }
 grep -q '"total":2' <<<"$out" || { echo "FAIL: expected 2 albums"; cat "$work/stderr"; exit 1; }
 grep -q '"title":"Snow"' <<<"$out" || { echo "FAIL: Snow missing"; exit 1; }
+grep -q '"id":4,"result":{"total":3,"offset":0,"items":\[{[^]]*"title":"Song 2"' <<<"$out" || { echo "FAIL: songs sorted by title, descending"; exit 1; }
+grep -q '"id":5,"result":{"total":1' <<<"$out" || { echo "FAIL: song search"; exit 1; }
+grep -q '"id":6,"result":{"total":1' <<<"$out" || { echo "FAIL: album search"; exit 1; }
+grep -q '"tag":"songs"' <<<"$out" || { echo "FAIL: sidebar"; exit 1; }
 # every stdout line must be JSON (nothing else may write there)
 while IFS= read -r line; do python3 -c 'import json,sys; json.loads(sys.argv[1])' "$line" || { echo "FAIL: not JSON: $line"; exit 1; }; done <<<"$out"
 echo "OK"

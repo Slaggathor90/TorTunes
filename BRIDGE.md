@@ -22,7 +22,9 @@ Rules
 |---|---|---|
 | `ping` | — | `"pong"` |
 | `library.status` | — | `{songs, status, scanning}` |
-| `library.albums` | `offset`, `limit` | `{total, offset, items:[{key, title, artist, year, songs, durationMs, hasCover}]}` |
+| `library.albums` | `offset`, `limit`, `query` (optional search) | `{total, offset, items:[{key, title, artist, year, songs, durationMs, hasCover}]}` |
+| `library.songs` | `offset`, `limit`, `query`, `sort` (`Title`, `Time`, `Album`, `Genre`, `Year`, `Format`; else by artist), `descending` | `{total, offset, items:[{id, title, artist, album, genre, year, durationMs, trackNo, format}]}` |
+| `sidebar.get` | — | `[{tag, title, on}]`: the Library pages in the chosen order (`SidebarLayout`, shared with Windows) |
 | `library.cover` | `albumKey`, `size` (px) | path of a JPEG, or `null` |
 | `library.roots` | — | `[{id, path}]` |
 | `library.addRoot` | `path` | `{id, path}` (scans in the background) |
