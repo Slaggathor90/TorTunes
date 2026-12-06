@@ -104,6 +104,8 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
         if (resetScroll) Scroller.ChangeView(null, 0, null, true);
     }
 
+    private void Drag_ItemsStarting(object sender, DragItemsStartingEventArgs e) => TrackDrag.Begin(e);
+
     private List<Core.Models.Track> SelectedTracks() =>
         (GenreList.SelectedItem as Genre)?.Albums.SelectMany(a => a.Tracks).ToList() ?? [];
 

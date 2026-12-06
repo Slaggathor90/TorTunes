@@ -77,7 +77,7 @@
             <Button Grid.Column="7" Style="{StaticResource HeaderButton}" Tag="Format" Click="Header_Click" Content="Format" />
         </Grid>
 
-        <ListView x:Name="List" Grid.Row="2" SelectionMode="Extended" IsItemClickEnabled="False"
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="Extended" IsItemClickEnabled="False" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting"
                   DoubleTapped="List_DoubleTapped" KeyDown="List_KeyDown" Padding="0,0,0,12"
                   AllowDrop="True" DragOver="List_DragOver" Drop="List_Drop">
             <ListView.ItemContainerStyle>
@@ -146,7 +146,7 @@
         </ListView>
 
         <!-- Favorites: hearted artists. Clicking one opens it on the Artists page. -->
-        <ListView x:Name="FavArtists" Grid.Row="1" Grid.RowSpan="2" SelectionMode="None" IsItemClickEnabled="True"
+        <ListView x:Name="FavArtists" Grid.Row="1" Grid.RowSpan="2" SelectionMode="None" IsItemClickEnabled="True" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting"
                   ItemClick="FavArtists_ItemClick" Visibility="Collapsed" Padding="0,0,0,24">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">

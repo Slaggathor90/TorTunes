@@ -20,6 +20,14 @@ public sealed partial class PlaylistPage : Page, ITrackSelectionSource
         InitializeComponent();
         List.ItemsSource = _items;
         TrackMenu.Attach(List, () => SelectedTracks, PlayFrom);
+        // Songs, albums, artists and genres dragged in from the library are added at the end. Listen even where the
+        // list handled the drag itself (it does its own for reordering).
+        AllowDrop = true;
+        AddHandler(DragOverEvent, new DragEventHandler((_, e) => TrackDrag.Over(e, $"Add to {_playlist.Name}")), handledEventsToo: true);
+        AddHandler(DropEvent, new DragEventHandler((_, e) =>
+        {
+            if (TrackDrag.Dropped(e) is { Count: > 0 } tracks) PlaylistActions.Add(_playlist, tracks);
+        }), handledEventsToo: true);
     }
 
     public IReadOnlyList<Track> SelectedTracks

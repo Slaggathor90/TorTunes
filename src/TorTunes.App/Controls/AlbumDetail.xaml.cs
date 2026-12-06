@@ -148,6 +148,8 @@ public sealed partial class AlbumDetail : UserControl
         }
     }
 
+    private void Cover_DragStarting(UIElement sender, DragStartingEventArgs e) => TrackDrag.Begin(e, _album);
+
     private void Cover_DragLeave(object sender, DragEventArgs e) => CoverBorder.BorderThickness = new Thickness(0);
 
     private async void Cover_Drop(object sender, DragEventArgs e)

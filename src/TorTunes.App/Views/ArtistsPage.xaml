@@ -22,7 +22,7 @@
                 <TextBlock Text="Artists" Style="{StaticResource TitleTextBlockStyle}" />
                 <controls:SortButton x:Name="SortToggle" Page="artists" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
             </Grid>
-            <ListView x:Name="ArtistList" Grid.Row="1" SelectionMode="Single" SelectionChanged="ArtistList_SelectionChanged"
+            <ListView x:Name="ArtistList" Grid.Row="1" SelectionMode="Single" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting" SelectionChanged="ArtistList_SelectionChanged"
                       DoubleTapped="ArtistList_DoubleTapped">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="lib:Artist">

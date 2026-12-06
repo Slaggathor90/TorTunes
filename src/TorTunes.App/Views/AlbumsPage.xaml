@@ -109,7 +109,8 @@
                         Background="{ThemeResource ControlFillColorSecondaryBrush}"
                         BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                         AllowDrop="True" DragOver="GalleryCover_DragOver" DragLeave="GalleryCover_DragLeave" Drop="GalleryCover_Drop"
-                        DoubleTapped="GalleryCover_DoubleTapped" ToolTipService.ToolTip="Double-click to play. Drop an image to set the cover.">
+                        CanDrag="True" DragStarting="GalleryCover_DragStarting"
+                        DoubleTapped="GalleryCover_DoubleTapped" ToolTipService.ToolTip="Double-click to play. Drop an image to set the cover, or drag the album onto a playlist.">
                     <Grid>
                         <FontIcon Glyph="&#xE93C;" FontSize="64" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         <Image x:Name="GalleryImage" Stretch="UniformToFill" />
@@ -119,7 +120,7 @@
                     <controls:AlbumDetail x:Name="GalleryDetail" VerticalAlignment="Top" />
                 </ScrollViewer>
             </Grid>
-            <ListView x:Name="Strip" Grid.Row="1" Height="132" SelectionMode="Single"
+            <ListView x:Name="Strip" Grid.Row="1" Height="132" SelectionMode="Single" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting"
                       ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                       ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden"
                       SelectionChanged="Strip_SelectionChanged" DoubleTapped="Strip_DoubleTapped" RightTapped="Strip_RightTapped">

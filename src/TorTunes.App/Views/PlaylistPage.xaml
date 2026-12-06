@@ -55,7 +55,7 @@
         </Grid>
 
         <TextBlock Grid.Row="1" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                   Text="Drag songs to reorder. Press Delete to remove the selected songs from this playlist." />
+                   Text="Drag songs to reorder, or drop albums, artists and songs here from the library. Press Delete to remove the selected songs." />
 
         <ListView x:Name="List" Grid.Row="2" SelectionMode="Extended" CanReorderItems="True" AllowDrop="True" CanDragItems="True"
                   DragItemsCompleted="List_DragItemsCompleted" DoubleTapped="List_DoubleTapped" KeyDown="List_KeyDown" Padding="0,0,0,12">

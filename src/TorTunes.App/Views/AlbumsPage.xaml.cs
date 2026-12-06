@@ -353,6 +353,10 @@ public sealed partial class AlbumsPage : Page
         GalleryCover.BorderThickness = new Thickness(3);
     }
 
+    private void GalleryCover_DragStarting(UIElement sender, DragStartingEventArgs e) => TrackDrag.Begin(e, GalleryDetail.DataContext);
+
+    private void Drag_ItemsStarting(object sender, DragItemsStartingEventArgs e) => TrackDrag.Begin(e);
+
     private void GalleryCover_DragLeave(object sender, DragEventArgs e) => GalleryCover.BorderThickness = new Thickness(0);
 
     private async void GalleryCover_Drop(object sender, DragEventArgs e)

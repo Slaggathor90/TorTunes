@@ -47,7 +47,8 @@
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="0"
                 AllowDrop="True" DragOver="Cover_DragOver" DragLeave="Cover_DragLeave" Drop="Cover_Drop"
-                ToolTipService.ToolTip="Drop an image here to set the cover">
+                CanDrag="True" DragStarting="Cover_DragStarting"
+                ToolTipService.ToolTip="Drop an image here to set the cover, or drag the album onto a playlist">
             <Grid>
                 <FontIcon Glyph="&#xE93C;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <Image x:Name="CoverImage" Stretch="UniformToFill" />

@@ -22,7 +22,7 @@
                 <TextBlock Text="Genres" Style="{StaticResource TitleTextBlockStyle}" />
                 <controls:SortButton x:Name="SortToggle" Page="genres" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
             </Grid>
-            <ListView x:Name="GenreList" Grid.Row="1" SelectionMode="Single" SelectionChanged="GenreList_SelectionChanged"
+            <ListView x:Name="GenreList" Grid.Row="1" SelectionMode="Single" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting" SelectionChanged="GenreList_SelectionChanged"
                       DoubleTapped="GenreList_DoubleTapped">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="lib:Genre">

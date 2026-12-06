@@ -178,6 +178,8 @@ public sealed partial class SongsPage : Page, ITrackSelectionSource
 
     private static List<Track> TracksOf(Artist a) => a.Albums.SelectMany(al => al.Tracks).ToList();
 
+    private void Drag_ItemsStarting(object sender, DragItemsStartingEventArgs e) => TrackDrag.Begin(e);
+
     private void FavArtists_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is FavoriteArtistRow r) App.MainWindow.Reveal("artists", r.Artist.Name);

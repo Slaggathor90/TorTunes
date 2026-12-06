@@ -14,6 +14,9 @@ public sealed partial class AlbumTile : UserControl
     {
         InitializeComponent();
         ApplySize();
+        // Drag the whole album onto a playlist in the sidebar.
+        CanDrag = true;
+        DragStarting += (_, e) => TrackDrag.Begin(e, _album);
         // A recycled tile may have been off screen while the size changed.
         Loaded += (_, _) => { if (Width != Size) ApplySize(); };
         DataContextChanged += (_, _) =>

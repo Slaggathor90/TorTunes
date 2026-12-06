@@ -43,6 +43,8 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
         App.MainWindow.SearchChanged -= OnChanged;
     }
 
+    private void Drag_ItemsStarting(object sender, DragItemsStartingEventArgs e) => TrackDrag.Begin(e);
+
     private void OnChanged(object? sender, EventArgs e) => Reload();
 
     private void Sort_Changed(object? sender, EventArgs e) => Reload();
