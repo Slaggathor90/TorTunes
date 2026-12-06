@@ -2,31 +2,32 @@ import SwiftUI
 
 struct AlbumsView: View {
     @Environment(LibraryModel.self) private var library
-    private let columns = [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: 20, alignment: .top)]
+    @State private var openKey: String? // the album whose card is open under its row
+    private let spacing: CGFloat = 20, margin: CGFloat = 24, tile: CGFloat = 180
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Albums")
-                    .font(.system(size: 40, weight: .bold))
-                    .tracking(-0.8) // -0.02 em (DESIGN.md)
-                    .lineLimit(1)
-                Text(library.statusText)
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 16)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Albums")
+                        .font(.system(size: 40, weight: .bold))
+                        .tracking(-0.8) // -0.02 em (DESIGN.md)
+                        .lineLimit(1)
+                    Text(library.statusText)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 16)
 
-                if library.albums.isEmpty && !library.scanning {
-                    ContentUnavailableView("No albums yet", systemImage: "music.note.list",
-                                           description: Text("Choose a music folder with Add Folder."))
-                        .padding(.top, 60)
-                } else {
-                    LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(library.albums) { AlbumTile(album: $0) }
+                    if library.albums.isEmpty && !library.scanning {
+                        ContentUnavailableView("No albums yet", systemImage: "music.note.list",
+                                               description: Text("Choose a music folder with Add Folder."))
+                            .padding(.top, 60)
+                    } else {
+                        rows(width: geo.size.width - 2 * margin)
                     }
                 }
+                .padding(margin)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .toolbar {
             ToolbarItem {
@@ -39,6 +40,28 @@ struct AlbumsView: View {
         .alert("Something went wrong", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") {}
         } message: { Text(library.problem ?? "") }
+    }
+
+    /// Tiles in rows that fill the width; the open album's card sits right under its row, full width.
+    private func rows(width: CGFloat) -> some View {
+        let columns = max(1, Int((width + spacing) / (tile + spacing)))
+        let size = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+        let chunks = stride(from: 0, to: library.albums.count, by: columns).map { Array(library.albums[$0..<min($0 + columns, library.albums.count)]) }
+        return LazyVStack(alignment: .leading, spacing: 24) {
+            ForEach(chunks, id: \.first?.key) { row in
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(row) { album in
+                        AlbumTile(album: album, selected: album.key == openKey) {
+                            withAnimation(.snappy(duration: 0.2)) { openKey = openKey == album.key ? nil : album.key }
+                        }
+                        .frame(width: size)
+                    }
+                }
+                if let open = row.first(where: { $0.key == openKey }) {
+                    AlbumCard(album: open).id(open.key).transition(.opacity)
+                }
+            }
+        }
     }
 
     private func chooseFolder() {
@@ -55,6 +78,8 @@ struct AlbumsView: View {
 private struct AlbumTile: View {
     @Environment(LibraryModel.self) private var library
     let album: Album
+    let selected: Bool
+    let onOpen: () -> Void
     @State private var cover: NSImage?
 
     var body: some View {
@@ -69,12 +94,14 @@ private struct AlbumTile: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 4)) // covers and artwork: corner 4 (DESIGN.md)
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.amberFill, lineWidth: selected ? 3 : 0))
 
             Text(album.title).fontWeight(.semibold).lineLimit(1)
             Text(album.artist).foregroundStyle(.secondary).lineLimit(1)
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { library.playAlbum(album) }
+        // One click opens the card, a double-click plays; the click waits just long enough to tell them apart.
+        .gesture(TapGesture(count: 2).onEnded { library.playAlbum(album) }.exclusively(before: TapGesture().onEnded { onOpen() }))
         .task(id: album.key) { cover = await library.cover(for: album) } // only tiles on screen ask; scrolling away cancels
     }
 }

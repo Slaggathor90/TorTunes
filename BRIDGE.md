@@ -31,6 +31,7 @@ Rules
 | `player.playPause`, `player.next`, `player.previous`, `player.toggleShuffle`, `player.cycleRepeat` | — | — |
 | `player.seek` | `seconds` | — |
 | `player.volume` | `value` (0 to 1; remembered) | — |
+| `library.album` | `albumKey` | `{key, title, artist, meta, songs:[{id,title,trackNo,discNo,durationMs}], tint:{dark,darkLine,light,lightLine}\|null}` (colours as `[r,g,b]`; null when the cover is grey or missing) |
 | `library.cover` | `albumKey`, `size` (px) | path of a JPEG, or `null` |
 | `library.roots` | — | `[{id, path}]` |
 | `library.addRoot` | `path` | `{id, path}` (scans in the background) |

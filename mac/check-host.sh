@@ -23,6 +23,7 @@ out="$(
       echo '{"id":5,"method":"library.songs","params":{"query":"karnivool"}}'
       echo '{"id":6,"method":"library.albums","params":{"query":"aurora"}}'
       echo '{"id":7,"method":"sidebar.get"}'
+      echo '{"id":13,"method":"library.album","params":{"albumKey":"AURORA\u001fSNOW"}}'
       echo '{"id":8,"method":"player.volume","params":{"value":0}}' # no beep while checking
       echo '{"id":9,"method":"player.playSongs","params":{"sort":"Title","row":2}}'
       sleep 0.4 # the test songs are only a second long
@@ -43,6 +44,7 @@ grep -q '"id":6,"result":{"total":1' <<<"$out" || { echo "FAIL: album search"; e
 grep -q '"tag":"songs"' <<<"$out" || { echo "FAIL: sidebar"; exit 1; }
 grep -q '"id":10,"result":{"playing":true,[^}]*"track":{"id":[0-9]*,"title":"Song 2"' <<<"$out" || { echo "FAIL: playing song 2 (third by title)"; cat "$work/stderr"; exit 1; }
 grep -q '"id":12,"result":{"playing":false' <<<"$out" || { echo "FAIL: pause"; exit 1; }
+grep -q '"id":13,"result":{"key":"AURORA[^}]*"title":"Snow","artist":"Aurora","meta":"[^"]*2 songs, 0:02' <<<"$out" || { echo "FAIL: album detail"; exit 1; }
 # every stdout line must be JSON (nothing else may write there)
 while IFS= read -r line; do python3 -c 'import json,sys; json.loads(sys.argv[1])' "$line" || { echo "FAIL: not JSON: $line"; exit 1; }; done <<<"$out"
 echo "OK"

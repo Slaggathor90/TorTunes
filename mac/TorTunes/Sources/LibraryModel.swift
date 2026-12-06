@@ -27,6 +27,30 @@ struct Song: Decodable, Identifiable, Sendable, Hashable {
     let format: String
 }
 
+struct AlbumSong: Decodable, Identifiable, Sendable, Hashable {
+    let id: Int
+    let title: String
+    let trackNo: Int
+    let discNo: Int
+    let durationMs: Int
+}
+
+struct Tint: Decodable, Sendable {
+    let dark: [Int]
+    let darkLine: [Int]
+    let light: [Int]
+    let lightLine: [Int]
+}
+
+struct AlbumDetail: Decodable, Sendable {
+    let key: String
+    let title: String
+    let artist: String
+    let meta: String
+    let songs: [AlbumSong]
+    let tint: Tint?
+}
+
 struct PlayingTrack: Decodable, Sendable, Hashable {
     let id: Int
     let title: String
@@ -168,7 +192,12 @@ final class LibraryModel {
 
     /// Plays the Songs list the person sees, from this row (double-click).
     func playSongs(from row: Int) { Task { await tell("player.playSongs", ["row": row, "query": searchText, "sort": songSort, "descending": songDescending]) } }
-    func playAlbum(_ album: Album, shuffle: Bool = false) { Task { await tell("player.playAlbum", ["albumKey": album.key, "shuffle": shuffle]) } }
+    func playAlbum(_ album: Album, shuffle: Bool = false) { playAlbum(key: album.key, index: 0, shuffle: shuffle) }
+    func playAlbum(key: String, index: Int, shuffle: Bool = false) { Task { await tell("player.playAlbum", ["albumKey": key, "index": index, "shuffle": shuffle]) } }
+
+    func albumDetail(_ key: String) async -> AlbumDetail? {
+        try? await host.call("library.album", ["albumKey": key], as: AlbumDetail.self)
+    }
     func playPause() { Task { await tell("player.playPause") } }
     func next() { Task { await tell("player.next") } }
     func previous() { Task { await tell("player.previous") } }
@@ -256,6 +285,9 @@ final class LibraryModel {
         print("songs: \(songTotal), sidebar pages: \(sidebar.count)")
         await sortSongsAndWait(by: "Title")
         print("first song by title: \(songs[0]?.title ?? "none")")
+        if let first = albums.first, let detail = await albumDetail(first.key) {
+            print("album card: \(detail.title), \(detail.songs.count) songs, tint: \(detail.tint != nil), meta: \(detail.meta)")
+        }
         setVolume(0) // no beep while checking
         try? await Task.sleep(for: .milliseconds(300))
         playSongs(from: 5) // the only "Song 2" when sorted by title

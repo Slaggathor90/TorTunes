@@ -10,6 +10,9 @@ public static class LibraryMethods
 {
     public sealed record AlbumDto(string Key, string Title, string Artist, int Year, int Songs, long DurationMs, bool HasCover);
     public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format);
+    public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs);
+    public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
+    public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint);
     public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
 
@@ -61,6 +64,27 @@ public static class LibraryMethods
             var key = Str(args, "albumKey");
             var album = albums.Get().FirstOrDefault(a => a.Key == key) ?? throw new ArgumentException("No such album.");
             return covers.GetThumbnailPath(album.CoverTrack, Math.Clamp(Int(args, "size", 300), 32, 1000));
+        }));
+
+        // What the open album card shows: header text, the songs in order, and the cover's tint colours (DESIGN.md section 2).
+        bridge.Add("library.album", args => Task.Run<object?>(() =>
+        {
+            var key = Str(args, "albumKey");
+            var a = albums.Get().FirstOrDefault(x => x.Key == key) ?? throw new ArgumentException("No such album.");
+            var minutes = (int)TimeSpan.FromMilliseconds(a.DurationMs).TotalMinutes;
+            var meta = string.Join(" · ", new[]
+            {
+                a.Genre.Length > 0 ? a.Genre : null,
+                a.Year > 0 ? a.Year.ToString() : null,
+                $"{a.Tracks.Count} {(a.Tracks.Count == 1 ? "song" : "songs")}, {Format.Time(a.DurationMs)}",
+                Track.QualitySummary(a.Tracks),
+            }.Where(p => !string.IsNullOrEmpty(p)));
+            var path = covers.GetThumbnailPath(a.CoverTrack, 300);
+            var tint = path == null ? null : CoverTint.FromImageFile(path);
+            static int[] Rgbs(Rgb c) => [c.R, c.G, c.B];
+            return new AlbumDetailDto(a.Key, a.Title, a.Artist, meta,
+                a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs)).ToList(),
+                tint is { } c ? new TintDto(Rgbs(c.Dark()), Rgbs(c.DarkLine()), Rgbs(c.Light()), Rgbs(c.LightLine())) : null);
         }));
 
         bridge.Add("library.roots", _ => Task.FromResult<object?>(
