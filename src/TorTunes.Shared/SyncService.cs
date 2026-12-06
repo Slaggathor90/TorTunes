@@ -89,9 +89,12 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         var byId = library.ToDictionary(t => t.Id);
         var target = SyncPlanner.TargetDir(root, preset);
         var manifest = ManifestFile.LoadForSync(Store, preset, target, library);
-        var names = Playlists.GetAll().ToDictionary(p => p.Id, p => p.Name);
+        var all = Playlists.GetAll();
+        var names = all.ToDictionary(p => p.Id, p => p.Name);
+        var uids = all.ToDictionary(p => p.Id, p => p.Uid);
         return (SyncPlan?)SyncPlanner.Plan(preset, root, library, id => PlaylistTracks(id, byId), manifest, snapshot: snapshot,
-            playlistName: id => names.GetValueOrDefault(id), favorites: new FavoritesRepository(Store.Db).GetAll());
+            playlistName: id => names.GetValueOrDefault(id), favorites: new FavoritesRepository(Store.Db).GetAll(),
+            playlistUid: id => uids.GetValueOrDefault(id));
     });
 
     public Task<DestinationSnapshot?> SnapshotAsync(Preset preset) => Task.Run(() =>

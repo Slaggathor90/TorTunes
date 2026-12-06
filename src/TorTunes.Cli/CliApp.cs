@@ -88,7 +88,7 @@ public static class CliApp
         var target = SyncPlanner.TargetDir(root, preset);
         var manifest = ManifestFile.LoadForSync(store, preset, target, library);
         var plan = SyncPlanner.Plan(preset, root, library, id => playlists.GetTracks(id, byId), manifest, playlistName: id => playlists.Get(id)?.Name,
-            favorites: new FavoritesRepository(db).GetAll());
+            favorites: new FavoritesRepository(db).GetAll(), playlistUid: id => playlists.Get(id)?.Uid);
 
         PrintPlan(plan, verbose || dryRun);
         var favorites = new FavoritesRepository(db).GetAll();

@@ -340,7 +340,7 @@ public sealed class SyncEngine
                 var final = SafeFull(target, p.DestPath);
                 var key = SyncStore.DestKey(p.DestPath);
                 var prev = p.Existing;
-                if (prev != null && SyncStore.DestKey(prev.DestPath) == key && prev.ProfileHash == hash &&
+                if (prev != null && prev.MasterRelPath == p.Key && SyncStore.DestKey(prev.DestPath) == key && prev.ProfileHash == hash &&
                     File.Exists(final) && new FileInfo(final).Length == prev.OutSize)
                     continue;
                 if (File.Exists(final) && !manifest.ContainsKey(key))
@@ -351,7 +351,7 @@ public sealed class SyncEngine
                 File.WriteAllText(tmp, content, new System.Text.UTF8Encoding(false));
                 var entry = new ManifestEntry
                 {
-                    Kind = EntryKind.Playlist, DestPath = p.DestPath, MasterRelPath = SyncPlanner.PlaylistKey(p.Id),
+                    Kind = EntryKind.Playlist, DestPath = p.DestPath, MasterRelPath = p.Key.Length > 0 ? p.Key : SyncPlanner.PlaylistKey(p.Id),
                     ProfileHash = hash, Action = "playlist", OutCodec = "M3U8", OutSize = new FileInfo(tmp).Length, SyncedAt = DateTime.UtcNow,
                 };
                 ManifestFile.Begin(target, entry);

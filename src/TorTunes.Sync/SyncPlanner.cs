@@ -46,6 +46,8 @@ public sealed class PlanItem
 public sealed class PlanPlaylist
 {
     public long Id { get; init; }
+    /// <summary>What the manifest calls this playlist: the same on every computer (see <see cref="SyncPlanner.PlaylistKey(long, string?)"/>).</summary>
+    public string Key { get; init; } = "";
     public string Name { get; init; } = "";
     /// <summary>Path relative to the target folder, e.g. "Playlists/Road trip.m3u8".</summary>
     public string DestPath { get; init; } = "";
@@ -118,7 +120,7 @@ public static class SyncPlanner
     public static SyncPlan Plan(Preset preset, string destinationRoot, IReadOnlyList<Track> library,
         Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null,
         DestinationSnapshot? snapshot = null, Func<long, string?>? playlistName = null,
-        IReadOnlyList<Core.Data.FavoriteItem>? favorites = null)
+        IReadOnlyList<Core.Data.FavoriteItem>? favorites = null, Func<long, string?>? playlistUid = null)
     {
         var target = TargetDir(destinationRoot, preset);
         var snap = snapshot ?? DestinationSnapshot.Take(target);
@@ -207,7 +209,7 @@ public static class SyncPlanner
             });
         }
 
-        var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName);
+        var playlists = PlanPlaylists(preset, target, items, manifest, snap, playlistTracks, playlistName, playlistUid);
         // JM21 player files (SPEC §7.6), only when the preset writes them.
         var player = preset.WritePlayerFiles;
         var covers = player ? PlanCovers(items, manifest, snap) : [];
@@ -221,7 +223,7 @@ public static class SyncPlanner
     public const string PlaylistFolder = "Playlists";
 
     private static List<PlanPlaylist> PlanPlaylists(Preset preset, string target, List<PlanItem> items, List<ManifestEntry> manifest,
-        DestinationSnapshot snap, Func<long, IReadOnlyList<Track>> playlistTracks, Func<long, string?>? playlistName)
+        DestinationSnapshot snap, Func<long, IReadOnlyList<Track>> playlistTracks, Func<long, string?>? playlistName, Func<long, string?>? playlistUid)
     {
         var result = new List<PlanPlaylist>();
         var existing = manifest.Where(e => e.Kind == EntryKind.Playlist).ToList();
@@ -238,7 +240,11 @@ public static class SyncPlanner
             {
                 var name = playlistName?.Invoke(id) ?? $"Playlist {id}";
                 var tracks = playlistTracks(id);
-                var prev = existing.FirstOrDefault(e => e.MasterRelPath == PlaylistKey(id));
+                var uid = playlistUid?.Invoke(id);
+                var key = PlaylistKey(id, uid);
+                // Older manifests named playlists by this computer's own number; adopt such an entry and re-key it.
+                var prev = existing.FirstOrDefault(e => e.MasterRelPath == key) ??
+                           (key != PlaylistKey(id) ? existing.FirstOrDefault(e => e.MasterRelPath == PlaylistKey(id)) : null);
                 var safe = PathNaming.Sanitize(name, 100);
                 var baseRel = $"{PlaylistFolder}/{(safe.Length > 0 ? safe : "Playlist")}.m3u8";
                 var rel = baseRel;
@@ -250,10 +256,10 @@ public static class SyncPlanner
                 var hash = PlaylistHash(PlaylistContent(target, rel, tracks, planned));
                 PlanAction action;
                 if (prev == null) action = PlanAction.Add;
-                else if (!PathUtil.RelComparer.Equals(prev.DestPath, rel) || prev.ProfileHash != hash || snap.Size(prev.DestPath) != prev.OutSize)
+                else if (prev.MasterRelPath != key || !PathUtil.RelComparer.Equals(prev.DestPath, rel) || prev.ProfileHash != hash || snap.Size(prev.DestPath) != prev.OutSize)
                     action = PlanAction.Replace;
                 else action = PlanAction.Unchanged;
-                result.Add(new PlanPlaylist { Id = id, Name = name, DestPath = rel, Tracks = tracks, Action = action, Existing = prev });
+                result.Add(new PlanPlaylist { Id = id, Key = key, Name = name, DestPath = rel, Tracks = tracks, Action = action, Existing = prev });
             }
         }
 
@@ -263,7 +269,8 @@ public static class SyncPlanner
         return result;
     }
 
-    public static string PlaylistKey(long id) => $"playlist:{id}";
+    /// <summary>The playlist's shared id when it has one (the same on every computer), else the old per-computer number.</summary>
+    public static string PlaylistKey(long id, string? uid = null) => string.IsNullOrEmpty(uid) ? $"playlist:{id}" : $"playlist:{uid}";
 
     // ---------- JM21 player covers ----------
 
