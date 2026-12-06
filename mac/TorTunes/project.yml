@@ -1,0 +1,39 @@
+# The Xcode project is generated from this file: `xcodegen generate` (brew install xcodegen). Edit this, not the .xcodeproj by hand.
+name: TorTunes
+options:
+  bundleIdPrefix: com.tortunes
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    # Ad-hoc signing: runs on this Mac without an Apple Developer account (MAC-PLAN step 6).
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ENABLE_APP_SANDBOX: NO # the helper must read the library disk under /Volumes and run diskutil
+targets:
+  TorTunes:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: TorTunes
+        LSMinimumSystemVersion: "15.0"
+        NSHumanReadableCopyright: "Free and open source. Not for sale."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tortunes.TorTunes
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: NO
+    postBuildScripts:
+      # Builds the C# engine (TorTunesHost) and puts it, with the BASS libraries, inside the app: TorTunes.app/Contents/Resources/host
+      - name: Build the engine helper
+        script: '"$SRCROOT/build-host.sh"'
+        basedOnDependencyAnalysis: false

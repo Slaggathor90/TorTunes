@@ -27,3 +27,7 @@ AppPackages/
 
 # Personal promo images
 Claude outputs/
+
+# Xcode
+xcuserdata/
+*.xcuserstate

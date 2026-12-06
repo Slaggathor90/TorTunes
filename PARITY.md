@@ -3,7 +3,7 @@
 TorTunes has two interfaces on one engine:
 
 - **Windows:** WinUI 3, `src/TorTunes.App`.
-- **Mac:** native SwiftUI (not started; see `MAC-PLAN.md`), built on the MacBook.
+- **Mac:** native SwiftUI in `mac/TorTunes` (started 2026-12-06; see `MAC-PLAN.md`), built on the MacBook.
 - **Shared:** Core, Sync, Playback and the shared logic layer. A change there reaches both apps by itself. Only what the user sees and touches needs to be built twice.
 
 Git is how the two machines talk. This file is the notice board: whichever machine you work on, read it first, and add to it whenever you change something the other side must follow.
@@ -50,6 +50,8 @@ The Mac interface doesn't exist yet. Until it does, the Windows changes below ar
 - [ ] **Tests must run on both systems** — Mac `1d42d86`, `aee18a4` (this commit adds the last) — for Windows — new tests must not hard-code `\` or drive letters (use `TestPaths.Win(@"C:\...")` and `Path.DirectorySeparatorChar`), and must build ffmpeg arguments with `CultureInfo.InvariantCulture` (a Norwegian system writes `1,5`, which broke test audio). Text that follows the number format (`Format.Bytes`, quality "44,1") is checked with `TestCulture.Invariant`. Run `dotnet test` after pulling; all four test projects pass on the Mac.
 - [ ] Playlist `file:///` links now keep their leading slash on a Mac (`M3u8.Parse`; drive-letter links work as before) — Mac `aee18a4` — for Windows — shared engine, nothing to build; check an imported `.m3u8` with `file:///C:/...` still loads.
 - [ ] Mac volume locator (`MacVolumeLocator`, disk = volume UUID from `diskutil`) — Mac `b3310da` — for Windows — n/a, engine only; the Mac host sets `Volumes.Locator = new MacVolumeLocator()` at startup.
+
+- [ ] Mac app started: Albums window (cover grid, status line, "Add Folder…") through the bridge (`BRIDGE.md`, helper `src/TorTunes.MacHost`) — Mac (this commit) — for Windows — nothing to build. The Mac interface now exists, so use `git log --oneline <commit>..HEAD -- mac` (see "Last caught up"). When the engine's public API used by `LibraryMethods` changes, `src/TorTunes.MacHost` must still build: run `dotnet build src/TorTunes.MacHost` after engine changes.
 
 ## Done
 

@@ -15,7 +15,7 @@
 - Streaming services, Apple Music integration
 - Syncing over USB/MTP directly to an Android player (sync to the SD card through a card reader, or to a folder)
 - Two-way sync. The destination never changes the library, with one exception: **favorites** come back from the card (§7.6). Favorites live only in the database, never in tags, so masters stay untouched.
-- macOS/Linux
+- Linux. (macOS is in scope since 2026-12-06: a native SwiftUI app on the same engine, see `MAC-PLAN.md`.)
 
 ## 3. Core concepts
 
