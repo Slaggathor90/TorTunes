@@ -107,7 +107,7 @@ public class SyncEngineTests : IDisposable
         public (long Free, long Total) Get(string path) => (1L << 20, 2L << 30);
     }
 
-    private static string DestFile(string target, string rel) => Path.Combine(target, rel.Replace('/', '\\'));
+    private static string DestFile(string target, string rel) => Path.Combine(target, rel.Replace('/', Path.DirectorySeparatorChar));
 
     // ---------------------------------------------------------------
 

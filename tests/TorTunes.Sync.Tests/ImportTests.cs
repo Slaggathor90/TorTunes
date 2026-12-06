@@ -15,16 +15,16 @@ public class ImportTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     private static Track T(string title = "Ghost", string artist = "Karnivool", string album = "In Verses", int year = 2026, int track = 1,
-        int disc = 0, int discTotal = 0, AudioCodec codec = AudioCodec.Flac, int bits = 16, int rate = 44100, string path = @"C:\In\a.flac", string hash = "") =>
+        int disc = 0, int discTotal = 0, AudioCodec codec = AudioCodec.Flac, int bits = 16, int rate = 44100, string? path = null, string hash = "") =>
         new()
         {
             Title = title, Artist = artist, Album = album, Year = year, TrackNo = track, DiscNo = disc, DiscTotal = discTotal,
-            Codec = codec, BitDepth = bits, SampleRate = rate, Path = path, AudioHash = hash, Size = 1000, DurationMs = 1000,
+            Codec = codec, BitDepth = bits, SampleRate = rate, Path = path ?? TestPaths.Win(@"C:\In\a.flac"), AudioHash = hash, Size = 1000, DurationMs = 1000,
         };
 
     private static ImportPlan Plan(IReadOnlyList<Track> sources, ImportMode mode = ImportMode.Copy, ImportQuality q = ImportQuality.Original,
         IReadOnlyList<Track>? library = null, Func<string, bool>? exists = null) =>
-        ImportPlanner.Plan(sources, @"C:\Music", mode, q, library ?? [], [@"C:\Music"], exists ?? (_ => false));
+        ImportPlanner.Plan(sources, TestPaths.Win(@"C:\Music"), mode, q, library ?? [], [TestPaths.Win(@"C:\Music")], exists ?? (_ => false));
 
     // ---------- naming ----------
 
@@ -39,7 +39,7 @@ public class ImportTests : IDisposable
     [Fact]
     public void Multi_disc_albums_get_a_disc_prefix()
     {
-        var plan = Plan([T(disc: 1, path: @"C:\In\1.flac"), T(title: "Two", disc: 2, track: 3, path: @"C:\In\2.flac")]);
+        var plan = Plan([T(disc: 1, path: TestPaths.Win(@"C:\In\1.flac")), T(title: "Two", disc: 2, track: 3, path: TestPaths.Win(@"C:\In\2.flac"))]);
         Assert.Equal("Karnivool/2026 In Verses/1-01 Ghost.flac", plan.Items[0].DestRelPath);
         Assert.Equal("Karnivool/2026 In Verses/2-03 Two.flac", plan.Items[1].DestRelPath);
     }
@@ -47,8 +47,8 @@ public class ImportTests : IDisposable
     [Fact]
     public void Taken_names_get_a_number()
     {
-        var plan = Plan([T(path: @"C:\In\1.flac"), T(path: @"C:\In\2.flac")],
-            exists: p => p.EndsWith(@"Karnivool\2026 In Verses\01 Ghost.flac"));
+        var plan = Plan([T(path: TestPaths.Win(@"C:\In\1.flac")), T(path: TestPaths.Win(@"C:\In\2.flac"))],
+            exists: p => p.EndsWith(Path.Combine("Karnivool", "2026 In Verses", "01 Ghost.flac")));
         Assert.Equal("Karnivool/2026 In Verses/01 Ghost (2).flac", plan.Items[0].DestRelPath);
         Assert.Equal("Karnivool/2026 In Verses/01 Ghost (3).flac", plan.Items[1].DestRelPath);
     }
@@ -58,7 +58,7 @@ public class ImportTests : IDisposable
     [Fact]
     public void Files_already_in_a_library_folder_are_skipped()
     {
-        var plan = Plan([T(path: @"C:\Music\Karnivool\x.flac")]);
+        var plan = Plan([T(path: TestPaths.Win(@"C:\Music\Karnivool\x.flac"))]);
         Assert.True(plan.Items[0].Skipped);
         Assert.Empty(plan.ToImport);
     }
@@ -66,8 +66,8 @@ public class ImportTests : IDisposable
     [Fact]
     public void Same_audio_as_a_library_song_is_skipped()
     {
-        var lib = new Track { Path = @"C:\Music\k.flac", RelPath = "k.flac", AudioHash = "abc" };
-        var plan = Plan([T(hash: "abc"), T(title: "Other", hash: "def", path: @"C:\In\b.flac")], library: [lib]);
+        var lib = new Track { Path = TestPaths.Win(@"C:\Music\k.flac"), RelPath = "k.flac", AudioHash = "abc" };
+        var plan = Plan([T(hash: "abc"), T(title: "Other", hash: "def", path: TestPaths.Win(@"C:\In\b.flac"))], library: [lib]);
         Assert.Contains("Already in your library", plan.Items[0].SkipReason);
         Assert.False(plan.Items[1].Skipped);
     }
@@ -75,7 +75,7 @@ public class ImportTests : IDisposable
     [Fact]
     public void The_same_song_twice_in_one_import_goes_in_once()
     {
-        var plan = Plan([T(hash: "abc", path: @"C:\In\a.flac"), T(hash: "abc", path: @"C:\In\copy of a.flac")]);
+        var plan = Plan([T(hash: "abc", path: TestPaths.Win(@"C:\In\a.flac")), T(hash: "abc", path: TestPaths.Win(@"C:\In\copy of a.flac"))]);
         Assert.Single(plan.ToImport);
         Assert.Contains("Same song", plan.Items[1].SkipReason);
     }
@@ -85,7 +85,7 @@ public class ImportTests : IDisposable
     [Fact]
     public void Copy_mode_copies_everything_as_is()
     {
-        var plan = Plan([T(codec: AudioCodec.Wav, path: @"C:\In\a.WAV"), T(title: "B", codec: AudioCodec.Flac, bits: 24, rate: 192000, path: @"C:\In\b.flac")]);
+        var plan = Plan([T(codec: AudioCodec.Wav, path: TestPaths.Win(@"C:\In\a.WAV")), T(title: "B", codec: AudioCodec.Flac, bits: 24, rate: 192000, path: TestPaths.Win(@"C:\In\b.flac"))]);
         Assert.All(plan.ToImport, i => Assert.Equal(FileAction.Copy, i.Decision!.Action));
         Assert.EndsWith(".wav", plan.Items[0].DestRelPath);
         Assert.False(plan.NeedsFfmpeg);
@@ -95,10 +95,10 @@ public class ImportTests : IDisposable
     public void Convert_mode_turns_lossless_into_flac_and_never_touches_lossy()
     {
         var plan = Plan([
-            T(title: "Wav", codec: AudioCodec.Wav, path: @"C:\In\1.wav"),
-            T(title: "Alac", codec: AudioCodec.Alac, bits: 24, rate: 48000, path: @"C:\In\2.m4a"),
-            T(title: "Flac", codec: AudioCodec.Flac, path: @"C:\In\3.flac"),
-            T(title: "Mp3", codec: AudioCodec.Mp3, bits: 0, path: @"C:\In\4.mp3"),
+            T(title: "Wav", codec: AudioCodec.Wav, path: TestPaths.Win(@"C:\In\1.wav")),
+            T(title: "Alac", codec: AudioCodec.Alac, bits: 24, rate: 48000, path: TestPaths.Win(@"C:\In\2.m4a")),
+            T(title: "Flac", codec: AudioCodec.Flac, path: TestPaths.Win(@"C:\In\3.flac")),
+            T(title: "Mp3", codec: AudioCodec.Mp3, bits: 0, path: TestPaths.Win(@"C:\In\4.mp3")),
         ], ImportMode.Convert);
         var d = plan.Items.Select(i => i.Decision!).ToList();
         Assert.Equal((FileAction.Convert, ".flac", 16, 44100), (d[0].Action, d[0].OutExtension, d[0].OutBitDepth, d[0].OutSampleRate));
@@ -113,10 +113,10 @@ public class ImportTests : IDisposable
     public void Convert_can_skip_quality_groups_which_are_then_copied_as_they_are()
     {
         var plan = ImportPlanner.Plan([
-            T(title: "Hi", bits: 24, rate: 192000, path: @"C:\In\1.flac"),
-            T(title: "Mid", bits: 24, rate: 48000, path: @"C:\In\2.flac"),
-            T(title: "Wav", codec: AudioCodec.Wav, bits: 24, rate: 192000, path: @"C:\In\3.wav"),
-        ], @"C:\Music", ImportMode.Convert, ImportQuality.Max16x44, [], [@"C:\Music"], _ => false,
+            T(title: "Hi", bits: 24, rate: 192000, path: TestPaths.Win(@"C:\In\1.flac")),
+            T(title: "Mid", bits: 24, rate: 48000, path: TestPaths.Win(@"C:\In\2.flac")),
+            T(title: "Wav", codec: AudioCodec.Wav, bits: 24, rate: 192000, path: TestPaths.Win(@"C:\In\3.wav")),
+        ], TestPaths.Win(@"C:\Music"), ImportMode.Convert, ImportQuality.Max16x44, [], [TestPaths.Win(@"C:\Music")], _ => false,
             skipConvertGroups: new HashSet<string> { "FLAC 24/48", "WAV 24/192" });
         var d = plan.Items.Select(i => i.Decision!).ToList();
         Assert.Equal((FileAction.Convert, 16, 44100), (d[0].Action, d[0].OutBitDepth, d[0].OutSampleRate));
@@ -152,7 +152,7 @@ public class ImportTests : IDisposable
     [Fact]
     public void A_cd_quality_wav_is_never_raised_by_a_higher_cap()
     {
-        var d = Plan([T(codec: AudioCodec.Wav, bits: 16, rate: 44100, path: @"C:\In\a.wav")], ImportMode.Convert, ImportQuality.Max24x96).Items[0].Decision!;
+        var d = Plan([T(codec: AudioCodec.Wav, bits: 16, rate: 44100, path: TestPaths.Win(@"C:\In\a.wav"))], ImportMode.Convert, ImportQuality.Max24x96).Items[0].Decision!;
         Assert.Equal((16, 44100), (d.OutBitDepth, d.OutSampleRate));
     }
 
@@ -279,7 +279,7 @@ public class ImportTests : IDisposable
         {
             [PathUtil.Key(src.Path)] = new() { Title = "Ghost", Artist = "Karnivool", AlbumArtist = "Karnivool", Album = "In Verses", Year = 2026, TrackNo = 1 },
         };
-        var plan = ImportPlanner.Plan([src], @"C:\Music", ImportMode.Copy, ImportQuality.Original, [], [@"C:\Music"], _ => false, edits);
+        var plan = ImportPlanner.Plan([src], TestPaths.Win(@"C:\Music"), ImportMode.Copy, ImportQuality.Original, [], [TestPaths.Win(@"C:\Music")], _ => false, edits);
         Assert.Equal("Karnivool/2026 In Verses/01 Ghost.flac", plan.Items[0].DestRelPath);
         Assert.NotNull(plan.Items[0].Changes);
         Assert.Equal("track01", src.Title); // the source track itself isn't changed
@@ -288,14 +288,14 @@ public class ImportTests : IDisposable
     [Fact]
     public void Cleaned_up_disc_numbers_decide_multi_disc_naming()
     {
-        var a = T(path: @"C:\In\1.flac");
-        var b = T(title: "Two", path: @"C:\In\2.flac");
+        var a = T(path: TestPaths.Win(@"C:\In\1.flac"));
+        var b = T(title: "Two", path: TestPaths.Win(@"C:\In\2.flac"));
         var edits = new Dictionary<string, TagChanges>
         {
             [PathUtil.Key(a.Path)] = new() { DiscNo = 1, DiscTotal = 2 },
             [PathUtil.Key(b.Path)] = new() { DiscNo = 2, DiscTotal = 2 },
         };
-        var plan = ImportPlanner.Plan([a, b], @"C:\Music", ImportMode.Copy, ImportQuality.Original, [], [@"C:\Music"], _ => false, edits);
+        var plan = ImportPlanner.Plan([a, b], TestPaths.Win(@"C:\Music"), ImportMode.Copy, ImportQuality.Original, [], [TestPaths.Win(@"C:\Music")], _ => false, edits);
         Assert.Equal("Karnivool/2026 In Verses/2-01 Two.flac", plan.Items[1].DestRelPath);
     }
 

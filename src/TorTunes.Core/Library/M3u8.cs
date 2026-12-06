@@ -31,7 +31,10 @@ public static class M3u8
 
             var path = line;
             if (path.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
-                path = Uri.UnescapeDataString(path[8..]);
+                {
+                path = Uri.UnescapeDataString(path[7..]); // file:///C:/x -> /C:/x, file:///Users/x -> /Users/x
+                if (path.Length > 2 && path[0] == '/' && path[2] == ':') path = path[1..]; // a drive letter has no leading slash
+            }
             path = path.Replace('/', System.IO.Path.DirectorySeparatorChar);
             if (baseDir != null && !System.IO.Path.IsPathRooted(path))
                 path = System.IO.Path.GetFullPath(System.IO.Path.Combine(baseDir, path));

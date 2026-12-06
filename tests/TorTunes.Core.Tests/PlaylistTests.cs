@@ -28,14 +28,24 @@ public class PlaylistTests : IDisposable
     [Fact]
     public void Parse_handles_absolute_windows_paths_file_urls_and_comments()
     {
+        if (!OperatingSystem.IsWindows()) return; // drive letters and backslashes only mean something on Windows
         var text = "\uFEFF#EXTM3U\r\n# a comment\r\nC:\\Music\\a.flac\r\nfile:///C:/Music/b%20c.flac\r\n\r\n";
-        var e = M3u8.Parse(text, @"D:\Lists");
-        Assert.Equal([@"C:\Music\a.flac", @"C:\Music\b c.flac"], e.Select(x => x.Path));
+        var e = M3u8.Parse(text, TestPaths.Win(@"D:\Lists"));
+        Assert.Equal([TestPaths.Win(@"C:\Music\a.flac"), TestPaths.Win(@"C:\Music\b c.flac")], e.Select(x => x.Path));
+    }
+
+    [Fact]
+    public void Parse_keeps_the_leading_slash_of_mac_file_urls_and_paths()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var e = M3u8.Parse("file:///Users/tor/Music/b%20c.flac\n/Volumes/Music/a.flac\n", "/Volumes/Lists");
+        Assert.Equal(["/Users/tor/Music/b c.flac", "/Volumes/Music/a.flac"], e.Select(x => x.Path));
     }
 
     [Fact]
     public void Load_falls_back_from_utf8_for_old_m3u_files()
     {
+        if (!OperatingSystem.IsWindows()) return; // the test file holds a Windows path
         var f = _dir.Sub("old.m3u");
         File.WriteAllBytes(f, [.. "C:\\M\\Bj"u8.ToArray(), 0xF6, .. "rk.mp3\n"u8.ToArray()]); // "Björk" in Latin-1
         Assert.Equal(@"C:\M\Björk.mp3", M3u8.Load(f).Single().Path);

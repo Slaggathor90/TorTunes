@@ -78,3 +78,10 @@ public sealed class TempDir : IDisposable
         try { Directory.Delete(Path, true); } catch { /* best effort */ }
     }
 }
+
+/// <summary>Tests written with Windows paths (C:\Music\a.flac) also run on a Mac: there the path becomes /C/Music/a.flac.</summary>
+public static class TestPaths
+{
+    public static string Win(string path) =>
+        OperatingSystem.IsWindows() ? path : "/" + path.Replace(":", "").Replace('\\', '/');
+}
