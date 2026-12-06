@@ -5,12 +5,14 @@
     </Project>
     <Project Path="src/TorTunes.Cli/TorTunes.Cli.csproj" />
     <Project Path="src/TorTunes.Core/TorTunes.Core.csproj" />
+    <Project Path="src/TorTunes.MacHost/TorTunes.MacHost.csproj" />
     <Project Path="src/TorTunes.Playback/TorTunes.Playback.csproj" />
     <Project Path="src/TorTunes.Shared/TorTunes.Shared.csproj" />
     <Project Path="src/TorTunes.Sync/TorTunes.Sync.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TorTunes.Core.Tests/TorTunes.Core.Tests.csproj" />
+    <Project Path="tests/TorTunes.MacHost.Tests/TorTunes.MacHost.Tests.csproj" />
     <Project Path="tests/TorTunes.Playback.Tests/TorTunes.Playback.Tests.csproj" />
     <Project Path="tests/TorTunes.Shared.Tests/TorTunes.Shared.Tests.csproj" />
     <Project Path="tests/TorTunes.Sync.Tests/TorTunes.Sync.Tests.csproj" />

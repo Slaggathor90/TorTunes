@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The engine as a helper program for the Mac app: reads requests from stdin, writes replies and events to stdout (BRIDGE.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>TorTunesHost</AssemblyName>
+    <RootNamespace>TorTunes.MacHost</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TorTunes.Shared\TorTunes.Shared.csproj" />
+  </ItemGroup>
+
+</Project>
