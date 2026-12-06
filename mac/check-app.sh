@@ -24,4 +24,4 @@ export TORTUNES_DB="$work/db/library.db"
     | "$work/dd/Build/Products/Debug/TorTunes.app/Contents/Resources/host/TorTunesHost" >/dev/null 2>&1
 out="$("$work/dd/Build/Products/Debug/TorTunes.app/Contents/MacOS/TorTunes" --check)"
 echo "$out"
-grep -q "albums: 5, with cover: 5, problem: none" <<<"$out" && echo OK || { echo "FAIL"; exit 1; }
+grep -q "albums: 5, with cover: 5, engines started: 1, problem: none" <<<"$out" && echo OK || { echo "FAIL"; exit 1; }

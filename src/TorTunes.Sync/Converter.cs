@@ -41,7 +41,7 @@ public sealed class Converter(string ffmpegPath)
         {
             p.PriorityClass = ProcessPriorityClass.BelowNormal; // keep playback and the UI smooth
         }
-        catch (InvalidOperationException) { }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // already finished (a Mac says "No such process")
         var stderr = p.StandardError.ReadToEndAsync(ct);
         _ = p.StandardOutput.ReadToEndAsync(ct);
         try

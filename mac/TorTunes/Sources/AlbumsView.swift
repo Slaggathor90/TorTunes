@@ -36,7 +36,7 @@ struct AlbumsView: View {
                 Button("Add Folder…", systemImage: "folder.badge.plus", action: chooseFolder)
             }
         }
-        .alert("Something went wrong", isPresented: .constant(library.problem != nil)) {
+        .alert("Something went wrong", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") {}
         } message: { Text(library.problem ?? "") }
     }

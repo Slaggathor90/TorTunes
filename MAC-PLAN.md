@@ -78,11 +78,12 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 ### 1. Make the engine work on any system
 - `PathUtil`: handle `/` as well as `\`, and make the case handling platform-aware. exFAT ignores case, so the current behaviour is right for the library disk.
 - **Unicode normalization:** standardize paths when comparing them. Accented letters such as Ø, Å and é can be stored in two forms, and Mac and Windows don't always agree. Without this, tracks show up as "new" or "missing" after switching machines.
+- **Open, needed for the device view (found 2026-12-06):** `VolumeInfo` (sync cards) is still Windows-only. `GetSerial`, `List` and `ForFolder` call kernel32, which on a Mac throws `DllNotFoundException` that nothing catches. `DriveStorageInfo` and `Resolve(Folder)` use `Path.GetPathRoot`, which is always `/` on a Mac, so the storage bar would show the startup disk and an unplugged card's folder would count as connected. Finding the mount with `MacVolumeLocator.MountFor` fixes those without any format change. **Needs Tor's OK:** a card's id on the Mac (`Destination` only holds a `uint` Windows serial, so a new field is a stored-data change, PARITY rule 5). Don't fall back to `/Volumes/<name>`: two cards named "NO NAME" would look the same.
 - `VolumeInfo`: identify volumes on Mac by volume UUID (`diskutil info -plist` or `statfs`) instead of the Windows serial number.
 - `FfmpegLocator`: **done 2026-12-06** (works on Windows and Mac: own downloaded copy first, then `tools/`, then PATH, with Homebrew folders as a Mac fallback). Unicode-normalised path keys and ignoring `._*`/`.DS_Store`/system folders were already in place.
 - `RecycleBin`: use the Mac Trash (`NSFileManager trashItem`) instead of the Windows function.
 - **Ignore macOS junk files when scanning, on both systems:** `._*`, `.DS_Store`, `.Spotlight-V100`, `.fseventsd`, `.Trashes`. On exFAT the Mac writes `._` files next to masters it touches, including after tag edits.
-- Run all existing tests on the Mac. **Done 2026-12-06 on Apple Silicon:** Core 226, Sync 163, Shared 71, Playback 18 all pass (needs `brew install ffmpeg-full` and `scripts/get-native-deps.sh`). Found and fixed: tests that hard-coded Windows paths and number formats, and `file://` playlist links losing their leading slash. One test (fingerprint) skips itself until the Mac has an ffmpeg with chromaprint: Homebrew's has none, so the app's own build (`scripts/build-ffmpeg.sh`) must be adapted, see step 6.
+- Run all existing tests on the Mac. **Done 2026-12-06 on Apple Silicon:** Core 226, Sync 163, Shared 71, Playback 18 all pass (needs `brew install ffmpeg-full` and `scripts/get-native-deps.sh`). Found and fixed: tests that hard-coded Windows paths and number formats, `file://` playlist links losing their leading slash, and a random conversion failure on a Mac (lowering ffmpeg's priority after it had already finished threw "No such process"). One test (fingerprint) skips itself until the Mac has an ffmpeg with chromaprint: Homebrew's has none, so the app's own build (`scripts/build-ffmpeg.sh`) must be adapted, see step 6.
 
 ### 2. Identify library folders by disk, not by path
 
@@ -132,6 +133,6 @@ How people outside the project get the app (build from source, unsigned installe
 - [x] Create an empty private `TorTunes` repo on GitHub
 - [x] Let Claude Code connect the repo and push
 - [x] Add the commit-and-push rule to `CLAUDE.md`
-- [ ] *(Later)* Install the .NET SDK and Git on the MacBook
+- [x] Install the .NET SDK and Git on the MacBook (done 2026-12-06, with Xcode, ffmpeg-full and xcodegen)
 - [ ] *(Later)* Test with the real library disk and the JM21 card on both machines
 - [ ] *(Later)* Allow TorTunes once in macOS Privacy & Security

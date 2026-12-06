@@ -44,7 +44,7 @@ public static class Waveform
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start ffmpeg.");
-        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { }
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // already finished (a Mac says "No such process")
         var stderr = p.StandardError.ReadToEndAsync(ct);
         using var pcm = new MemoryStream();
         try

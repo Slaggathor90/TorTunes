@@ -33,14 +33,18 @@ final class LibraryModel {
     private(set) var albums: [Album] = []
     private(set) var statusText = ""
     private(set) var scanning = false
-    private(set) var problem: String?
+    var problem: String? // the screens clear it when the person closes the message
+    private(set) var engineStarts = 0
 
     private let host = HostConnection()
     private let covers = NSCache<NSString, NSImage>()
     private var reloading = false
     private var reloadAgain = false
 
+    /// Starts the engine once, however often a window appears (a second helper on the same database would be trouble).
     func start() async {
+        guard engineStarts == 0 else { return }
+        engineStarts = 1
         do {
             try await host.start()
             Task { for await event in host.events { handle(event) } }
@@ -89,13 +93,14 @@ final class LibraryModel {
     /// For `--check` (mac/check-app.sh): waits for the scan, then reports what the screens would show, and quits.
     func check() async {
         for _ in 0..<60 where albums.isEmpty || scanning { try? await Task.sleep(for: .milliseconds(250)) }
+        await start() // a second window opening must not start a second engine
         await reload()
         let withCover = await { () -> Int in
             var n = 0
             for album in albums where await cover(for: album, size: 100) != nil { n += 1 }
             return n
         }()
-        print("albums: \(albums.count), with cover: \(withCover), problem: \(problem ?? "none")")
+        print("albums: \(albums.count), with cover: \(withCover), engines started: \(engineStarts), problem: \(problem ?? "none")")
         exit(albums.isEmpty || problem != nil ? 1 : 0)
     }
 

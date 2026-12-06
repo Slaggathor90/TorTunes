@@ -14,5 +14,6 @@ struct TorTunesApp: App {
                     if CommandLine.arguments.contains("--check") { await library.check() } // mac/check-app.sh
                 }
         }
+        .commands { CommandGroup(replacing: .newItem) {} } // one library window: no "New Window" (a second window would share the same engine anyway)
     }
 }
