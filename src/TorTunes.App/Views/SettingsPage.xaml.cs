@@ -43,8 +43,7 @@ public sealed partial class SettingsPage : Page
         PreviewToggle.IsOn = s.SyncPreview;
         AcoustIdBox.Text = s.AcoustIdKey;
 
-        var ffmpeg = FfmpegLocator.Find();
-        FfmpegText.Text = ffmpeg != null ? $"✓ ffmpeg: {ffmpeg}" : "✗ ffmpeg not found. Conversions won't work. Install it with: winget install Gyan.FFmpeg";
+        RefreshFfmpeg();
         var bass = Path.Combine(AppContext.BaseDirectory, "bass.dll");
         BassText.Text = File.Exists(bass) ? "✓ BASS audio engine (free for non-commercial use, un4seen.com)" : "✗ BASS not found next to the app. Run scripts\\get-native-deps.ps1 and rebuild.";
         DataText.Text = $"Library database: {App.Library.Db.FilePath}";
@@ -168,6 +167,48 @@ public sealed partial class SettingsPage : Page
     }
 
     // ---------- tools ----------
+
+    private void RefreshFfmpeg()
+    {
+        var ffmpeg = FfmpegLocator.Find();
+        var release = FfmpegRelease.Current;
+        FfmpegText.Text = ffmpeg != null
+            ? $"✓ ffmpeg: {ffmpeg}"
+            : release != null
+                ? "✗ ffmpeg not found. Conversions, waveforms and identifying songs by sound need it. Use Get ffmpeg."
+                : "✗ ffmpeg not found. Conversions won't work. Install it with: winget install Gyan.FFmpeg";
+        // Offered whenever a published build exists: to get it, or to update the downloaded copy.
+        GetFfmpegButton.Visibility = release != null ? Visibility.Visible : Visibility.Collapsed;
+        GetFfmpegButton.Content = ffmpeg == null ? "Get ffmpeg" : "Update ffmpeg";
+    }
+
+    private async void GetFfmpeg_Click(object sender, RoutedEventArgs e)
+    {
+        if (FfmpegRelease.Current is not { } release) return;
+        GetFfmpegButton.IsEnabled = false;
+        FfmpegProgress.IsActive = true;
+        FfmpegProgress.Visibility = Visibility.Visible;
+        try
+        {
+            using var http = new HttpClient();
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("TorTunes");
+            var folder = FfmpegLocator.DownloadedFolder ?? Path.Combine(App.DataFolder, "ffmpeg");
+            await new FfmpegInstaller(http).InstallAsync(release, folder);
+            App.MainWindow.ShowInfo($"ffmpeg {release.Version} installed.");
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            App.MainWindow.ShowError(ex.Message, "Couldn't get ffmpeg");
+        }
+        finally
+        {
+            FfmpegProgress.IsActive = false;
+            FfmpegProgress.Visibility = Visibility.Collapsed;
+            GetFfmpegButton.IsEnabled = true;
+            RefreshFfmpeg();
+        }
+    }
 
     private void BuildLicenceList()
     {

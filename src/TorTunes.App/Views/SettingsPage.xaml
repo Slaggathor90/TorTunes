@@ -128,6 +128,10 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="FfmpegText" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="GetFfmpegButton" Content="Get ffmpeg" Click="GetFfmpeg_Click" Visibility="Collapsed" />
+                        <ProgressRing x:Name="FfmpegProgress" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                    </StackPanel>
                     <TextBlock x:Name="BassText" TextWrapping="Wrap" />
                     <TextBlock x:Name="DataText" TextWrapping="Wrap" Style="{StaticResource Hint}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
