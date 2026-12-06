@@ -24,3 +24,6 @@ AppPackages/
 # Screen recordings and loose screenshots in the project folder
 *.mp4
 /*.png
+
+# Personal promo images
+Claude outputs/

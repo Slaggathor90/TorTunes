@@ -76,7 +76,7 @@ No route needs paid signing. The cost is a warning on first run, which the READM
 ## Ready to go public: checklist (no rework needed later)
 
 - [x] Scan the git history for anything personal or secret (2026-12-06): all 124 commits use the GitHub no-reply address; no personal email, user paths or key-like strings in any commit or tracked file; no databases, certificates or key files tracked.
-- [ ] Decide what stays in the repo: `CLAUDE.md` names Tor; `Claude outputs/` and `branding/` ownership; personal paths in docs.
+- [x] Decide what stays in the repo (2026-12-06): `CLAUDE.md` and the copyright line use Tor's first name and public GitHub handle only, so they stay; `Claude outputs/` (a LinkedIn image) is git-ignored; `branding/` is the app's own icon art and stays.
 - [x] `LICENSE` (MIT), `THIRD-PARTY-NOTICES.md`, README Download and privacy sections (Windows done 2026-12-06; Mac added with the Mac app).
 - [ ] Release assets per version on GitHub Releases: Windows zip and MSIX (+ `.cer` and install script), Mac zip, `THIRD-PARTY-NOTICES.md`, and a checksums file. One version number for both apps.
 - [x] Packaging scripts: `package-portable.ps1`, `install-msix.ps1` next to `build-installer.ps1` (done); `package-mac.sh` later.
