@@ -29,7 +29,7 @@ public sealed class MacVolumeLocator : IVolumeLocator
         return mount != null && _uuidOf(mount) is { Length: > 0 } uuid ? Prefix + uuid : null;
     }
 
-    // ponytail: asks diskutil once per mounted disk (about 0.1 s each); cache by mount point if a Mac with many disks feels slow.
+    // ponytail: asks diskutil once per disk under /Volumes (about 0.1 s each); cache by mount point if a Mac with many disks feels slow.
     public string? RootOf(string volumeId) =>
         volumeId.StartsWith(Prefix, StringComparison.Ordinal)
             ? _mountPoints().FirstOrDefault(m => _uuidOf(m) is { } uuid && Prefix + uuid == volumeId)
@@ -50,10 +50,12 @@ public sealed class MacVolumeLocator : IVolumeLocator
         catch (System.Xml.XmlException) { return null; }
     }
 
+    /// <summary>The startup disk and what's under /Volumes (the disks a person plugs in). System volumes and disk images of Xcode are left out: each costs a diskutil call.</summary>
     private static IReadOnlyList<string> MountPoints()
     {
-        try { return DriveInfo.GetDrives().Select(d => d.RootDirectory.FullName.TrimEnd('/') is { Length: > 0 } m ? m : "/").ToList(); }
-        catch (IOException) { return []; }
+        try { return ["/", .. Directory.GetDirectories("/Volumes")]; }
+        catch (IOException) { return ["/"]; }
+        catch (UnauthorizedAccessException) { return ["/"]; }
     }
 
     private static string? DiskutilUuid(string mountPoint)
@@ -63,9 +65,10 @@ public sealed class MacVolumeLocator : IVolumeLocator
             using var p = Process.Start(new ProcessStartInfo("/usr/sbin/diskutil", ["info", "-plist", mountPoint])
             { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false });
             if (p == null) return null;
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            return p.ExitCode == 0 ? ParseVolumeUuid(output) : null;
+            var output = p.StandardOutput.ReadToEndAsync();
+            // A disk that has stopped answering (a dead network share) must not freeze the app.
+            if (!p.WaitForExit(TimeSpan.FromSeconds(5))) { p.Kill(true); return null; }
+            return p.ExitCode == 0 ? ParseVolumeUuid(output.Result) : null;
         }
         catch (System.ComponentModel.Win32Exception) { return null; }
     }
