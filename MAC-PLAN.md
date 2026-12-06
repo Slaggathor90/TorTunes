@@ -106,6 +106,10 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 
 ---
 
+## Distribution and licences
+
+How people outside the project get the app (build from source, unsigned installers, no paid signing), what we may bundle, and the in-app licences section are in `DISTRIBUTION.md`. One repo for both apps; downloads on the Releases page.
+
 ## Things to watch on the Mac
 
 1. **SD card junk:** macOS writes `._*` files and system folders to FAT/exFAT cards. The JM21 may show `._` files as broken tracks, and they skew the storage bar. Sync should avoid creating them (`COPYFILE_DISABLE`), clean them up afterwards (`dot_clean`), and write `.metadata_never_index` to the card. Remember the safety rule: delete only files the preset created, plus these known macOS junk files.
