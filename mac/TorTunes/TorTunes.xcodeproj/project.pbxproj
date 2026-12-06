@@ -8,17 +8,21 @@
 
 /* Begin PBXBuildFile section */
 		95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A30D4BB554D683DADDDC148 /* LibraryModel.swift */; };
+		9D409A40F250E99D1C2573D7 /* SongsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1099DEBBB12D802A190444A /* SongsView.swift */; };
 		CE5D1861534ED2A5C437D997 /* TorTunesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */; };
 		EDF48143B053D650E72CD846 /* AlbumsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65797C3F5D84809DDFDE194 /* AlbumsView.swift */; };
 		EF9B58A258A76D5F010A38C5 /* HostConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63272EEB758F70FF61D2B38E /* HostConnection.swift */; };
+		F2EF3B3D45CC700E4AF0468B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AEEE85B2015EB9D96FFD267 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		1A87E030D5059796BBDC1DA5 /* TorTunes.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TorTunes.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		63272EEB758F70FF61D2B38E /* HostConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostConnection.swift; sourceTree = "<group>"; };
+		6AEEE85B2015EB9D96FFD267 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		9A30D4BB554D683DADDDC148 /* LibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModel.swift; sourceTree = "<group>"; };
 		9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorTunesApp.swift; sourceTree = "<group>"; };
 		B65797C3F5D84809DDFDE194 /* AlbumsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumsView.swift; sourceTree = "<group>"; };
+		E1099DEBBB12D802A190444A /* SongsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -42,8 +46,10 @@
 			isa = PBXGroup;
 			children = (
 				B65797C3F5D84809DDFDE194 /* AlbumsView.swift */,
+				6AEEE85B2015EB9D96FFD267 /* ContentView.swift */,
 				63272EEB758F70FF61D2B38E /* HostConnection.swift */,
 				9A30D4BB554D683DADDDC148 /* LibraryModel.swift */,
+				E1099DEBBB12D802A190444A /* SongsView.swift */,
 				9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */,
 			);
 			path = Sources;
@@ -132,8 +138,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				EDF48143B053D650E72CD846 /* AlbumsView.swift in Sources */,
+				F2EF3B3D45CC700E4AF0468B /* ContentView.swift in Sources */,
 				EF9B58A258A76D5F010A38C5 /* HostConnection.swift in Sources */,
 				95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */,
+				9D409A40F250E99D1C2573D7 /* SongsView.swift in Sources */,
 				CE5D1861534ED2A5C437D997 /* TorTunesApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

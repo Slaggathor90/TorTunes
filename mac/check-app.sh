@@ -24,4 +24,8 @@ export TORTUNES_DB="$work/db/library.db"
     | "$work/dd/Build/Products/Debug/TorTunes.app/Contents/Resources/host/TorTunesHost" >/dev/null 2>&1
 out="$("$work/dd/Build/Products/Debug/TorTunes.app/Contents/MacOS/TorTunes" --check)"
 echo "$out"
-grep -q "albums: 5, with cover: 5, engines started: 1, problem: none" <<<"$out" && echo OK || { echo "FAIL"; exit 1; }
+for expected in "albums: 5, with cover: 5, engines started: 1, problem: none" "songs: 6, sidebar pages: 8" \
+    "first song by title: Song 1" "search karn: albums 1, songs 1"; do
+    grep -q "$expected" <<<"$out" || { echo "FAIL: expected '$expected'"; exit 1; }
+done
+echo OK

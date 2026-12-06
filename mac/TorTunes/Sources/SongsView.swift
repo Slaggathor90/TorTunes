@@ -1,0 +1,90 @@
+import SwiftUI
+
+struct SongsView: View {
+    @Environment(LibraryModel.self) private var library
+
+    // Column widths shared by the header and the rows. Title and Artist share what is left.
+    private static let year: CGFloat = 56, time: CGFloat = 60, format: CGFloat = 120
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Songs")
+                    .font(.system(size: 40, weight: .bold))
+                    .tracking(-0.8)
+                    .lineLimit(1)
+                Text("\(library.songTotal.formatted()) songs")
+                    .foregroundStyle(.secondary)
+            }
+            .padding([.horizontal, .top], 24)
+            .padding(.bottom, 12)
+
+            header
+            Divider()
+            List {
+                ForEach(0..<library.songTotal, id: \.self) { row in
+                    SongRow(song: library.songs[row])
+                        .onAppear { library.songRowAppeared(row) }
+                        .frame(height: 24)
+                        .listRowSeparator(.hidden)
+                }
+            }
+            .listStyle(.plain)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            column("Title", sort: "Title").frame(maxWidth: .infinity, alignment: .leading)
+            column("Artist", sort: "").frame(maxWidth: .infinity, alignment: .leading)
+            column("Album", sort: "Album").frame(maxWidth: .infinity, alignment: .leading)
+            column("Genre", sort: "Genre").frame(width: 100, alignment: .leading)
+            column("Year", sort: "Year").frame(width: Self.year, alignment: .trailing)
+            column("Time", sort: "Time").frame(width: Self.time, alignment: .trailing)
+            column("Format", sort: "Format").frame(width: Self.format, alignment: .leading)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 6)
+    }
+
+    private func column(_ title: String, sort: String) -> some View {
+        Button {
+            library.sortSongs(by: sort)
+        } label: {
+            HStack(spacing: 3) {
+                Text(title).fontWeight(.semibold)
+                if library.songSort == sort {
+                    Image(systemName: library.songDescending ? "chevron.down" : "chevron.up").font(.caption2)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(library.songSort == sort ? Color.primary : Color.secondary)
+    }
+
+    private struct SongRow: View {
+        let song: Song?
+
+        var body: some View {
+            HStack(spacing: 12) {
+                Text(song?.title ?? "").fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
+                Text(song?.artist ?? "").frame(maxWidth: .infinity, alignment: .leading)
+                Text(song?.album ?? "").frame(maxWidth: .infinity, alignment: .leading)
+                Text(song?.genre ?? "").frame(width: 100, alignment: .leading)
+                Text(song.map { $0.year > 0 ? String($0.year) : "" } ?? "").frame(width: SongsView.year, alignment: .trailing)
+                Text(song.map { Self.time($0.durationMs) } ?? "").frame(width: SongsView.time, alignment: .trailing)
+                Text(song?.format ?? "").frame(width: SongsView.format, alignment: .leading)
+            }
+            .lineLimit(1)
+            .foregroundStyle(.primary)
+            .redacted(reason: song == nil ? .placeholder : [])
+        }
+
+        private static func time(_ ms: Int) -> String {
+            let seconds = ms / 1000
+            return seconds >= 3600
+                ? String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
+                : String(format: "%d:%02d", seconds / 60, seconds % 60)
+        }
+    }
+}

@@ -15,6 +15,31 @@ struct Album: Decodable, Identifiable, Sendable, Hashable {
 /// For answers we don't read.
 private struct Ignored: Decodable, Sendable {}
 
+struct Song: Decodable, Identifiable, Sendable, Hashable {
+    let id: Int
+    let title: String
+    let artist: String
+    let album: String
+    let genre: String
+    let year: Int
+    let durationMs: Int
+    let trackNo: Int
+    let format: String
+}
+
+struct SidebarItem: Decodable, Identifiable, Sendable, Hashable {
+    let tag: String
+    let title: String
+    let on: Bool
+    var id: String { tag }
+}
+
+private struct SongPage: Decodable, Sendable {
+    let total: Int
+    let offset: Int
+    let items: [Song]
+}
+
 private struct AlbumPage: Decodable, Sendable {
     let total: Int
     let offset: Int
@@ -33,11 +58,21 @@ final class LibraryModel {
     private(set) var albums: [Album] = []
     private(set) var statusText = ""
     private(set) var scanning = false
+    private(set) var sidebar: [SidebarItem] = []
+    var page = "albums" // the sidebar tag of the page that is open
+    var searchText = "" { didSet { searchChanged() } }
+    private(set) var songTotal = 0
+    private(set) var songs: [Int: Song] = [:] // by row number; filled a page at a time as rows scroll into view
+    private(set) var songSort = ""
+    private(set) var songDescending = false
     var problem: String? // the screens clear it when the person closes the message
     private(set) var engineStarts = 0
 
     private let host = HostConnection()
     private let covers = NSCache<NSString, NSImage>()
+    private var songGeneration = 0 // a new search or sort makes answers to older questions obsolete
+    private var songPagesAsked: Set<Int> = []
+    private var searchTask: Task<Void, Never>?
     private var reloading = false
     private var reloadAgain = false
 
@@ -48,6 +83,8 @@ final class LibraryModel {
         do {
             try await host.start()
             Task { for await event in host.events { handle(event) } }
+            sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
+            if let first = sidebar.first(where: { $0.tag == page }) ?? sidebar.first { page = first.tag }
             await reload()
         } catch { problem = error.localizedDescription }
     }
@@ -75,14 +112,70 @@ final class LibraryModel {
                 var all: [Album] = []
                 var total = Int.max
                 while all.count < total {
-                    let page = try await host.call("library.albums", ["offset": all.count, "limit": 500], as: AlbumPage.self)
+                    let page = try await host.call("library.albums", ["offset": all.count, "limit": 500, "query": searchText], as: AlbumPage.self)
                     total = page.total
                     all += page.items
                     if page.items.isEmpty { break }
                 }
                 albums = all
             } catch { problem = error.localizedDescription }
+            await reloadSongs()
         } while reloadAgain
+    }
+
+    // MARK: songs
+
+    /// Starts the Songs list over (new search, new sort, or the library changed) and fetches the first page.
+    func reloadSongs() async {
+        songGeneration += 1
+        songs = [:]
+        songPagesAsked = []
+        await askSongPage(0)
+    }
+
+    /// A row came into view: make sure its page of songs is loaded.
+    func songRowAppeared(_ row: Int) {
+        let page = row / Self.songPageSize
+        Task { await askSongPage(page) }
+        if row % Self.songPageSize > Self.songPageSize / 2 { Task { await askSongPage(page + 1) } } // a little ahead
+    }
+
+    private static let songPageSize = 200
+
+    private func askSongPage(_ page: Int) async {
+        guard page >= 0, !songPagesAsked.contains(page), page == 0 || page * Self.songPageSize < songTotal else { return }
+        songPagesAsked.insert(page)
+        let generation = songGeneration
+        do {
+            let result = try await host.call("library.songs", [
+                "offset": page * Self.songPageSize, "limit": Self.songPageSize,
+                "query": searchText, "sort": songSort, "descending": songDescending,
+            ], as: SongPage.self)
+            guard generation == songGeneration else { return }
+            songTotal = result.total
+            for (i, song) in result.items.enumerated() { songs[result.offset + i] = song }
+        } catch { if generation == songGeneration { problem = error.localizedDescription } }
+    }
+
+    /// Clicking a column header: sort by it, or flip the direction when it is already the sort.
+    func sortSongs(by column: String) {
+        if songSort == column { songDescending.toggle() } else { songSort = column; songDescending = false }
+        Task { await reloadSongs() }
+    }
+
+    func sortSongsAndWait(by column: String) async {
+        songSort = column
+        songDescending = false
+        await reloadSongs()
+    }
+
+    private func searchChanged() {
+        searchTask?.cancel()
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(250)) // wait for the typing to pause
+            guard !Task.isCancelled else { return }
+            await reload()
+        }
     }
 
     func addFolder(_ url: URL) async {
@@ -101,6 +194,12 @@ final class LibraryModel {
             return n
         }()
         print("albums: \(albums.count), with cover: \(withCover), engines started: \(engineStarts), problem: \(problem ?? "none")")
+        print("songs: \(songTotal), sidebar pages: \(sidebar.count)")
+        await sortSongsAndWait(by: "Title")
+        print("first song by title: \(songs[0]?.title ?? "none")")
+        searchText = "karn" // the typed-search path, debounce included
+        try? await Task.sleep(for: .milliseconds(1500))
+        print("search karn: albums \(albums.count), songs \(songTotal)")
         exit(albums.isEmpty || problem != nil ? 1 : 0)
     }
 
