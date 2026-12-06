@@ -6,7 +6,7 @@ namespace TorTunes.App;
 public partial class App : Application
 {
     public static LibraryService Library { get; private set; } = null!;
-    public static PlayerService Player { get; private set; } = null!;
+    public static WinPlayerService Player { get; private set; } = null!;
     public static AppSettings Settings { get; private set; } = null!;
     public static Core.Library.CoverCache Covers { get; private set; } = null!;
     public static SyncService Sync { get; private set; } = null!;
@@ -44,7 +44,8 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var ui = new WinUiDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+        ErrorLog.Handler = LogError;
         // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
         Library = new LibraryService(ui);
@@ -53,7 +54,7 @@ public partial class App : Application
         Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);
         try
         {
-            Player = new PlayerService(ui, Settings.OutputMode, Settings.WasapiDevice) { Volume = Settings.Volume };
+            Player = new WinPlayerService(ui, Library, Settings.OutputMode, Settings.WasapiDevice) { Volume = Settings.Volume };
         }
         catch (Exception ex)
         {
@@ -61,9 +62,11 @@ public partial class App : Application
             throw;
         }
         Library.Changed += (_, _) => Player.RefreshTracks(Library.AllTracks);
-        Sync = new SyncService(ui, Library.Db, Library.Playlists);
+        Sync = new SyncService(ui, Library);
         Sync.SyncFinished += (_, _) => Favorites.Reload(); // hearts from the JM21 show up right away
         _ = new MainWindow(); // assigns App.MainWindow itself, before any page loads
+        Player.SourceProvider = () => MainWindow.CurrentPlaySource();
+        Sync.Notices = MainWindow;
         MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); };
         MainWindow.Activate();
         Run(Library.StartAsync());

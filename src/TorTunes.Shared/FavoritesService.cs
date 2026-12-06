@@ -1,8 +1,7 @@
-using Microsoft.UI.Dispatching;
 using TorTunes.Core.Data;
 using TorTunes.Core.Models;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>
 /// Favorites for the UI: songs, albums and artists by stable id, kept in memory for quick lookups while lists draw.
@@ -11,13 +10,13 @@ namespace TorTunes.App.Services;
 /// </summary>
 public sealed class FavoritesService
 {
-    private readonly DispatcherQueue _ui;
+    private readonly IUiDispatcher _ui;
     private readonly FavoritesRepository _repo;
     private Dictionary<string, HashSet<string>> _ids = [];
 
     public event EventHandler? Changed;
 
-    public FavoritesService(DispatcherQueue ui, LibraryDb db)
+    public FavoritesService(IUiDispatcher ui, LibraryDb db)
     {
         _ui = ui;
         _repo = new FavoritesRepository(db);

@@ -22,7 +22,7 @@ namespace TorTunes.App.Controls;
 /// </summary>
 public sealed partial class NowPlayingView : UserControl
 {
-    private PlayerService P => App.Player;
+    private WinPlayerService P => App.Player;
     private readonly RecordSpin _spin;
     private readonly Brush _normalBackground;
     private readonly Brush _normalLine;
@@ -220,8 +220,8 @@ public sealed partial class NowPlayingView : UserControl
             AlbumText.Text = string.Join(" · ", new[] { t.Album, t.Year > 0 ? t.Year.ToString() : null, t.FormatLabel }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
             Heart.Uid = t.Uid ?? "";
-            var (tag, parameter) = PlaySources.Destination(P.Source, t);
-            SourceLink.Content = "Playing from " + PlaySources.Label(tag, parameter);
+            var (tag, parameter) = PlayNav.Destination(P.Source, t);
+            SourceLink.Content = "Playing from " + PlayNav.Label(tag, parameter);
             cover = LoadCover(t);
             SeekWave.ShowTrack(t);
             ShowAlbum(t);

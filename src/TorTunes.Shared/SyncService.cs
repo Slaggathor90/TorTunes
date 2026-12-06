@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Dispatching;
 using TorTunes.Core;
 using TorTunes.Core.Audio;
 using TorTunes.Core.Data;
@@ -7,13 +6,14 @@ using TorTunes.Core.Models;
 using TorTunes.Sync;
 using TorTunes.Sync.Models;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>Presets, which destinations are connected, planning and running syncs, for the UI.</summary>
 public sealed partial class SyncService : ObservableObject, IDisposable
 {
-    private readonly DispatcherQueue _ui;
-    private readonly DispatcherQueueTimer _poll;
+    private readonly IUiDispatcher _ui;
+    private readonly LibraryService _library;
+    private readonly IUiTimer _poll;
     private readonly Dictionary<string, bool> _connected = [];
     private Dictionary<string, HashSet<long>>? _includedCache;
 
@@ -27,30 +27,38 @@ public sealed partial class SyncService : ObservableObject, IDisposable
     /// <summary>A destination was plugged in or removed.</summary>
     public event EventHandler? ConnectionChanged;
 
-    public SyncService(DispatcherQueue ui, LibraryDb db, PlaylistRepository playlists)
+    /// <summary>Where finish messages go. Set by the interface once it has a window to show them in.</summary>
+    public IAppNotices? Notices { get; set; }
+
+    public SyncService(IUiDispatcher ui, LibraryService library)
     {
         _ui = ui;
-        Store = new SyncStore(db);
-        Playlists = playlists;
+        _library = library;
+        Store = new SyncStore(library.Db);
+        Playlists = library.Playlists;
         Store.PresetsChanged += (_, _) => _ui.TryEnqueue(() => { _includedCache = null; PresetsChanged?.Invoke(this, EventArgs.Empty); });
         Playlists.Changed += (_, _) => _includedCache = null;
-        App.Library.Changed += (_, _) => _includedCache = null;
+        _library.Changed += (_, _) => _includedCache = null;
         // A library folder moved to a new drive letter: synced songs follow it, so they aren't copied again.
-        App.Library.Scanner.RootsMoved += (_, moves) =>
+        _library.Scanner.RootsMoved += (_, moves) =>
         {
             foreach (var m in moves) Store.RemapMasters(m.OldPath, m.NewPath);
         };
 
-        _poll = ui.CreateTimer();
-        _poll.Interval = TimeSpan.FromSeconds(3);
-        _poll.Tick += async (_, _) => await PollAsync();
+        _poll = ui.CreateTimer(TimeSpan.FromSeconds(3), () => _ = PollSafeAsync());
         _poll.Start();
-        _ = PollAsync();
+        _ = PollSafeAsync();
     }
 
     public IReadOnlyList<Preset> Presets => Store.GetPresets();
 
     public bool IsConnected(Preset p) => _connected.TryGetValue(p.Id, out var c) && c;
+
+    private async Task PollSafeAsync()
+    {
+        try { await PollAsync(); }
+        catch (Exception ex) { ErrorLog.Log(ex); }
+    }
 
     private async Task PollAsync()
     {
@@ -74,7 +82,7 @@ public sealed partial class SyncService : ObservableObject, IDisposable
     {
         var root = VolumeInfo.Resolve(preset.Destination);
         if (root == null) return null;
-        var library = App.Library.AllTracks;
+        var library = _library.AllTracks;
         var byId = library.ToDictionary(t => t.Id);
         var target = SyncPlanner.TargetDir(root, preset);
         var manifest = ManifestFile.LoadForSync(Store, preset, target, library);
@@ -94,7 +102,7 @@ public sealed partial class SyncService : ObservableObject, IDisposable
     {
         _includedCache ??= [];
         if (_includedCache.TryGetValue(p.Id, out var set)) return set;
-        var library = App.Library.AllTracks;
+        var library = _library.AllTracks;
         var byId = library.ToDictionary(t => t.Id);
         set = SelectionResolver.Resolve(p.Selection, library, id => PlaylistTracks(id, byId)).Select(t => t.Id).ToHashSet();
         _includedCache[p.Id] = set;
@@ -139,7 +147,7 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            App.LogError(ex);
+            ErrorLog.Log(ex);
             error = ex.Message;
         }
         // Let the last progress reports (queued on the UI thread) land before the final state.
@@ -148,10 +156,10 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         session.Finish(result, error);
         _includedCache = null;
 
-        var win = App.MainWindow;
-        if (result == null) win.ShowError(error ?? "Unknown error", $"Sync of \"{session.PresetName}\" failed");
-        else if (result.Failed > 0) win.ShowError($"{result.Failed} files couldn't be synced. See the log for details.", $"\"{session.PresetName}\" finished with errors");
-        else win.ShowInfo($"\"{session.PresetName}\": {result.Summary}");
+        var win = Notices;
+        if (result == null) win?.ShowError(error ?? "Unknown error", $"Sync of \"{session.PresetName}\" failed");
+        else if (result.Failed > 0) win?.ShowError($"{result.Failed} files couldn't be synced. See the log for details.", $"\"{session.PresetName}\" finished with errors");
+        else win?.ShowInfo($"\"{session.PresetName}\": {result.Summary}");
         SyncFinished?.Invoke(this, session);
     }
 

@@ -14,7 +14,7 @@ public interface ITrackSelectionSource
     IReadOnlyList<Track> SelectedTracks { get; }
 }
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IAppNotices
 {
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Action? _noticeAction;
@@ -553,7 +553,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Goes to where the playing song was started from, scrolled to the song (or its album).</summary>
     public void ShowPlaying(Core.Models.Track t)
     {
-        var (tag, parameter) = PlaySources.Destination(App.Player.Source, t);
+        var (tag, parameter) = PlayNav.Destination(App.Player.Source, t);
         PendingReveal = new PendingReveal(t.Id, Core.Library.Grouping.AlbumKey(t));
         Reveal(tag, parameter);
     }

@@ -1,18 +1,17 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Media;
 using TorTunes.Core.Models;
 using TorTunes.Playback;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>UI-facing wrapper around the playback controller. All properties change on the UI thread.</summary>
-public sealed partial class PlayerService : ObservableObject, IDisposable
+public partial class PlayerService : ObservableObject, IDisposable
 {
-    private readonly DispatcherQueue _ui;
-    private readonly DispatcherQueueTimer _timer;
+    private readonly IUiDispatcher _ui;
+    private readonly LibraryService _library;
+    private readonly IUiTimer _timer;
     private bool _suppressQueueSync;
     /// <summary>Reports each song start (Recently Played) and when it counts as played (Most Played).</summary>
     private readonly PlayCounter _plays = new();
@@ -27,7 +26,6 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     [ObservableProperty] public partial string RemainingText { get; set; } = "";
     [ObservableProperty] public partial bool IsShuffle { get; set; }
     [ObservableProperty] public partial RepeatMode Repeat { get; set; }
-    [ObservableProperty] public partial ImageSource? Cover { get; set; }
     [ObservableProperty] public partial string? LastError { get; set; }
 
     /// <summary>True while the user drags the seek slider (stops the timer from fighting them).</summary>
@@ -36,9 +34,13 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     /// <summary>Tracks after the current one, for the Up Next list.</summary>
     public ObservableCollection<Track> UpNext { get; } = [];
 
-    public PlayerService(DispatcherQueue ui, OutputMode mode, int wasapiDevice = -1)
+    /// <summary>Asks the interface where playback was started from (its current page); null if it can't tell.</summary>
+    public Func<PlaySource?>? SourceProvider { get; set; }
+
+    public PlayerService(IUiDispatcher ui, LibraryService library, OutputMode mode, int wasapiDevice = -1)
     {
         _ui = ui;
+        _library = library;
         try
         {
             Controller = new PlaybackController(mode, wasapiDevice);
@@ -54,18 +56,16 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
             IsPlaying = Controller.State == PlayerState.Playing;
             _plays.SetPlaying(IsPlaying, DateTime.UtcNow);
         });
-        _plays.Started += (t, at) => App.Library.PlayStarted(t.Id, at);
-        _plays.Counted += (t, _) => App.Library.PlayCounted(t.Id);
+        _plays.Started += (t, at) => _library.PlayStarted(t.Id, at);
+        _plays.Counted += (t, _) => _library.PlayCounted(t.Id);
         Controller.Error += (_, msg) => _ui.TryEnqueue(() => LastError = msg);
         Controller.Queue.Changed += (_, _) => _ui.TryEnqueue(SyncUpNext);
 
-        _timer = ui.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(250);
-        _timer.Tick += (_, _) =>
+        _timer = ui.CreateTimer(TimeSpan.FromMilliseconds(250), () =>
         {
             UpdatePosition();
             _plays.Update(DateTime.UtcNow);
-        };
+        });
         _timer.Start();
     }
 
@@ -103,7 +103,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
 
     public void PlayTracks(IReadOnlyList<Track> tracks, int startIndex = 0)
     {
-        Source = App.MainWindow?.CurrentPlaySource();
+        Source = SourceProvider?.Invoke();
         if (IsShuffle) Controller.SetShuffle(false);
         Controller.PlayTracks(tracks, startIndex);
         if (IsShuffle) Controller.SetShuffle(true);
@@ -195,7 +195,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
     {
         var t = Controller.CurrentTrack;
         _plays.TrackStarted(t, DateTime.UtcNow, Controller.State == PlayerState.Playing);
-        if (t != null && App.Library.AllTracks.FirstOrDefault(x => x.Id == t.Id) is { } fresh) t = fresh;
+        if (t != null && _library.AllTracks.FirstOrDefault(x => x.Id == t.Id) is { } fresh) t = fresh;
         CurrentTrack = t;
         Duration = Math.Max(1, Controller.Duration.TotalSeconds);
         UpdatePosition();
@@ -203,10 +203,10 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
         SyncUpNext();
     }
 
-    private async Task LoadCoverAsync(Track? t)
-    {
-        Cover = t == null ? null : await CoverLoader.LoadAsync(t, 128);
-    }
+    private Task LoadCoverAsync(Track? t) => OnCoverNeeded(t);
+
+    /// <summary>The song's cover picture is needed (or cleared, if null). Each interface loads it in its own picture type.</summary>
+    protected virtual Task OnCoverNeeded(Track? track) => Task.CompletedTask;
 
     private void SyncUpNext()
     {
@@ -228,7 +228,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
         RemainingText = "-" + Format.Time(TimeSpan.FromSeconds(Math.Max(0, Duration - p)));
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         _timer.Stop();
         Controller.Dispose();

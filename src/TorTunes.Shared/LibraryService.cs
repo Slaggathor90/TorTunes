@@ -1,10 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Dispatching;
 using TorTunes.Core.Data;
 using TorTunes.Core.Library;
 using TorTunes.Core.Models;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>
 /// App-wide access to the library: the DB, scanning, the watcher, and an in-memory snapshot of all tracks
@@ -12,7 +11,7 @@ namespace TorTunes.App.Services;
 /// </summary>
 public sealed partial class LibraryService : ObservableObject, IDisposable
 {
-    private readonly DispatcherQueue _ui;
+    private readonly IUiDispatcher _ui;
     private CancellationTokenSource? _scanCts;
 
     public LibraryDb Db { get; }
@@ -51,7 +50,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
             _historyQueue = _historyQueue.ContinueWith(_ =>
             {
                 try { write(); }
-                catch (Exception ex) { App.LogError(ex); }
+                catch (Exception ex) { ErrorLog.Log(ex); }
                 _ui.TryEnqueue(() => PlaysChanged?.Invoke(this, EventArgs.Empty));
             }, TaskScheduler.Default);
     }
@@ -64,7 +63,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
 
     public event EventHandler? Changed;
 
-    public LibraryService(DispatcherQueue ui)
+    public LibraryService(IUiDispatcher ui)
     {
         _ui = ui;
         Db = new LibraryDb(LibraryDb.DefaultPath);

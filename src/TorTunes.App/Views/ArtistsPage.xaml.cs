@@ -33,7 +33,7 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
         App.MainWindow.SearchChanged += OnChanged;
         if (e.Parameter is string name) _selectedName = name;
         Reload();
-        if (App.MainWindow.PendingReveal is { } reveal) PlaySources.BringAlbumIntoView(this, reveal.AlbumKey);
+        if (App.MainWindow.PendingReveal is { } reveal) PlayNav.BringAlbumIntoView(this, reveal.AlbumKey);
         KeyboardFocus.FocusList(ArtistList);
     }
 

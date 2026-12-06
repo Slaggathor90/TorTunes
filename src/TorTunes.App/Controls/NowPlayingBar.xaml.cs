@@ -13,7 +13,7 @@ namespace TorTunes.App.Controls;
 
 public sealed partial class NowPlayingBar : UserControl
 {
-    private PlayerService P => App.Player;
+    private WinPlayerService P => App.Player;
     private readonly RecordSpin _spin;
     private readonly Brush _normalBackground;
     private readonly Brush _normalLine;

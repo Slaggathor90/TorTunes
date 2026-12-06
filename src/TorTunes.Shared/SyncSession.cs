@@ -1,9 +1,8 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using TorTunes.App.Views;
 using TorTunes.Sync;
 
-namespace TorTunes.App.Services;
+namespace TorTunes.Shared;
 
 /// <summary>
 /// A sync in progress (or just finished). Lives in <see cref="SyncService"/>, not in the device page, so the sync
