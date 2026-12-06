@@ -20,9 +20,10 @@
   <!-- Native BASS DLLs, fetched by scripts\get-native-deps.ps1 (not committed). Copied next to every exe that references this project. -->
   <ItemGroup>
     <None Include="..\..\tools\bass\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\tools\bass\*.dylib" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
-  <Target Name="WarnMissingBass" BeforeTargets="Build" Condition="!Exists('..\..\tools\bass\bass.dll')">
-    <Warning Text="BASS DLLs missing. Run: powershell -ExecutionPolicy Bypass -File scripts\get-native-deps.ps1" />
+  <Target Name="WarnMissingBass" BeforeTargets="Build" Condition="!Exists('..\..\tools\bass\bass.dll') And !Exists('..\..\tools\bass\libbass.dylib')">
+    <Warning Text="BASS libraries missing. Windows: powershell -ExecutionPolicy Bypass -File scripts\get-native-deps.ps1  Mac: scripts/get-native-deps.sh" />
   </Target>
 
 </Project>
