@@ -82,11 +82,11 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - `FfmpegLocator`: **done 2026-12-06** (works on Windows and Mac: own downloaded copy first, then `tools/`, then PATH, with Homebrew folders as a Mac fallback). Unicode-normalised path keys and ignoring `._*`/`.DS_Store`/system folders were already in place.
 - `RecycleBin`: use the Mac Trash (`NSFileManager trashItem`) instead of the Windows function.
 - **Ignore macOS junk files when scanning, on both systems:** `._*`, `.DS_Store`, `.Spotlight-V100`, `.fseventsd`, `.Trashes`. On exFAT the Mac writes `._` files next to masters it touches, including after tag edits.
-- Run all existing tests on the Mac.
+- Run all existing tests on the Mac. **Done 2026-12-06 on Apple Silicon:** Core 226, Sync 163, Shared 71, Playback 18 all pass (needs `brew install ffmpeg-full` and `scripts/get-native-deps.sh`). Found and fixed: tests that hard-coded Windows paths and number formats, and `file://` playlist links losing their leading slash. One test (fingerprint) skips itself until the Mac has an ffmpeg with chromaprint: Homebrew's has none, so the app's own build (`scripts/build-ffmpeg.sh`) must be adapted, see step 6.
 
 ### 2. Identify library folders by disk, not by path
 
-*Status 2026-12-06: the engine side is done (`IVolumeLocator`, `RootRepository` remembers each folder's disk id and the path inside it, `WindowsVolumeLocator`). The Mac needs its own locator (volume UUID); written and tested on the Mac.*
+*Status 2026-12-06: the engine side is done (`IVolumeLocator`, `RootRepository` remembers each folder's disk id and the path inside it, `WindowsVolumeLocator`). The Mac needs its own locator (volume UUID); written and tested on the Mac. **Done 2026-12-06:** `MacVolumeLocator` (`TorTunes.Core.Library`), tests with pretend disks plus the real startup disk. The Mac host must set `Volumes.Locator = new MacVolumeLocator()` at startup.*
 - Store library roots the same way SD card presets are stored: disk ID plus a path inside the disk. `E:\Music` on the PC and `/Volumes/<disk>/Music` on the Mac then resolve to the same library. This also fixes changing drive letters on Windows.
 
 ### 3. Store playlists and presets on the disk
@@ -99,7 +99,7 @@ Much of the app's logic lives in the WinUI screens' code-behind. Both interfaces
 - On the Mac, put a `.metadata_never_index` file on the disk so Spotlight doesn't index it.
 
 ### 4. Playback on the Mac
-- ManagedBass and BASS have Mac versions, so the queue and gapless playback carry over.
+- ManagedBass and BASS have Mac versions, so the queue and gapless playback carry over. **Checked 2026-12-06:** the Playback tests, gapless included, pass on Apple Silicon with BASS from `scripts/get-native-deps.sh` (`.dylib` files in `tools/bass`).
 - Exclusive mode (WASAPI) is Windows-only. Leave it out of the Mac v1. A later Mac option could switch the output's sample rate to match each track through CoreAudio.
 - `DeviceWatcher` uses Windows audio APIs (COM). Replace it with CoreAudio notifications, or rely on BASS's "device lost" signal.
 

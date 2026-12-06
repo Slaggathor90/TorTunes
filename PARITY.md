@@ -47,6 +47,10 @@ The Mac interface doesn't exist yet. Until it does, the Windows changes below ar
 
 - [ ] Settings -> "Library disk": switch that keeps playlists, favorites, play history, kept-out songs and song/album/artist ids in a `.tortunes` folder on the library disk, shared by both computers â€” Windows (this commit) â€” for Mac â€” same switch and status line. **Data/format change** (`LIBRARY-DISK-FORMAT.md`, needs Tor's OK, given in chat 2026-12-06). The engine is shared (`TorTunes.Core.Home`, `LibraryService.Home`); the Mac needs its own volume locator (`IVolumeLocator`) so the home folder resolves, must call `Home.Prepare()` before the first scan and `SyncAll()` after scans and changes. Sync presets travel too (`presets.json`) but not their destination: a preset that arrives without one should say "Choose where to sync" (Windows currently shows it as not connected; improve on both).
 
+- [ ] **Tests must run on both systems** — Mac `1d42d86`, `aee18a4` (this commit adds the last) — for Windows — new tests must not hard-code `\` or drive letters (use `TestPaths.Win(@"C:\...")` and `Path.DirectorySeparatorChar`), and must build ffmpeg arguments with `CultureInfo.InvariantCulture` (a Norwegian system writes `1,5`, which broke test audio). Text that follows the number format (`Format.Bytes`, quality "44,1") is checked with `TestCulture.Invariant`. Run `dotnet test` after pulling; all four test projects pass on the Mac.
+- [ ] Playlist `file:///` links now keep their leading slash on a Mac (`M3u8.Parse`; drive-letter links work as before) — Mac `aee18a4` — for Windows — shared engine, nothing to build; check an imported `.m3u8` with `file:///C:/...` still loads.
+- [ ] Mac volume locator (`MacVolumeLocator`, disk = volume UUID from `diskutil`) — Mac `b3310da` — for Windows — n/a, engine only; the Mac host sets `Volumes.Locator = new MacVolumeLocator()` at startup.
+
 ## Done
 
 (nothing yet)
