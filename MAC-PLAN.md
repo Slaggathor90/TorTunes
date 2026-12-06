@@ -139,3 +139,6 @@ How people outside the project get the app (build from source, unsigned installe
 
 ### Import to Library on the Mac (2026-12-07)
 Done: helper methods `import.scan/plan/run/cancel` with progress events (BRIDGE.md), `MacTrash` (originals go to the Trash through NSFileManager, never deleted for good), and the SwiftUI sheet with the Windows dialog's three steps (Source with drop target, Tags per album with song tick boxes, Options with library folder, copy or convert to FLAC, quality, trash originals, live plan and duplicate check) plus a progress/result card at the bottom of the sidebar. Checks: `mac/check-import.sh` (real import through the helper, edited names, originals untouched) and `--check` in `mac/check-app.sh`. Not yet: per-song tag editing and cover choice in the Tags step (album level only), "convert only these quality groups" checkboxes (the helper supports `skipConvert`), folder cover option. Visual look untested here (no display).
+
+### Artists and Genres (2026-12-07)
+Done on the Mac: both pages are a list of names with the chosen name's albums beside it (`library.groups`, and `library.albums` takes `kind` + `name`). Rules come from `Grouping`/`PageRules`, so they match Windows. Not yet: artist hearts and menus.

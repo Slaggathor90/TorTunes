@@ -15,6 +15,13 @@ struct Album: Decodable, Identifiable, Sendable, Hashable {
 /// For answers we don't read.
 struct Ignored: Decodable, Sendable {}
 
+struct GroupRow: Decodable, Identifiable, Hashable, Sendable {
+    let name: String
+    let albums: Int
+    let songs: Int
+    var id: String { name }
+}
+
 struct Song: Decodable, Identifiable, Sendable, Hashable {
     let id: Int
     let title: String
@@ -105,7 +112,13 @@ final class LibraryModel {
     private(set) var statusText = ""
     private(set) var scanning = false
     private(set) var sidebar: [SidebarItem] = []
-    var page = "albums" // the sidebar tag of the page that is open
+    var page = "albums" { // the sidebar tag of the page that is open
+        didSet { if page != oldValue { selectedGroup = nil; Task { await reload() } } }
+    }
+    /// Artists and Genres pages: the names on the left and the one chosen (its albums fill the right).
+    var groups: [GroupRow] = []
+    var selectedGroup: String? { didSet { if selectedGroup != oldValue { Task { await reload() } } } }
+    var groupKind: String? { page == "artists" ? "artist" : page == "genres" ? "genre" : nil }
     var searchText = "" { didSet { searchChanged() } }
     private(set) var songTotal = 0
     private(set) var songs: [Int: Song] = [:] // by row number; filled a page at a time as rows scroll into view
@@ -169,12 +182,18 @@ final class LibraryModel {
                 var all: [Album] = []
                 var total = Int.max
                 while all.count < total {
-                    let page = try await host.call("library.albums", ["offset": all.count, "limit": 500, "query": searchText], as: AlbumPage.self)
+                    var params: [String: any Sendable] = ["offset": all.count, "limit": 500, "query": searchText]
+                    if let kind = groupKind, let name = selectedGroup { params["kind"] = kind; params["name"] = name }
+                    let page = try await host.call("library.albums", params, as: AlbumPage.self)
                     total = page.total
                     all += page.items
                     if page.items.isEmpty { break }
                 }
                 albums = all
+                if let kind = groupKind {
+                    groups = try await host.call("library.groups", ["kind": kind, "query": searchText], as: [GroupRow].self)
+                    if let name = selectedGroup, !groups.contains(where: { $0.name == name }) { selectedGroup = nil }
+                } else { groups = [] }
             } catch { problem = error.localizedDescription }
             await reloadSongs()
         } while reloadAgain
@@ -304,6 +323,18 @@ final class LibraryModel {
             print("import: scanned \(im.scanned?.songs ?? -1) songs in \(im.scanned?.albums.count ?? -1) albums, plan: \(im.plan?.songs ?? -1) to import, \(im.plan?.alreadyInLibrary ?? -1) already in library")
             im.showing = false
         }
+        page = "artists"
+        try? await Task.sleep(for: .milliseconds(800))
+        let artistCount = groups.count
+        selectedGroup = "Aurora"
+        try? await Task.sleep(for: .milliseconds(800))
+        print("artists: \(artistCount), Aurora has \(albums.count) album(s)")
+        page = "genres"
+        try? await Task.sleep(for: .milliseconds(800))
+        print("genres: \(groups.map(\.name).joined(separator: ","))")
+        page = "albums"
+        try? await Task.sleep(for: .milliseconds(800))
+        print("albums again: \(albums.count)")
         setVolume(0) // no beep while checking
         try? await Task.sleep(for: .milliseconds(300))
         playSongs(from: 5) // the only "Song 2" when sorted by title

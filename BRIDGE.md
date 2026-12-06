@@ -32,6 +32,7 @@ Rules
 | `player.seek` | `seconds` | — |
 | `player.volume` | `value` (0 to 1; remembered) | — |
 | `library.album` | `albumKey` | `{key, title, artist, meta, songs:[{id,title,trackNo,discNo,durationMs}], tint:{dark,darkLine,light,lightLine}\|null}` (colours as `[r,g,b]`; null when the cover is grey or missing) |
+| `library.groups` | `kind` ("artist" or "genre"), `query` | `[{name, albums, songs}]` for the Artists and Genres pages |
 | `import.scan` | `paths` (files and folders) | — ; progress and the songs come as events. Replaces any earlier scan |
 | `import.plan` | options (below) | what Import would do: `{songs, bytes, root, converted, duplicates, alreadyInLibrary, example, needsFfmpeg, ffmpegFound, ffmpegProblem, hashing:{done,total,finished}}` |
 | `import.run` | options (below) | — ; progress and the result come as events |

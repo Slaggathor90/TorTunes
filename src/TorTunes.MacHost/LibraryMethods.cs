@@ -13,6 +13,7 @@ public static class LibraryMethods
     public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs);
     public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
     public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint);
+    public sealed record GroupDto(string Name, int Albums, int Songs);
     public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
 
@@ -34,12 +35,33 @@ public static class LibraryMethods
         bridge.Add("library.albums", args =>
         {
             var all = albums.Matching(Str(args, "query", ""));
+            var group = Str(args, "name", "");
+            if (group.Length > 0) // inside one artist or genre of the Artists / Genres pages
+            {
+                if (Str(args, "kind", "") == "genre")
+                {
+                    var keys = Grouping.Genres(library.AllTracks).FirstOrDefault(g => g.Name == group)?.Albums.Select(a => a.Key).ToHashSet() ?? [];
+                    all = all.Where(a => keys.Contains(a.Key)).ToList();
+                }
+                else all = all.Where(a => string.Equals(a.Artist, group, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            }
             var offset = Math.Clamp(Int(args, "offset", 0), 0, all.Count);
             var limit = Math.Clamp(Int(args, "limit", 100), 1, 500);
             var page = all.Skip(offset).Take(limit)
                 .Select(a => new AlbumDto(a.Key, a.Title, a.Artist, a.Year, a.Tracks.Count, a.DurationMs, a.Tracks.Any(t => t.HasCover)))
                 .ToList();
             return Task.FromResult<object?>(new Page<AlbumDto>(all.Count, offset, page));
+        });
+
+        // The names on the Artists and Genres pages (kind: "artist" or "genre"), for the current search.
+        bridge.Add("library.groups", args =>
+        {
+            var query = Str(args, "query", "");
+            var desc = Bool(args, "descending");
+            var rows = Str(args, "kind", "") == "genre"
+                ? PageRules.GenresFor(library.AllTracks, query, desc).Select(g => new GroupDto(g.Name, g.Albums.Count, g.TrackCount)).ToList()
+                : Grouping.Artists(albums.Matching(query)).Select(a => new GroupDto(a.Name, a.Albums.Count, a.TrackCount)).ToList();
+            return Task.FromResult<object?>(rows);
         });
 
         // Songs a page at a time. sort: Title, Time, Album, Genre, Year, Format (anything else: by artist), as PageRules.SortSongs.

@@ -18,6 +18,7 @@ struct ContentView: View {
                 switch library.page {
                 case "albums": AlbumsView()
                 case "songs": SongsView()
+                case "artists", "genres": GroupsView()
                 default: PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "")
                 }
             }
@@ -51,5 +52,27 @@ private struct PageSoon: View {
     let title: String
     var body: some View {
         ContentUnavailableView(title, systemImage: "hammer", description: Text("This page is not built in the Mac app yet."))
+    }
+}
+
+/// Artists and Genres: names on the left; the albums of the chosen name on the right (all of them until one is chosen).
+private struct GroupsView: View {
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        @Bindable var library = library
+        HSplitView {
+            List(selection: $library.selectedGroup) {
+                ForEach(library.groups) { g in
+                    VStack(alignment: .leading) {
+                        Text(g.name)
+                        Text("\(g.albums) \(g.albums == 1 ? "album" : "albums") · \(g.songs) \(g.songs == 1 ? "song" : "songs")").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(g.name)
+                }
+            }
+            .frame(minWidth: 200, idealWidth: 240, maxWidth: 340)
+            AlbumsView()
+        }
     }
 }
