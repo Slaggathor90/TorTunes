@@ -99,3 +99,83 @@ public sealed class PlaylistsDomain(LibraryDb db) : IHomeDomain
         tx.Commit();
     }
 }
+
+/// <summary>
+/// removed.json: songs deleted from the library but kept on disk, so neither computer adds them back. Named by their
+/// folder's path inside the disk and their path inside it; restoring one leaves a marker.
+/// </summary>
+public sealed class RemovedDomain(LibraryDb db, IReadOnlyList<Models.LibraryRoot> roots) : IHomeDomain
+{
+    public string FileName => "removed.json";
+
+    public IReadOnlyList<HomeItem> Export()
+    {
+        using var c = db.Open();
+        var items = new List<HomeItem>();
+        foreach (var (path, ticks, deleted) in c.Query<(string Path, long Ticks, long Deleted)>("SELECT path, removed_ticks, deleted FROM removed_paths"))
+        {
+            var root = roots.FirstOrDefault(r => PathUtil.IsSameOrInside(path, r.Path));
+            if (root == null) continue; // not inside a library folder here
+            var rel = PathUtil.Relative(root.Path, path).Replace((char)92, '/');
+            var v = new JsonObject { ["root"] = root.VolumePath, ["rel"] = rel };
+            items.Add(new HomeItem(HomeKeys.Track(root.VolumePath, rel), ticks, deleted != 0, v.ToJsonString()));
+        }
+        return items;
+    }
+
+    public void Import(IReadOnlyList<HomeItem> newer)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        foreach (var i in newer)
+        {
+            string? rootPath, rel;
+            try
+            {
+                var v = JsonNode.Parse(i.ValueJson)!.AsObject();
+                rootPath = v["root"]?.GetValue<string>(); rel = v["rel"]?.GetValue<string>();
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { continue; }
+            if (rootPath == null || rel == null) continue;
+            var root = roots.FirstOrDefault(r => HomeKeys.Track(r.VolumePath, "") == HomeKeys.Track(rootPath, ""));
+            if (root == null) continue;
+            var path = PathUtil.Normalize(Path.Combine(root.Path, PathUtil.FromRelative(rel)));
+            c.Execute("INSERT OR REPLACE INTO removed_paths(path_key, path, removed_ticks, deleted) VALUES (@key, @path, @t, @d)",
+                new { key = PathUtil.Key(path), path, t = i.ChangedTicks, d = i.Deleted ? 1 : 0 }, tx);
+        }
+        tx.Commit();
+    }
+}
+
+/// <summary>
+/// plays.json: the play history (Recently Played, Most Played). Each play is one item, named by song id and start time;
+/// a play that was counted on either computer counts.
+/// </summary>
+public sealed class PlaysDomain(LibraryDb db) : IHomeDomain
+{
+    public string FileName => "plays.json";
+
+    public IReadOnlyList<HomeItem> Export()
+    {
+        using var c = db.Open();
+        return c.Query<(string Uid, long Ticks, long Counted)>("SELECT t.uid, p.played_ticks, p.counted FROM plays p JOIN tracks t ON t.id = p.track_id WHERE t.uid <> ''")
+            .Select(r => new HomeItem($"p|{r.Uid}|{r.Ticks}", r.Ticks, false, r.Counted != 0 ? "{\"counted\":1}" : "{\"counted\":0}")).ToList();
+    }
+
+    public void Import(IReadOnlyList<HomeItem> newer)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        var ids = c.Query<(string Uid, long Id)>("SELECT uid, id FROM tracks WHERE uid <> ''", transaction: tx).ToDictionary(r => r.Uid, r => r.Id);
+        foreach (var i in newer)
+        {
+            var parts = i.Key.Split('|');
+            if (parts.Length != 3 || parts[0] != "p" || !ids.TryGetValue(parts[1], out var trackId)) continue;
+            var counted = i.ValueJson.Contains("\"counted\":1") ? 1 : 0;
+            var updated = c.Execute("UPDATE plays SET counted = MAX(counted, @counted) WHERE track_id = @trackId AND played_ticks = @t", new { counted, trackId, t = i.ChangedTicks }, tx);
+            if (updated == 0)
+                c.Execute("INSERT INTO plays(track_id, played_ticks, counted) VALUES (@trackId, @t, @counted)", new { trackId, t = i.ChangedTicks, counted }, tx);
+        }
+        tx.Commit();
+    }
+}

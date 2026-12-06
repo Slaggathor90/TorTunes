@@ -26,6 +26,8 @@ public class UserDataSyncTests : IDisposable
         public PlaylistRepository Playlists { get; } = new(db);
         public FavoritesRepository Favorites { get; } = new(db);
         public TrackRepository Tracks { get; } = new(db);
+        public RemovedPathsRepository Removed { get; } = new(db);
+        public PlayHistoryRepository Plays { get; } = new(db);
 
         public void Sync()
         {
@@ -33,6 +35,8 @@ public class UserDataSyncTests : IDisposable
             HomeSync.Sync(folder, name, new IdMapDomain(db, roots));
             HomeSync.Sync(folder, name, new PlaylistsDomain(db));
             HomeSync.Sync(folder, name, new FavoritesDomain(Favorites));
+            HomeSync.Sync(folder, name, new RemovedDomain(db, roots));
+            HomeSync.Sync(folder, name, new PlaysDomain(db));
         }
 
         public List<long> Ids(params int[] nums) => nums.Select(n => Tracks.GetAll().Single(t => t.RelPath.EndsWith($"0{n}.flac")).Id).ToList();
@@ -146,4 +150,46 @@ public class UserDataSyncTests : IDisposable
         mac.Sync(); pc.Sync();
         Assert.False(pc.Favorites.IsFavorite(FavoriteType.Track, uid));
     }
-}
+
+    [Fact]
+    public async Task Songs_kept_out_of_the_library_stay_out_on_the_other_computer_until_restored()
+    {
+        var pc = await Connect("pc");
+        var gone = Path.Combine(_lib, "03.flac");
+        pc.Scanner.RemoveFromLibrary([gone], keepOut: true);
+        pc.Sync();
+
+        var mac = await Connect("mac");   // scanned before it learned of the removal: the song is there...
+        Assert.Equal(4, mac.Tracks.GetAll().Count);
+        mac.Sync();                        // ...and the removal list is taken in
+        await mac.Scanner.ScanAllAsync();  // so the next scan removes it and keeps it out
+        Assert.Equal(3, mac.Tracks.GetAll().Count);
+        Assert.Contains(PathUtil.Key(gone), mac.Removed.Keys());
+
+        await Task.Delay(20);
+        mac.Removed.Restore([gone]);
+        mac.Sync(); pc.Sync();
+        Assert.Empty(pc.Removed.Keys());
+    }
+
+    [Fact]
+    public async Task Play_history_from_both_computers_is_combined_and_a_counted_play_counts_on_both()
+    {
+        var pc = await Connect("pc");
+        var t1 = pc.Tracks.GetAll()[0]; var t2 = pc.Tracks.GetAll()[1];
+        var p1 = pc.Plays.RecordStart(t1.Id, DateTime.UtcNow.AddHours(-2));
+        pc.Sync();
+        var mac = await Connect("mac");
+        mac.Sync();
+        var m1 = mac.Tracks.GetAll().Single(t => t.Uid == t1.Uid);
+        var m2 = mac.Tracks.GetAll().Single(t => t.Uid == t2.Uid);
+        var counted = mac.Plays.RecordStart(m2.Id, DateTime.UtcNow.AddHours(-1));
+        mac.Plays.MarkCounted(counted, m2.Id);
+        pc.Plays.MarkCounted(p1, t1.Id);
+        mac.Sync(); pc.Sync(); mac.Sync();
+
+        Assert.Equal(2, pc.Plays.RecentlyPlayed().Count);
+        Assert.Equal(2, mac.Plays.RecentlyPlayed().Count);
+        Assert.Equal(2, pc.Plays.MostPlayed().Count);
+        Assert.Equal(2, mac.Plays.MostPlayed().Count);
+    }}
