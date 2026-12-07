@@ -1,0 +1,161 @@
+import SwiftUI
+import AppKit
+
+struct SettingsInfo: Decodable, Sendable {
+    struct Root: Decodable, Identifiable, Sendable { let id: Int; let path: String }
+    struct Home: Decodable, Sendable { let enabled: Bool; let status: String }
+    struct Ffmpeg: Decodable, Sendable { let found: String?; let canGet: Bool; let version: String?; let text: String }
+    struct Part: Decodable, Identifiable, Sendable { let name: String; let licence: String; let url: String; let note: String; var id: String { name } }
+    struct About: Decodable, Sendable { let version: String; let summary: String; let components: [Part]; let services: [Part] }
+    var roots: [Root]
+    var removed: Int
+    var home: Home
+    var resizeCover: Bool
+    var coverMaxPx: Int
+    var coverQuality: Int
+    var folderCover: Bool
+    var acoustIdKey: String
+    var syncPreview: Bool
+    var ffmpeg: Ffmpeg
+    let about: About
+}
+
+private struct HomeAnswer: Decodable, Sendable { let status: String }
+
+@MainActor @Observable
+final class SettingsModel {
+    var info: SettingsInfo?
+    var homeStatus = ""
+    var busy = ""
+    var problem: String?
+
+    func load(_ host: HostConnection) async { info = try? await host.call("settings.get", as: SettingsInfo.self); homeStatus = info?.home.status ?? "" }
+
+    func save(_ host: HostConnection, _ params: [String: any Sendable]) { Task { _ = try? await host.call("settings.set", params, as: Ignored.self) } }
+
+    func run(_ host: HostConnection, _ method: String, _ params: [String: any Sendable] = [:], busy text: String = "") async {
+        busy = text
+        do { _ = try await host.call(method, params, as: Ignored.self) } catch { problem = error.localizedDescription }
+        busy = ""
+        await load(host)
+    }
+}
+
+/// Settings, in the order of the Windows page: library folders, library disk, cover art, online lookup, sync, tools, about.
+struct SettingsView: View {
+    @Environment(LibraryModel.self) private var library
+    @State private var model = SettingsModel()
+    @State private var removing: SettingsInfo.Root?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Text("Settings").font(.system(size: 40, weight: .bold)).tracking(-0.8)
+                if let info = model.info { content(info) } else { ProgressView() }
+            }
+            .padding(24).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task { await model.load(library.host) }
+        .alert("Remove library folder?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { root in
+            Button("Remove", role: .destructive) { Task { await model.run(library.host, "library.removeRoot", ["id": root.id]) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Its songs disappear from TorTunes. The files on disk are not touched.") }
+        .alert("Something went wrong", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
+            Button("OK") { model.problem = nil }
+        } message: { Text(model.problem ?? "") }
+    }
+
+    @ViewBuilder private func content(_ info: SettingsInfo) -> some View {
+        let host = library.host
+        section("Library folders") {
+            if info.roots.isEmpty { Text("No folders yet.").foregroundStyle(.secondary) }
+            ForEach(info.roots) { root in
+                HStack {
+                    Image(systemName: "folder"); Text(root.path).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Remove") { removing = root }
+                }
+            }
+            HStack {
+                Button("Add Folder…") { addFolder() }
+                Button("Rescan") { Task { await model.run(host, "library.rescan") } }
+                Button("Full Rescan") { Task { await model.run(host, "library.rescan", ["force": true]) } }
+            }
+            if info.removed > 0 {
+                HStack {
+                    Text(info.removed == 1 ? "1 song was deleted from the library with its file kept on disk." : "\(info.removed) songs were deleted from the library with their files kept on disk.").foregroundStyle(.secondary)
+                    Button("Restore") { Task { await model.run(host, "library.restoreRemoved") } }
+                }
+            }
+        }
+        section("Library disk") {
+            Toggle("Keep playlists, favorites and play history on the library disk", isOn: Binding(get: { info.home.enabled }, set: { on in
+                Task {
+                    model.homeStatus = on ? "Saving a backup of the database, then syncing…" : ""
+                    if let a = try? await host.call("home.set", ["enabled": on], as: HomeAnswer.self) { model.homeStatus = a.status }
+                    await model.load(host)
+                }
+            }))
+            if !model.homeStatus.isEmpty { Text(model.homeStatus).font(.callout).foregroundStyle(.secondary) }
+        }
+        section("Cover art in the tag editor") {
+            Toggle("Resize images when embedding", isOn: bind(info.resizeCover, "resizeCover") { $0.resizeCover = $1 })
+            Stepper("Max size: \(info.coverMaxPx) px", value: bind(info.coverMaxPx, "coverMaxPx") { $0.coverMaxPx = $1 }, in: 200...4000, step: 100).disabled(!info.resizeCover)
+            Stepper("JPEG quality: \(info.coverQuality)", value: bind(info.coverQuality, "coverQuality") { $0.coverQuality = $1 }, in: 50...100, step: 5).disabled(!info.resizeCover)
+            Toggle("Also save cover.jpg in the album folder", isOn: bind(info.folderCover, "folderCover") { $0.folderCover = $1 })
+        }
+        section("Online lookup") {
+            Text("Identifying songs by sound uses the free AcoustID service. Paste your own application key from acoustid.org.").font(.callout).foregroundStyle(.secondary)
+            TextField("AcoustID application key", text: bind(info.acoustIdKey, "acoustIdKey") { $0.acoustIdKey = $1 }).textFieldStyle(.roundedBorder)
+        }
+        section("Sync") {
+            Toggle("Show a preview of the changes before syncing", isOn: bind(info.syncPreview, "syncPreview") { $0.syncPreview = $1 })
+        }
+        section("Tools") {
+            Text((info.ffmpeg.found != nil ? "✓ " : "✗ ") + info.ffmpeg.text).textSelection(.enabled)
+            if info.ffmpeg.canGet {
+                HStack {
+                    Button(info.ffmpeg.found == nil ? "Get ffmpeg" : "Update ffmpeg") { Task { await model.run(host, "ffmpeg.get", busy: "Downloading ffmpeg…") } }.disabled(!model.busy.isEmpty)
+                    if !model.busy.isEmpty { ProgressView().controlSize(.small); Text(model.busy).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        section("About and licences") {
+            Text(info.about.version).fontWeight(.semibold)
+            Text(info.about.summary)
+            parts("Built with", info.about.components)
+            parts("Online services (only when you ask for a lookup)", info.about.services)
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ body: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) { Text(title).font(.title3.bold()); body() }
+    }
+
+    private func parts(_ title: String, _ items: [SettingsInfo.Part]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).fontWeight(.semibold).padding(.top, 6)
+            ForEach(items) { c in
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) { if let url = URL(string: c.url) { Link(c.name, destination: url) } else { Text(c.name) }; Text(c.licence).foregroundStyle(.secondary) }
+                    if !c.note.isEmpty { Text(c.note).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+        }
+    }
+
+    /// A control bound to one saved choice: shows the stored value, updates it at once and tells the helper.
+    private func bind<V: Sendable>(_ value: V, _ key: String, _ set: @escaping (inout SettingsInfo, V) -> Void) -> Binding<V> {
+        Binding(get: { value }, set: { new in
+            if model.info != nil { set(&model.info!, new) }
+            model.save(library.host, [key: new])
+        })
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.prompt = "Add"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await library.addFolder(url); await model.load(library.host) }
+    }
+}

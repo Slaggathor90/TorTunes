@@ -59,6 +59,7 @@ extension LibraryModel {
         page = "songs"; await shot("5-songs-playing")
         page = "albums"; await shot("6-albums-playing")
         page = "recent"; await shot("7-recent")
+        page = "settings"; try? await Task.sleep(for: .milliseconds(800)); await shot("11-settings")
         if let a = albums.first { setAlbumFavorite(a.key, true); setArtistFavorite(a.artist, true) }
         if let id = songs[0]?.id { setFavorite([id], true) }
         page = "favorites"

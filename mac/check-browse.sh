@@ -25,6 +25,8 @@ out="$(
       echo '{"id":13,"method":"ui.set","params":{"tileSize":250,"albumsView":"gallery","sortPage":"albums","descending":true}}'; sleep 0.5
       echo '{"id":14,"method":"ui.get","params":{}}'
       echo '{"id":15,"method":"library.albums","params":{"descending":true}}'
+      echo '{"id":16,"method":"settings.set","params":{"coverMaxPx":1500,"folderCover":true,"syncPreview":false}}'; sleep 0.5
+      echo '{"id":17,"method":"settings.get","params":{}}'
       sleep 1
     } | dotnet "$repo/src/TorTunes.MacHost/bin/Debug/net10.0/TorTunesHost.dll" 2>"$work/stderr"
 )"
@@ -36,4 +38,6 @@ grep '"id":8,' <<<"$out" | grep -q '"title":"Song' || { echo "FAIL: recently pla
 grep -q '"id":10,"result":\[\]' <<<"$out" || { echo "FAIL: un-heart"; exit 1; }
 grep '"id":12,' <<<"$out" | grep -q '"favorite":true}' || { echo "FAIL: album heart"; exit 1; }
 grep '"id":14,' <<<"$out" | grep -q '"tileSize":250.*"albumsView":"gallery".*"albums":true' || { echo "FAIL: remembered view settings"; cat "$work/stderr"; exit 1; }
+grep '"id":17,' <<<"$out" | grep -q '"coverMaxPx":1500.*"folderCover":true.*"syncPreview":false' || { echo "FAIL: settings round trip"; exit 1; }
+grep '"id":17,' <<<"$out" | grep -q '"about":{"version":"TorTunes' || { echo "FAIL: about info"; exit 1; }
 echo OK

@@ -22,6 +22,7 @@ struct ContentView: View {
                 case "albums": AlbumsView()
                 case "songs": SongsView()
                 case "artists", "genres": GroupsView()
+                case "settings": SettingsView()
                 case "favorites": FavoritesPage()
                 case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
                 case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
@@ -137,6 +138,7 @@ struct SidebarList: View {
                 }
                 Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
+            Section { Label("Settings", systemImage: "gearshape").tag("settings") }
         }
     }
 }
