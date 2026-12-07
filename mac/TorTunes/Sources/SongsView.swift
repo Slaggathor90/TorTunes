@@ -24,7 +24,8 @@ struct SongsView: View {
             Divider()
             List(selection: $selection) {
                 ForEach(0..<library.songTotal, id: \.self) { row in
-                    SongRow(song: library.songs[row], playing: library.songs[row].map { $0.id == library.player.track?.id } ?? false, animating: library.player.playing)
+                    SongRow(song: library.songs[row], playing: library.songs[row].map { $0.id == library.player.track?.id } ?? false, animating: library.player.playing,
+                            toggleHeart: { if let s = library.songs[row] { library.setFavorite(rowsIds(row), !s.favorite) } })
                         .onAppear { library.songRowAppeared(row) }
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playSongs(from: row) }
@@ -47,6 +48,9 @@ struct SongsView: View {
     }
 
     /// Opens the tag editor for the selected songs (or just this row when it is not part of the selection).
+    /// The hearts apply to the whole selection when the clicked row is part of it.
+    private func rowsIds(_ row: Int) -> [Int] { idsFor(row) }
+
     private func idsFor(_ row: Int) -> [Int] {
         let rows = selection.contains(row) ? selection.sorted() : [row]
         return rows.compactMap { library.songs[$0]?.id }
@@ -59,6 +63,7 @@ struct SongsView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
+            Color.clear.frame(width: 18, height: 1)
             column("Title", sort: "Title").frame(maxWidth: .infinity, alignment: .leading)
             column("Artist", sort: "").frame(maxWidth: .infinity, alignment: .leading)
             column("Album", sort: "Album").frame(maxWidth: .infinity, alignment: .leading)
@@ -90,9 +95,11 @@ struct SongsView: View {
         let song: Song?
         let playing: Bool
         var animating = false
+        var toggleHeart: () -> Void = {}
 
         var body: some View {
             HStack(spacing: 12) {
+                if let song { HeartButton(on: song.favorite, toggle: toggleHeart).frame(width: 18) } else { Color.clear.frame(width: 18) }
                 HStack(spacing: 6) {
                     if playing { PlayingBars(animating: animating) }
                     Text(song?.title ?? "").fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)

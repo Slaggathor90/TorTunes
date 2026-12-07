@@ -114,7 +114,7 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 *Written 2026-12-06 when the shared logic layer was finished. "Shared" = the logic is in `TorTunes.Shared`/Core/Sync/Playback, so the Mac interface only needs the screens. Tick a line when the Mac has it.*
 
 **Pages and navigation** (sidebar order and visibility is user-chosen: `SidebarLayout`, shared)
-- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs  *(Mac: Albums, Artists, Genres, Songs done; the other four pages not yet)*
+- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs  *(Mac: Albums, Artists, Genres, Songs, Recently Added, Recently Played, Most Played and Favorites (songs only) done)*
 - [ ] *(Mac: create, rename, delete, add, remove, duplicate prompt done; drag and reorder not yet)* Playlists (create, rename, delete, reorder songs; drop albums/artists/genres/songs on one; duplicate prompt: `PlaylistRules`)
 - [ ] Devices (one page per sync preset), Settings, Customize sidebar
 - [ ] Search box that filters the current page (`LibraryFilter`), sort and year-sort toggles
@@ -127,7 +127,7 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 
 **Library**
 - [x] Add/remove library folders (nested folders rejected), scan, live refresh after edits  *(Mac: add and scan done, remove not yet)*
-- [ ] Hearts for songs, albums and artists (`FavoritesService`); favorites come back from the card
+- [ ] *(Mac: hearts on songs done; albums and artists not yet)* Hearts for songs, albums and artists (`FavoritesService`); favorites come back from the card
 - [ ] Delete Album/Song with the "also move files to the trash" tick box and Undo (`DeleteOperations`; wording says Recycle Bin or Trash)
 - [ ] Restore kept-out songs in Settings
 

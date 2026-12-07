@@ -43,6 +43,12 @@ Rules
 | `playlist.songs` | `id` | songs in order |
 | `playlist.removeAt` | `id`, `row` | — |
 | `player.playPlaylist` | `id`, `row?`, `shuffle?` | — |
+| `favorites.set` | `ids` (song ids), `favorite` | — ; hearts live only in the database. Songs now carry `favorite` |
+| `favorites.songs` | `query?` | hearted songs |
+| `history.songs` | `kind` ("played" or "most"), `query?` | `[{song, plays}]` |
+| `library.recent` | `query?` | `[{title, albums}]`: Today / Yesterday / This Week / This Month / months |
+| `player.playIds` | `ids`, `row?` | plays these songs in this order |
+| `library.waveform` | `id` | `{levels}`: 120 bar heights 0–1 (shared rules; flat when unknown) |
 | `import.scan` | `paths` (files and folders) | — ; progress and the songs come as events. Replaces any earlier scan |
 | `import.plan` | options (below) | what Import would do: `{songs, bytes, root, converted, duplicates, alreadyInLibrary, example, needsFfmpeg, ffmpegFound, ffmpegProblem, hashing:{done,total,finished}}` |
 | `import.run` | options (below) | — ; progress and the result come as events |
@@ -64,6 +70,7 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 | `import.scanned` | `{songs, bytes, unreadable, formats, groups:[{name,count}], albums:[{key,title,artist,year,genre,songs:[{ref,title,trackNo,format}]}], error?}` |
 | `notice` | `{kind: "info"\|"error"\|"busy"\|"idle", message, title, canUndo}`: messages from shared operations (saving tags, undo) |
 | `playlists.changed` | `{}` |
+| `favorites.changed` | `{}` |
 | `import.hashing` | `{done, total}`: duplicate check, in the background |
 | `import.started`, `import.progress`, `import.status`, `import.finished` | `{total}`, `{done,total,current,remaining,bytesPerSecond}`, `{text}`, `{title,message,failures}` |
 | `player.error` | `{message}` playback problem to show |

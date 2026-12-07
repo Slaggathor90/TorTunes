@@ -57,7 +57,7 @@ public static class PlaylistMethods
         bridge.Add("playlist.songs", args =>
         {
             var tracks = TracksOf(library, Int(args, "id", 0));
-            return Task.FromResult<object?>(tracks.Select(t => new SongDto(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]))).ToList());
+            return Task.FromResult<object?>(tracks.Select(Dto).ToList());
         });
 
         // Takes out the song at this position (the same song can be in a playlist twice).

@@ -58,6 +58,16 @@ public static class PlayerMethods
             return null;
         }));
 
+        // Plays these songs (by id) in this order, from this row: for Favorites, Recently Played and Most Played.
+        bridge.Add("player.playIds", args => Do(p =>
+        {
+            var byId = library.AllTracks.ToDictionary(t => t.Id);
+            var tracks = args.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).Where(byId.ContainsKey).Select(i => byId[i]).ToList();
+            if (tracks.Count == 0) return null;
+            p.PlayTracks(tracks, Math.Clamp(Int(args, "row", 0), 0, tracks.Count - 1));
+            return null;
+        }));
+
         bridge.Add("player.playPlaylist", args => Do(p =>
         {
             var tracks = PlaylistMethods.TracksOf(library, Int(args, "id", 0));

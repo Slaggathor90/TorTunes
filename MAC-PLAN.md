@@ -148,3 +148,6 @@ Done on the Mac: Get Info (⌘I, right-click, toolbar) on selected songs and Edi
 
 ### Playlists (2026-12-07)
 Done on the Mac: Playlists section in the sidebar (New Playlist, rename, delete with confirmation), a playlist page (play, shuffle, double-click, remove), "Add to Playlist" in the song right-click menu (with New Playlist…) and the shared "already in this playlist" question. Checks: `mac/check-playlists.sh`, app check. Stored data is the shared `PlaylistRepository`, nothing new on disk. Not yet: drag songs in or reorder, add from album card, M3U8 import/export, "Add to Queue"/Up Next.
+
+### Hearts and the other Library pages (2026-12-07)
+Done on the Mac: hearts on songs (Songs page, lists), Favorites (songs), Recently Played, Most Played, Recently Added with date sections; the play queue follows tag edits and rescans; waveform seek bar and animated playing bars. Audit against the Windows startup found and fixed: queue refresh after library changes, ffmpeg download folder, number validation in the tag editor. Check: `mac/check-browse.sh`, app check. Not yet: hearts on albums and artists (and the Favorites page showing them), sort by heart in the Songs header.

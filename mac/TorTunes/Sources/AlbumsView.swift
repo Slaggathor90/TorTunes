@@ -2,8 +2,7 @@ import SwiftUI
 
 struct AlbumsView: View {
     @Environment(LibraryModel.self) private var library
-    @State private var openKey: String? // the album whose card is open under its row
-    private let spacing: CGFloat = 20, margin: CGFloat = 24, tile: CGFloat = 180
+    private let margin: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in
@@ -22,7 +21,7 @@ struct AlbumsView: View {
                                                description: Text("Choose a music folder with Add Folder."))
                             .padding(.top, 60)
                     } else {
-                        rows(width: geo.size.width - 2 * margin)
+                        AlbumGrid(albums: library.albums, width: geo.size.width - 2 * margin)
                     }
                 }
                 .padding(margin)
@@ -42,12 +41,29 @@ struct AlbumsView: View {
         } message: { Text(library.problem ?? "") }
     }
 
-    /// Tiles in rows that fill the width; the open album's card sits right under its row, full width.
-    private func rows(width: CGFloat) -> some View {
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Add"
+        panel.message = "Choose a folder with your music"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await library.addFolder(url) }
+    }
+}
+
+/// Tiles in rows that fill the width; the open album's card sits right under its row, full width.
+struct AlbumGrid: View {
+    let albums: [Album]
+    let width: CGFloat
+    @State private var openKey: String? // the album whose card is open under its row
+    private let spacing: CGFloat = 20, tile: CGFloat = 180
+
+    var body: some View {
         let columns = max(1, Int((width + spacing) / (tile + spacing)))
         let size = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
-        let chunks = stride(from: 0, to: library.albums.count, by: columns).map { Array(library.albums[$0..<min($0 + columns, library.albums.count)]) }
-        return LazyVStack(alignment: .leading, spacing: 24) {
+        let chunks = stride(from: 0, to: albums.count, by: columns).map { Array(albums[$0..<min($0 + columns, albums.count)]) }
+        LazyVStack(alignment: .leading, spacing: 24) {
             ForEach(chunks, id: \.first?.key) { row in
                 HStack(alignment: .top, spacing: spacing) {
                     ForEach(row) { album in
@@ -62,16 +78,6 @@ struct AlbumsView: View {
                 }
             }
         }
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = "Add"
-        panel.message = "Choose a folder with your music"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await library.addFolder(url) }
     }
 }
 

@@ -35,6 +35,10 @@ struct ContentView: View {
                 case "albums": AlbumsView()
                 case "songs": SongsView()
                 case "artists", "genres": GroupsView()
+                case "favorites": SongListPage(title: "Favorites", empty: "Click the heart next to a song to add it here.")
+                case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
+                case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
+                case "recent": RecentView()
                 default:
                     if let p = library.currentPlaylist { PlaylistView(playlist: p) } else { PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "") }
                 }

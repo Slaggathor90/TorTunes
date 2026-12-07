@@ -9,7 +9,10 @@ namespace TorTunes.MacHost;
 public static class LibraryMethods
 {
     public sealed record AlbumDto(string Key, string Title, string Artist, int Year, int Songs, long DurationMs, bool HasCover);
-    public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format);
+    public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format, bool Favorite);
+    /// <summary>Whether a song is hearted; set once the favorites service exists.</summary>
+    public static Func<Track, bool> IsFavorite { get; set; } = _ => false;
+    public static SongDto Dto(Track t) => new(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]), IsFavorite(t));
     public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs);
     public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
     public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint);
@@ -71,7 +74,7 @@ public static class LibraryMethods
             var offset = Math.Clamp(Int(args, "offset", 0), 0, all.Count);
             var limit = Math.Clamp(Int(args, "limit", 100), 1, 500);
             var page = all.Skip(offset).Take(limit)
-                .Select(t => new SongDto(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t])))
+                .Select(Dto)
                 .ToList();
             return Task.FromResult<object?>(new Page<SongDto>(all.Count, offset, page));
         });
@@ -182,8 +185,7 @@ public static class LibraryMethods
             {
                 if (_key is not { } k || !ReferenceEquals(k.Source, tracks) || k.Query != query || k.Sort != sort || k.Desc != descending)
                 {
-                    // ponytail: hearts aren't wired up yet, so the Favorite sort isn't offered; pass the real check when FavoritesService is.
-                    _list = PageRules.SortSongs(LibraryFilter.Apply(tracks, query), sort, descending, _ => false);
+                    _list = PageRules.SortSongs(LibraryFilter.Apply(tracks, query), sort, descending, IsFavorite);
                     _key = (tracks, query, sort, descending);
                 }
                 return _list;

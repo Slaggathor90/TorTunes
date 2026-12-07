@@ -32,6 +32,7 @@ struct Song: Decodable, Identifiable, Sendable, Hashable {
     let durationMs: Int
     let trackNo: Int
     let format: String
+    let favorite: Bool
 }
 
 struct AlbumSong: Decodable, Identifiable, Sendable, Hashable {
@@ -113,6 +114,9 @@ final class LibraryModel {
     private(set) var scanning = false
     private(set) var sidebar: [SidebarItem] = []
     var playlists: [PlaylistRow] = []
+    var pageSongs: [Song] = []
+    var pagePlays: [Int] = []
+    var recentSections: [RecentSection] = []
     var playlistSongs: [Song] = []
     var duplicateQuestion: DuplicateQuestion?
     var newPlaylist: NewPlaylistRequest?
@@ -177,6 +181,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
+        case "favorites.changed": Task { await reloadSongs(); await loadBrowsePage() }
         case "player.state":
             if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }
         case "player.error":
@@ -212,6 +217,7 @@ final class LibraryModel {
                 } else { groups = [] }
             } catch { problem = error.localizedDescription }
             await reloadSongs()
+            await loadBrowsePage()
         } while reloadAgain
     }
 
@@ -376,6 +382,24 @@ final class LibraryModel {
             print("playlist: page \(page), \(playlistSongs.count) songs, asked '\(asked)', playing \(player.playing)")
             if let made { await deletePlaylist(made.id) }
             print("playlists after delete: \(playlists.count), page \(page)")
+        }
+        // Hearts and the pages built on them.
+        if let id = songs[0]?.id {
+            setFavorite([id], true)
+            try? await Task.sleep(for: .milliseconds(800))
+            let hearted = songs[0]?.favorite ?? false
+            page = "favorites"
+            try? await Task.sleep(for: .milliseconds(800))
+            let favoriteCount = pageSongs.count
+            page = "recent"
+            try? await Task.sleep(for: .milliseconds(800))
+            let sections = recentSections.map(\.title).joined(separator: ",")
+            setFavorite([id], false)
+            try? await Task.sleep(for: .milliseconds(500))
+            page = "played"
+            try? await Task.sleep(for: .milliseconds(800))
+            print("hearts: song 0 hearted \(hearted), favorites page \(favoriteCount), recent sections '\(sections)', played page \(pageSongs.count) songs")
+            page = "albums"
         }
         page = "artists"
         try? await Task.sleep(for: .milliseconds(800))

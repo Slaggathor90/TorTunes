@@ -31,6 +31,11 @@ catch (Exception ex) { playerProblem = $"Playback isn't available: {ex.Message}"
 using var playerDisposer = player;
 // Songs in the play queue follow tag edits and rescans (as on Windows).
 if (player != null) library.Changed += (_, _) => player.RefreshTracks(library.AllTracks);
+var favorites = new FavoritesService(ui, library.Db);
+LibraryMethods.IsFavorite = favorites.IsFavorite;
+favorites.Changed += (_, _) => { library.RequestHomeSync(); bridge.Emit("favorites.changed", new { }); };
+library.HomeChanged += (_, _) => { favorites.Reload(); library.Playlists.RaiseChanged(); }; // hearts and playlists from the library disk
+BrowseMethods.Register(bridge, library, favorites, albums);
 PlaylistMethods.Register(bridge, library);
 WaveformMethods.Register(bridge, library);
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
