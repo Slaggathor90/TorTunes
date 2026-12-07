@@ -94,3 +94,6 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 
 ### Playlist extras (2026-12-07)
 - `playlist.move {id, from, to}`: moves one row. `playlist.export {id, path}` → `{songs}` (M3U8, paths relative to the file). `playlist.import {path}` → `{id, name, songs, missing, total}` (matches by path, then by "folder/file" tail).
+
+### Cover search (2026-12-07)
+- `cover.search {artist, album}` → `{covers:[{releaseId, releaseGroupId?, title, info, order, thumb(base64)}], message}`; `cover.apply {ids, releaseId, groupId?, folderCover?}` writes only the artwork. Network only when called (MusicBrainz / Cover Art Archive, generic user agent).

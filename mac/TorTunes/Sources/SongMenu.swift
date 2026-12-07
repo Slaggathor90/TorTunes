@@ -55,6 +55,7 @@ struct SongMenuItems: View {
         Button("Add to Queue") { library.addToQueue(ids) }
         Divider()
         Button(many ? "Edit Tags (\(ids.count) songs)…" : "Edit Tags…") { Task { await library.tagEditor.open(ids: ids) } }
+        Button("Find Cover Art…") { library.findCoverArt(ids) }
         if featured > 0 {
             Button(featured == 1 ? "Move Featured Artist to Title" : "Move Featured Artists to Title (\(featured) songs)") { library.moveFeatured(ids) }
         }

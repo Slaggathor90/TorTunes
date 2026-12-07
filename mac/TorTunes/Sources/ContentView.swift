@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var deleting: PlaylistRow?
     @State private var newName = ""
     @FocusState private var searching: Bool
+    @State private var fullScreen = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -59,11 +60,16 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.8), value: library.playingTint?.dark)
             .ignoresSafeArea()
         }
+        // Full screen with the big cover view open: the toolbar goes away so the cover gets the whole screen (Windows: maximized).
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullScreen = false }
+        .toolbar(fullScreen && library.showNowPlaying ? .hidden : .automatic, for: .windowToolbar)
         .tint(Color.amberFill) // the app's accent is amber (DESIGN.md), not the system blue
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
         .sheet(item: $library.deleteRequest) { DeleteSheet(request: $0) }
+        .sheet(item: $library.coverSearch) { CoverSearchSheet(request: $0) }
         .overlay { if library.showNowPlaying, library.player.track != nil { NowPlayingView().transition(.opacity) } }
         .overlay(alignment: .bottom) { NoticeBar() }
         .alert("New Playlist", isPresented: Binding(get: { library.newPlaylist != nil }, set: { if !$0 { library.newPlaylist = nil } })) {

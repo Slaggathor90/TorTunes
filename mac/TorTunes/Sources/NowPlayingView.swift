@@ -16,8 +16,11 @@ struct NowPlayingView: View {
                 tint.ignoresSafeArea()
                 VStack(spacing: 0) {
                     HStack {
-                        Button { library.showNowPlaying = false } label: { Image(systemName: "chevron.down").frame(width: 32, height: 32) }.buttonStyle(.plain).help("Close")
+                        Button { library.showNowPlaying = false } label: { Image(systemName: "chevron.down").frame(width: 32, height: 32) }.buttonStyle(.plain).help("Close (Esc)")
                         Spacer()
+                        Image(systemName: "speaker.fill").foregroundStyle(.secondary).font(.caption)
+                        Slider(value: Binding(get: { player.volume }, set: { library.setVolume($0) }), in: 0...1).tint(Color.amberFill).frame(width: 120)
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).font(.caption)
                     }.padding(.horizontal, 20).padding(.top, 14)
                     GeometryReader { geo in
                         let size = max(160, min(geo.size.height - 40, geo.size.width - 420, 760))
