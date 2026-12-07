@@ -1,4 +1,6 @@
 using System.Text.Json;
+using TorTunes.Core;
+using TorTunes.Core.Library;
 using TorTunes.Core.Models;
 using TorTunes.Shared;
 using static TorTunes.MacHost.LibraryMethods;
@@ -58,6 +60,45 @@ public static class PlaylistMethods
         {
             var tracks = TracksOf(library, Int(args, "id", 0));
             return Task.FromResult<object?>(tracks.Select(Dto).ToList());
+        });
+
+        // Reorder: move the song at row "from" to row "to".
+        bridge.Add("playlist.move", args =>
+        {
+            var id = Int(args, "id", 0);
+            var ids = repo.GetTrackIds(id).ToList();
+            int from = (int)Int(args, "from", -1), to = (int)Int(args, "to", -1);
+            if (from < 0 || from >= ids.Count || to < 0 || to >= ids.Count) throw new ArgumentException("No such row.");
+            var moved = ids[from]; ids.RemoveAt(from); ids.Insert(to, moved);
+            repo.SetItems(id, ids);
+            return Task.FromResult<object?>(null);
+        });
+
+        // M3U8 export (paths relative to the file) and import (songs matched by path, then by "folder/file name"; the rest are counted).
+        bridge.Add("playlist.export", args =>
+        {
+            var id = Int(args, "id", 0);
+            var tracks = TracksOf(library, id);
+            M3u8.Save(Str(args, "path"), tracks.Select(t => (t.Path, (Track?)t)), relative: true);
+            return Task.FromResult<object?>(new { songs = tracks.Count });
+        });
+        bridge.Add("playlist.import", args =>
+        {
+            var file = Str(args, "path");
+            var entries = M3u8.Load(file);
+            static string Tail(string path) => string.Join('/', path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
+            var byKey = library.AllTracks.GroupBy(t => PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
+            var byTail = library.AllTracks.GroupBy(t => Tail(t.Path)).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var found = new List<Track>(); var missing = 0;
+            foreach (var e in entries)
+            {
+                Track? t = null;
+                try { byKey.TryGetValue(PathUtil.Key(e.Path), out t); } catch (ArgumentException) { }
+                if (t == null) byTail.TryGetValue(Tail(e.Path), out t);
+                if (t != null) found.Add(t); else missing++;
+            }
+            var p = repo.Create(Path.GetFileNameWithoutExtension(file), found.Select(t => t.Id));
+            return Task.FromResult<object?>(new { id = p.Id, name = p.Name, songs = found.Count, missing, total = entries.Count });
         });
 
         // Takes out the song at this position (the same song can be in a playlist twice).

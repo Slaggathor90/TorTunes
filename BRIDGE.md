@@ -91,3 +91,6 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 
 - `dotnet test tests/TorTunes.MacHost.Tests` (the line protocol).
 - `mac/check-host.sh` (starts the real helper on a throwaway library and asks for albums).
+
+### Playlist extras (2026-12-07)
+- `playlist.move {id, from, to}`: moves one row. `playlist.export {id, path}` → `{songs}` (M3U8, paths relative to the file). `playlist.import {path}` → `{id, name, songs, missing, total}` (matches by path, then by "folder/file" tail).

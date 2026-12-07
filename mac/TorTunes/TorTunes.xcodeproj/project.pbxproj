@@ -27,6 +27,7 @@
 		EDF48143B053D650E72CD846 /* AlbumsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65797C3F5D84809DDFDE194 /* AlbumsView.swift */; };
 		EF9B58A258A76D5F010A38C5 /* HostConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63272EEB758F70FF61D2B38E /* HostConnection.swift */; };
 		F2EF3B3D45CC700E4AF0468B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AEEE85B2015EB9D96FFD267 /* ContentView.swift */; };
+		F34065DF8BD08F5EBEF04EE8 /* RecordPlayButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E37EFE0995E88FBF99BA649C /* RecordPlayButton.swift */; };
 		FA98F631FA700D07D574501F /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D09D958B3BD176CEC75335 /* Snapshot.swift */; };
 /* End PBXBuildFile section */
 
@@ -51,6 +52,7 @@
 		B6B7CCD07F65D25B40E8889F /* Queue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Queue.swift; sourceTree = "<group>"; };
 		C3324081518D852BFEBB27A1 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		E1099DEBBB12D802A190444A /* SongsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongsView.swift; sourceTree = "<group>"; };
+		E37EFE0995E88FBF99BA649C /* RecordPlayButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordPlayButton.swift; sourceTree = "<group>"; };
 		F5D09D958B3BD176CEC75335 /* Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
 		FC3769349DFF23125B013E54 /* Devices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Devices.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -90,6 +92,7 @@
 				97F7C5F64230E1516DA5A3E3 /* PlayerWidgets.swift */,
 				1870EA09377B026CB1D83303 /* Playlists.swift */,
 				B6B7CCD07F65D25B40E8889F /* Queue.swift */,
+				E37EFE0995E88FBF99BA649C /* RecordPlayButton.swift */,
 				760991169E48D99F66C0A9C5 /* SettingsView.swift */,
 				F5D09D958B3BD176CEC75335 /* Snapshot.swift */,
 				8DACA1D4D3EBDC184A96C333 /* SongMenu.swift */,
@@ -197,6 +200,7 @@
 				90160B690C8866D39FD86A31 /* PlayerWidgets.swift in Sources */,
 				0572768F285F835241AB6A38 /* Playlists.swift in Sources */,
 				C2498547F287C40D21B5535E /* Queue.swift in Sources */,
+				F34065DF8BD08F5EBEF04EE8 /* RecordPlayButton.swift in Sources */,
 				DEFA24A53BDCBBE775229F81 /* SettingsView.swift in Sources */,
 				FA98F631FA700D07D574501F /* Snapshot.swift in Sources */,
 				17FFB91076A581F522B02D7C /* SongMenu.swift in Sources */,

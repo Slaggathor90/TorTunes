@@ -26,12 +26,7 @@ struct PlayerBar: View {
                 HStack(spacing: 18) {
                     toggle("shuffle", on: player.shuffle) { library.toggleShuffle() }
                     Button("Previous", systemImage: "backward.fill") { library.previous() }
-                    Button(player.playing ? "Pause" : "Play", systemImage: player.playing ? "pause.fill" : "play.fill") { library.playPause() }
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(Color.onAmber)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color.amberFill))
-                        .keyboardShortcut(.space, modifiers: [])
+                    RecordPlayButton(playing: player.playing, size: 40) { library.playPause() }.keyboardShortcut(.space, modifiers: [])
                     Button("Next", systemImage: "forward.fill") { library.next() }
                     toggle(player.repeat_ == "one" ? "repeat.1" : "repeat", on: player.repeat_ != "off") { library.cycleRepeat() }
                 }

@@ -10,6 +10,8 @@ struct DeviceRow: Decodable, Identifiable, Sendable, Hashable {
     var tag: String { "device:" + id }
 }
 
+struct CreatedDevice: Decodable, Sendable { let id: String }
+
 struct PlanSummary: Decodable, Sendable {
     let connected: Bool
     let changes: Bool?
@@ -30,6 +32,19 @@ struct VolumeRow: Decodable, Identifiable, Sendable, Hashable {
 
 extension LibraryModel {
     func loadDevices() async { devices = (try? await host.call("devices.list", as: [DeviceRow].self)) ?? [] }
+    /// "Add sync preset…": pick a folder or a disk to sync to. Nothing is written there until a sync is started (and sync is not built yet).
+    func addDevice() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        panel.message = "Choose the card or folder this preset syncs to"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let made = try await host.call("devices.create", ["name": url.lastPathComponent, "folder": url.path, "all": true], as: CreatedDevice.self)
+                await loadDevices(); page = "device:" + made.id
+            } catch { problem = error.localizedDescription }
+        }
+    }
     var currentDevice: DeviceRow? { devices.first { $0.tag == page } }
 }
 

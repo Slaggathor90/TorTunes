@@ -7,6 +7,8 @@ struct ContentView: View {
     @State private var renameText = ""
     @State private var deleting: PlaylistRow?
     @State private var newName = ""
+    @FocusState private var searching: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         @Bindable var library = library
@@ -21,7 +23,6 @@ struct ContentView: View {
                         ImportCard()
                     }
                     .frame(width: 220)
-                    .background(Color(nsColor: .windowBackgroundColor))
                     Divider()
                 }
                 Group {
@@ -40,13 +41,24 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .searchable(text: $library.searchText, placement: .toolbar, prompt: "Search")
             }
             .frame(maxHeight: .infinity)
             Divider()
             PlayerBar()
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background {
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                if let t = library.playingTint {
+                    let c = scheme == .dark ? t.dark : t.light
+                    if c.count == 3 {
+                        LinearGradient(colors: [Color(red: Double(c[0]) / 255, green: Double(c[1]) / 255, blue: Double(c[2]) / 255).opacity(scheme == .dark ? 0.9 : 0.5), .clear], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+            }
+            .animation(.easeInOut(duration: 0.8), value: library.playingTint?.dark)
+            .ignoresSafeArea()
+        }
         .tint(Color.amberFill) // the app's accent is amber (DESIGN.md), not the system blue
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
@@ -77,6 +89,18 @@ struct ContentView: View {
                 Button("Sidebar", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.2)) { library.showSidebar.toggle() } }
                     .keyboardShortcut("s", modifiers: [.command, .control]).help("Show or hide the sidebar")
             }
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 6) {
+                    TextField("Search (⌘F)", text: $library.searchText).textFieldStyle(.plain).focused($searching)
+                        .onSubmit { }
+                    if library.searchText.isEmpty { Image(systemName: "magnifyingglass").foregroundStyle(.secondary) }
+                    else { Button("Clear", systemImage: "xmark.circle.fill") { library.searchText = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5).frame(width: 340)
+                .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.6)))
+                .background(Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0))
+            }
+            ToolbarItem { Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
         }
     }
@@ -135,22 +159,30 @@ private struct GroupsView: View {
     }
 }
 
-/// The sidebar: Library pages, then Playlists.
+/// The sidebar: Library pages, Playlists and Devices; each heading folds, like Windows.
 struct SidebarList: View {
     @Environment(LibraryModel.self) private var library
     @Binding var renaming: PlaylistRow?
     @Binding var renameText: String
     @Binding var deleting: PlaylistRow?
+    @AppStorage("sidebar.library") private var libraryOpen = true
+    @AppStorage("sidebar.playlists") private var playlistsOpen = true
+    @AppStorage("sidebar.devices") private var devicesOpen = true
+
+    private func heading(_ title: String, @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
+        HStack(spacing: 6) { Text(title); Spacer(); trailing() }
+    }
+    private func plus(_ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: "plus") }.buttonStyle(.plain).help(help)
+    }
 
     var body: some View {
         @Bindable var library = library
         List(selection: $library.page) {
-            Section {
+            Section(isExpanded: $libraryOpen) {
                 ForEach(library.sidebar) { item in Label(item.title, systemImage: ContentView.symbol(for: item.tag)).tag(item.tag) }
-            } header: {
-                HStack { Text("Library"); Spacer(); Button { library.chooseFolder() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help("Add a library folder") }
-            }
-            Section("Playlists") {
+            } header: { heading("Library") { plus("Add a library folder") { library.chooseFolder() } } }
+            Section(isExpanded: $playlistsOpen) {
                 ForEach(library.playlists) { p in
                     Label(p.name, systemImage: "music.note.list").tag(p.tag)
                         .dropDestination(for: String.self) { items, _ in
@@ -160,21 +192,25 @@ struct SidebarList: View {
                         .contextMenu {
                             Button("Play") { library.playPlaylist(p.id) }
                             Button("Rename…") { renaming = p; renameText = p.name }
+                            Button("Export as M3U8…") { library.exportPlaylist(p) }
                             Button("Delete", role: .destructive) { deleting = p }
                         }
                 }
-                Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
-                    .dropDestination(for: String.self) { items, _ in
-                        Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { library.newPlaylist = NewPlaylistRequest(ids: ids) } }
-                        return true
-                    }
-            }
-            if !library.devices.isEmpty {
-                Section("Devices") {
-                    ForEach(library.devices) { d in
-                        Label { Text(d.name) } icon: { Image(systemName: "sdcard").foregroundStyle(d.connected ? Color.amberFill : .secondary) }
-                            .tag(d.tag).help(d.connected ? "Connected" : d.chosen ? "Not connected" : d.where)
-                    }
+                Button { library.importPlaylist() } label: { Label("Import .m3u8…", systemImage: "square.and.arrow.down.on.square") }.buttonStyle(.plain).foregroundStyle(.secondary)
+            } header: { heading("Playlists") { plus("New playlist") { library.newPlaylist = NewPlaylistRequest(ids: []) } } }
+                .dropDestination(for: String.self) { items, _ in
+                    Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { library.newPlaylist = NewPlaylistRequest(ids: ids) } }
+                    return true
+                }
+            Section(isExpanded: $devicesOpen) {
+                ForEach(library.devices) { d in
+                    Label { Text(d.name) } icon: { Image(systemName: "sdcard").foregroundStyle(d.connected ? Color.amberFill : .secondary) }
+                        .tag(d.tag).help(d.connected ? "Connected" : d.chosen ? "Not connected" : d.where)
+                }
+                Button { library.addDevice() } label: { Label("Add sync preset…", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
+            } header: {
+                heading("Devices") {
+                    Button { Task { await library.loadDevices() } } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("Check which devices are connected")
                 }
             }
             Section { Label("Settings", systemImage: "gearshape").tag("settings") }

@@ -65,8 +65,7 @@ struct NowPlayingView: View {
             HStack(spacing: 28) {
                 Button("Shuffle", systemImage: "shuffle") { library.toggleShuffle() }.foregroundStyle(player.shuffle ? Color.amberFill : .secondary)
                 Button("Previous", systemImage: "backward.fill") { library.previous() }
-                Button(player.playing ? "Pause" : "Play", systemImage: player.playing ? "pause.fill" : "play.fill") { library.playPause() }
-                    .foregroundStyle(Color.onAmber).frame(width: 60, height: 60).background(Circle().fill(Color.amberFill)).font(.title2)
+                RecordPlayButton(playing: player.playing, size: 60) { library.playPause() }
                 Button("Next", systemImage: "forward.fill") { library.next() }
                 Button("Repeat", systemImage: player.repeat_ == "one" ? "repeat.1" : "repeat") { library.cycleRepeat() }.foregroundStyle(player.repeat_ != "off" ? Color.amberFill : .secondary)
                 Spacer()

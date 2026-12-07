@@ -161,6 +161,8 @@ final class LibraryModel {
     private(set) var songDescending = false
     private(set) var player = PlayerState.idle
     private(set) var nowPlayingCover: NSImage?
+    /// The playing album's cover colours: the whole window takes them, like Windows.
+    private(set) var playingTint: Tint?
     /// The playing song's waveform for the seek bar (flat until it arrives).
     private(set) var waveform: [Float] = Array(repeating: 0.3, count: 120)
     private var waveformTrack: Int?
@@ -261,8 +263,10 @@ final class LibraryModel {
         let key = state.track?.albumKey
         guard key != coverKeyShown else { return }
         coverKeyShown = key
-        guard let key else { nowPlayingCover = nil; return }
+        guard let key else { nowPlayingCover = nil; playingTint = nil; return }
         Task {
+            let tint = await albumDetail(key)?.tint
+            if coverKeyShown == key { playingTint = tint }
             let image = await cover(forAlbumKey: key, size: 96)
             if coverKeyShown == key { nowPlayingCover = image }
         }

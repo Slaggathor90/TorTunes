@@ -25,6 +25,16 @@ out="$(
       sleep 0.4
       echo '{"id":8,"method":"playlist.list","params":{}}'
       sleep 0.4
+      echo '{"id":11,"method":"playlist.songs","params":{"id":1}}'
+      sleep 0.4
+      echo '{"id":12,"method":"playlist.move","params":{"id":1,"from":0,"to":1}}'
+      sleep 0.4
+      echo '{"id":13,"method":"playlist.songs","params":{"id":1}}'
+      sleep 0.4
+      echo "{\"id\":14,\"method\":\"playlist.export\",\"params\":{\"id\":1,\"path\":\"$work/mix.m3u8\"}}"
+      sleep 0.4
+      echo "{\"id\":15,\"method\":\"playlist.import\",\"params\":{\"path\":\"$work/mix.m3u8\"}}"
+      sleep 0.4
       echo '{"id":9,"method":"playlist.delete","params":{"id":1}}'
       sleep 0.4
       echo '{"id":10,"method":"playlist.list","params":{}}'
@@ -37,5 +47,9 @@ grep -q '"id":3,"result":{"added":1,"duplicates":1' <<<"$out" || { echo "FAIL: d
 grep -q '"id":4,"result":{"added":1' <<<"$out" || { echo "FAIL: allow duplicates"; exit 1; }
 [ "$(grep '"id":5,' <<<"$out" | grep -o '"title"' | wc -l | tr -d " ")" = 3 ] || { echo "FAIL: 3 rows expected"; exit 1; }
 grep '"id":8,' <<<"$out" | grep -q '"name":"Better Mix","count":2' || { echo "FAIL: rename/remove"; exit 1; }
-grep -q '"id":10,"result":\[\]' <<<"$out" || { echo "FAIL: delete"; exit 1; }
+grep -q '"id":10,"result":\[' <<<"$out" || { echo "FAIL: list after delete"; exit 1; }
+first() { grep "\"id\":$1," <<<"$out" | grep -o '"title":"[^"]*"' | head -1; }
+[ "$(first 11)" != "$(first 13)" ] || { echo "FAIL: move did not reorder"; exit 1; }
+grep -q '"id":14,"result":{"songs":2' <<<"$out" || { echo "FAIL: export"; exit 1; }
+grep -q '"id":15,"result":{.*"songs":2,"missing":0' <<<"$out" || { echo "FAIL: import"; exit 1; }
 echo OK
