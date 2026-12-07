@@ -108,7 +108,9 @@ struct ContentView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.6)))
                 .background(Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0))
             }
-            ToolbarItem { Text(library.statusText.isEmpty ? " " : library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(minWidth: 40, minHeight: 20) }
+            .noGlass() // no system capsule around my own search box
+            ToolbarItem { Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 6) }
+                .noGlass()
             ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
         }
     }
@@ -173,9 +175,6 @@ struct SidebarList: View {
     @Binding var renaming: PlaylistRow?
     @Binding var renameText: String
     @Binding var deleting: PlaylistRow?
-    @AppStorage("sidebar.library") private var libraryOpen = true
-    @AppStorage("sidebar.playlists") private var playlistsOpen = true
-    @AppStorage("sidebar.devices") private var devicesOpen = true
 
     private func heading(_ title: String, @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 6) { Text(title); Spacer(); trailing() }
@@ -187,10 +186,10 @@ struct SidebarList: View {
     var body: some View {
         @Bindable var library = library
         List(selection: $library.page) {
-            Section(isExpanded: $libraryOpen) {
+            Section {
                 ForEach(library.sidebar) { item in Label(item.title, systemImage: ContentView.symbol(for: item.tag)).tag(item.tag) }
-            } header: { heading("Library") { plus("Add a library folder") { library.chooseFolder() } } }
-            Section(isExpanded: $playlistsOpen) {
+            } header: { heading("Library") { plus("Import to Library…") { library.importer.begin() } } }
+            Section {
                 ForEach(library.playlists) { p in
                     Label(p.name, systemImage: "music.note.list").tag(p.tag)
                         .dropDestination(for: String.self) { items, _ in
@@ -210,7 +209,7 @@ struct SidebarList: View {
                     Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { library.newPlaylist = NewPlaylistRequest(ids: ids) } }
                     return true
                 }
-            Section(isExpanded: $devicesOpen) {
+            Section {
                 ForEach(library.devices) { d in
                     Label { Text(d.name) } icon: { Image(systemName: "sdcard").foregroundStyle(d.connected ? Color.amberFill : .secondary) }
                         .tag(d.tag).help(d.connected ? "Connected" : d.chosen ? "Not connected" : d.where)
@@ -225,5 +224,13 @@ struct SidebarList: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+    }
+}
+
+extension ToolbarContent {
+    /// macOS 26 draws a glass capsule around each toolbar item; this one item goes without it (older systems have none).
+    @ToolbarContentBuilder func noGlass() -> some ToolbarContent {
+        if #available(macOS 26.0, *) { self.sharedBackgroundVisibility(.hidden) } else { self }
     }
 }
