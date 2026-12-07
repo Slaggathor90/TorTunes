@@ -14,6 +14,9 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TORTUNES_DB")))
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TorTunes", "library.db")); // ~/Library/Application Support
 
 Volumes.Locator = new MacVolumeLocator();
+// Where "Get ffmpeg" puts the app's own copy (the same place Windows uses under its data folder).
+TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TorTunes", "ffmpeg");
 
 var bridge = new Bridge(Console.In, bridgeOut);
 var ui = new HostDispatcher();
@@ -26,6 +29,8 @@ string? playerProblem = null;
 try { player = new PlayerService(ui, library, TorTunes.Playback.OutputMode.Shared); }
 catch (Exception ex) { playerProblem = $"Playback isn't available: {ex.Message}"; Console.Error.WriteLine(ex); }
 using var playerDisposer = player;
+// Songs in the play queue follow tag edits and rescans (as on Windows).
+if (player != null) library.Changed += (_, _) => player.RefreshTracks(library.AllTracks);
 PlaylistMethods.Register(bridge, library);
 WaveformMethods.Register(bridge, library);
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);

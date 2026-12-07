@@ -64,7 +64,9 @@ public static class TagMethods
     public static TagChanges ReadChanges(JsonElement e)
     {
         string? S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        int? I(string n) => S(n) is { } s ? (int.TryParse(s, out var i) ? Math.Max(0, i) : 0) : null;
+        int? I(string n) => S(n) is not { } s ? null
+            : s.Trim().Length == 0 ? 0 // empty clears the number
+            : int.TryParse(s, out var i) && i >= 0 ? i : throw new ArgumentException($"\"{s}\" is not a number for {n}.");
         return new TagChanges
         {
             Title = S("title"), Artist = S("artist"), AlbumArtist = S("albumArtist"), Album = S("album"), Year = I("year"), Genre = S("genre"),

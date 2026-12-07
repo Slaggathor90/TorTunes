@@ -114,27 +114,27 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 *Written 2026-12-06 when the shared logic layer was finished. "Shared" = the logic is in `TorTunes.Shared`/Core/Sync/Playback, so the Mac interface only needs the screens. Tick a line when the Mac has it.*
 
 **Pages and navigation** (sidebar order and visibility is user-chosen: `SidebarLayout`, shared)
-- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs
-- [ ] Playlists (create, rename, delete, reorder songs; drop albums/artists/genres/songs on one; duplicate prompt: `PlaylistRules`)
+- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs  *(Mac: Albums, Artists, Genres, Songs done; the other four pages not yet)*
+- [ ] *(Mac: create, rename, delete, add, remove, duplicate prompt done; drag and reorder not yet)* Playlists (create, rename, delete, reorder songs; drop albums/artists/genres/songs on one; duplicate prompt: `PlaylistRules`)
 - [ ] Devices (one page per sync preset), Settings, Customize sidebar
 - [ ] Search box that filters the current page (`LibraryFilter`), sort and year-sort toggles
 
 **Playback** (engine shared: `PlayerService`, queue, gapless)
-- [ ] Player bar: play/pause, next/previous, seek with waveform, volume, shuffle/repeat, now-playing cover
+- [x] Player bar: play/pause, next/previous, seek with waveform, volume, shuffle/repeat, now-playing cover  *(Mac, 2026-12-07; the Mac also shows three animated bars next to the playing song in song lists, Windows may want the same)*
 - [ ] Big now-playing cover view; "go to where it was played from" (`PlaySources`)
 - [ ] Media keys and system Now Playing
 - [ ] Output device choice; Windows-only: exclusive mode (WASAPI)
 
 **Library**
-- [ ] Add/remove library folders (nested folders rejected), scan, live refresh after edits
+- [x] Add/remove library folders (nested folders rejected), scan, live refresh after edits  *(Mac: add and scan done, remove not yet)*
 - [ ] Hearts for songs, albums and artists (`FavoritesService`); favorites come back from the card
 - [ ] Delete Album/Song with the "also move files to the trash" tick box and Undo (`DeleteOperations`; wording says Recycle Bin or Trash)
 - [ ] Restore kept-out songs in Settings
 
 **Tags**
-- [ ] Tag editor (songs), Edit Artist Tags, Edit Album Tags (`TagOperations`: save, Undo, featured artists to title)
+- [ ] *(Mac: songs and whole albums done; artist editor, featured artists not yet)* Tag editor (songs), Edit Artist Tags, Edit Album Tags (`TagOperations`: save, Undo, featured artists to title)
 - [ ] Look Up Online, Find Cover Art, cover resize settings
-- [ ] Import to Library (copy/move with tags, optionally move originals to the trash)
+- [x] Import to Library (copy/move with tags, optionally move originals to the trash)  *(Mac, 2026-12-07; per-song tags and Look Up Online not in the sheet yet)*
 
 **Sync**
 - [ ] Presets (what to include, conversion limits), preview dialog, progress, stop

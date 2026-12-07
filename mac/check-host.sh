@@ -26,7 +26,7 @@ out="$(
       echo '{"id":13,"method":"library.album","params":{"albumKey":"AURORA\u001fSNOW"}}'
       echo '{"id":8,"method":"player.volume","params":{"value":0}}' # no beep while checking
       echo '{"id":9,"method":"player.playSongs","params":{"sort":"Title","row":2}}'
-      sleep 0.4 # the test songs are only a second long
+      sleep 0.6 # the test songs are only a second long
       echo '{"id":10,"method":"player.state"}'
       echo '{"id":11,"method":"player.playPause"}'
       sleep 0.3

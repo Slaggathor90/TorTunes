@@ -55,6 +55,11 @@ final class TagEditorModel {
 
     var hasChanges: Bool { !changes.isEmpty || coverPath != nil }
 
+    /// The first number field that holds something that is not a whole number (Windows checks this before saving too).
+    var invalidField: String? {
+        Self.fieldNames.first { $0.number && !(text[$0.key] ?? "").isEmpty && Int(text[$0.key] ?? "") == nil }?.label
+    }
+
     func chooseCover() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -98,11 +103,12 @@ struct TagEditorSheet: View {
                 }
             }
             .formStyle(.grouped)
+            if let bad = model.invalidField { Text("\(bad) must be a number.").font(.caption).foregroundStyle(.red) }
             Text("Changes are written into your music files. Undo is offered right after saving.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Cancel", role: .cancel) { model.showing = false }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") { Task { await model.save() } }.keyboardShortcut(.defaultAction).disabled(!model.hasChanges)
+                Button("Save") { Task { await model.save() } }.keyboardShortcut(.defaultAction).disabled(!model.hasChanges || model.invalidField != nil)
             }
         }
         .padding(20)
