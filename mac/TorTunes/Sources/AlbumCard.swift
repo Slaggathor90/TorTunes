@@ -46,6 +46,8 @@ struct AlbumCard: View {
             Button { library.playAlbum(album) } label: { Label("Play", systemImage: "play.fill") }
                 .buttonStyle(.borderedProminent).tint(Color.amberFill).foregroundStyle(Color.onAmber)
             Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
+            Button { let ids = (detail?.songs ?? []).map(\.id); Task { await library.tagEditor.open(ids: ids) } } label: { Label("Edit Tags", systemImage: "pencil") }
+                .disabled(detail == nil)
         }
         .controlSize(.large)
     }

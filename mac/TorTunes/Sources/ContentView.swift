@@ -7,6 +7,7 @@ struct ContentView: View {
     var body: some View {
         @Bindable var library = library
         @Bindable var importer = library.importer
+        @Bindable var tagEditor = library.tagEditor
         NavigationSplitView {
             List(library.sidebar, selection: $library.page) { item in
                 Label(item.title, systemImage: Self.symbol(for: item.tag)).tag(item.tag)
@@ -27,6 +28,8 @@ struct ContentView: View {
         }
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
+        .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
+        .overlay(alignment: .bottom) { NoticeBar() }
         .toolbar {
             ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
         }

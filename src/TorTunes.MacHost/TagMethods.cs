@@ -1,0 +1,76 @@
+using System.Text.Json;
+using TorTunes.Core.Models;
+using TorTunes.Core.Tags;
+using TorTunes.Shared;
+using TorTunes.Core.Audio;
+
+namespace TorTunes.MacHost;
+
+/// <summary>Messages from the shared operations (saved, errors, undo) go to the app as "notice" events.</summary>
+public sealed class MacNotices(Bridge bridge) : IAppNotices
+{
+    public void ShowInfo(string message, string? actionText = null, Action? action = null) => bridge.Emit("notice", new { kind = "info", message, title = (string?)null, canUndo = actionText == "Undo" });
+    public void ShowError(string message, string? title = null) => bridge.Emit("notice", new { kind = "error", message, title });
+    public void ShowBusy(string message) => bridge.Emit("notice", new { kind = "busy", message, title = (string?)null });
+    public void HideBusy() => bridge.Emit("notice", new { kind = "idle", message = "", title = (string?)null });
+}
+
+/// <summary>The tag editor: what the chosen songs say (a field that differs shows as multiple), and saving edits into the files.</summary>
+public static class TagMethods
+{
+    public sealed record Field(string? Value, bool Multiple);
+
+    private static readonly (string Name, Func<Track, string> Get)[] Fields =
+    [
+        ("title", t => t.Title), ("artist", t => t.Artist), ("albumArtist", t => t.AlbumArtist), ("album", t => t.Album),
+        ("year", t => t.Year > 0 ? t.Year.ToString() : ""), ("genre", t => t.Genre),
+        ("trackNo", t => t.TrackNo > 0 ? t.TrackNo.ToString() : ""), ("trackTotal", t => t.TrackTotal > 0 ? t.TrackTotal.ToString() : ""),
+        ("discNo", t => t.DiscNo > 0 ? t.DiscNo.ToString() : ""), ("discTotal", t => t.DiscTotal > 0 ? t.DiscTotal.ToString() : ""),
+        ("composer", t => t.Composer), ("comment", t => t.Comment),
+    ];
+
+    private static List<Track> Chosen(LibraryService library, JsonElement args)
+    {
+        var ids = args.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToHashSet();
+        return library.AllTracks.Where(t => ids.Contains(t.Id)).ToList();
+    }
+
+    public static void Register(Bridge bridge, LibraryService library, TagOperations tags)
+    {
+        bridge.Add("tags.get", args => Task.FromResult<object?>(Get(Chosen(library, args))));
+
+        // changes: only the fields to write; "" or 0 clears a field. coverPath: a picture file to embed; removeCover: take the art out.
+        bridge.Add("tags.apply", async args =>
+        {
+            var songs = Chosen(library, args);
+            var changes = ReadChanges(args.GetProperty("changes"));
+            if (args.TryGetProperty("coverPath", out var cp) && cp.GetString() is { Length: > 0 } path) changes.Cover = await File.ReadAllBytesAsync(path);
+            var saved = await tags.ApplyAsync(songs, changes);
+            return new { saved, canUndo = library.Tags.CanUndo };
+        });
+        bridge.Add("tags.undo", async _ => { await tags.UndoAsync(); return new { canUndo = library.Tags.CanUndo }; });
+    }
+
+    public static object Get(IReadOnlyList<Track> songs)
+    {
+        var fields = Fields.ToDictionary(f => f.Name, f =>
+        {
+            var values = songs.Select(f.Get).Distinct().ToList();
+            return values.Count == 1 ? new Field(values[0], false) : new Field(null, values.Count > 1);
+        });
+        return new { count = songs.Count, fields, hasCover = songs.Any(t => t.HasCover), paths = songs.Take(3).Select(t => t.Path).ToList() };
+    }
+
+    public static TagChanges ReadChanges(JsonElement e)
+    {
+        string? S(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        int? I(string n) => S(n) is { } s ? (int.TryParse(s, out var i) ? Math.Max(0, i) : 0) : null;
+        return new TagChanges
+        {
+            Title = S("title"), Artist = S("artist"), AlbumArtist = S("albumArtist"), Album = S("album"), Year = I("year"), Genre = S("genre"),
+            TrackNo = I("trackNo"), TrackTotal = I("trackTotal"), DiscNo = I("discNo"), DiscTotal = I("discTotal"),
+            Composer = S("composer"), Comment = S("comment"),
+            RemoveCover = e.TryGetProperty("removeCover", out var r) && r.ValueKind == JsonValueKind.True,
+        };
+    }
+}

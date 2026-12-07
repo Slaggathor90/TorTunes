@@ -132,6 +132,8 @@ final class LibraryModel {
 
     let host = HostConnection()
     let importer: ImportModel
+    let tagEditor: TagEditorModel
+    var notice: Notice?
     private let covers = NSCache<NSString, NSImage>()
     private var songGeneration = 0 // a new search or sort makes answers to older questions obsolete
     private var songPagesAsked: Set<Int> = []
@@ -140,7 +142,7 @@ final class LibraryModel {
     private var reloadAgain = false
 
     /// Starts the engine once, however often a window appears (a second helper on the same database would be trouble).
-    init() { importer = ImportModel(host: host) }
+    init() { importer = ImportModel(host: host); tagEditor = TagEditorModel(host: host) }
 
     func start() async {
         guard engineStarts == 0 else { return }
@@ -156,6 +158,11 @@ final class LibraryModel {
 
     private func handle(_ event: HostEvent) {
         if event.name.hasPrefix("import.") { importer.handle(event); return }
+        if event.name == "notice" {
+            let kind = event.data["kind"] as? String ?? "info"
+            notice = kind == "idle" ? (notice?.kind == "busy" ? nil : notice) : Notice(kind: kind, message: event.data["message"] as? String ?? "", canUndo: event.data["canUndo"] as? Bool ?? false)
+            return
+        }
         switch event.name {
         case "library.changed", "library.status":
             statusText = event.data["status"] as? String ?? statusText
@@ -322,6 +329,19 @@ final class LibraryModel {
             for _ in 0..<80 where im.plan == nil || im.plan?.hashing.finished == false { try? await Task.sleep(for: .milliseconds(250)) }
             print("import: scanned \(im.scanned?.songs ?? -1) songs in \(im.scanned?.albums.count ?? -1) albums, plan: \(im.plan?.songs ?? -1) to import, \(im.plan?.alreadyInLibrary ?? -1) already in library")
             im.showing = false
+        }
+        // Tag editor: save a genre into the first song (a throwaway file), see it in the list, undo it.
+        if let id = songs[0]?.id {
+            await tagEditor.open(ids: [id])
+            tagEditor.text["genre"] = "CheckGenre"
+            await tagEditor.save()
+            try? await Task.sleep(for: .milliseconds(1500))
+            await reloadSongs()
+            let saved = songs[0]?.genre ?? "?"
+            await tagEditor.undo()
+            try? await Task.sleep(for: .milliseconds(1500))
+            await reloadSongs()
+            print("tag editor: genre after save '\(saved)', after undo '\(songs[0]?.genre ?? "?")', notice: \(notice?.message ?? "none")")
         }
         page = "artists"
         try? await Task.sleep(for: .milliseconds(800))

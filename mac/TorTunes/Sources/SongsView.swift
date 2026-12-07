@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SongsView: View {
     @Environment(LibraryModel.self) private var library
+    @State private var selection = Set<Int>()
 
     // Column widths shared by the header and the rows. Title and Artist share what is left.
     private static let year: CGFloat = 56, time: CGFloat = 60, format: CGFloat = 120
@@ -21,18 +22,34 @@ struct SongsView: View {
 
             header
             Divider()
-            List {
+            List(selection: $selection) {
                 ForEach(0..<library.songTotal, id: \.self) { row in
                     SongRow(song: library.songs[row], playing: library.songs[row].map { $0.id == library.player.track?.id } ?? false)
                         .onAppear { library.songRowAppeared(row) }
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playSongs(from: row) }
                         .frame(height: 24)
+                        .tag(row)
+                        .contextMenu {
+                            Button("Get Info…") { edit(row) }
+                            Button("Play") { library.playSongs(from: row) }
+                        }
                         .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
+            .onKeyPress(.return) { if let row = selection.min() { library.playSongs(from: row); return .handled }; return .ignored }
         }
+        .toolbar {
+            ToolbarItem { Button("Get Info", systemImage: "info.circle") { edit(selection.min() ?? -1) }.disabled(selection.isEmpty).keyboardShortcut("i") }
+        }
+    }
+
+    /// Opens the tag editor for the selected songs (or just this row when it is not part of the selection).
+    private func edit(_ row: Int) {
+        let rows = selection.contains(row) ? selection.sorted() : [row]
+        let ids = rows.compactMap { library.songs[$0]?.id }
+        Task { await library.tagEditor.open(ids: ids) }
     }
 
     private var header: some View {

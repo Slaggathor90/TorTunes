@@ -142,3 +142,6 @@ Done: helper methods `import.scan/plan/run/cancel` with progress events (BRIDGE.
 
 ### Artists and Genres (2026-12-07)
 Done on the Mac: both pages are a list of names with the chosen name's albums beside it (`library.groups`, and `library.albums` takes `kind` + `name`). Rules come from `Grouping`/`PageRules`, so they match Windows. Not yet: artist hearts and menus.
+
+### Tag editor (2026-12-07)
+Done on the Mac: Get Info (⌘I, right-click, toolbar) on selected songs and Edit Tags on the album card open one sheet with all fields; fields that differ show "Multiple values" and are written only when typed in; cover choose/remove; Undo in a bottom notice. Engine: shared `TagOperations`. Checks: `mac/check-tags.sh`, app check. Not yet: drag a cover image onto an album, online lookup, "Move Featured Artists", folder-cover option, resize options (use the shared settings), tag editor on Artists pages.

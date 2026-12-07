@@ -28,8 +28,9 @@ catch (Exception ex) { playerProblem = $"Playback isn't available: {ex.Message}"
 using var playerDisposer = player;
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
 
-var imports = new ImportSession(bridge, library,
-    new ImportOperations(library, new TagOperations(library, new AppSettings(library.Db), new NoticeHub()), new MacTrash()));
+var tagOps = new TagOperations(library, new AppSettings(library.Db), new MacNotices(bridge));
+TagMethods.Register(bridge, library, tagOps);
+var imports = new ImportSession(bridge, library, new ImportOperations(library, tagOps, new MacTrash()));
 ImportMethods.Register(bridge, imports);
 
 _ = library.StartAsync(); // scan in the background; the app hears about it through events
