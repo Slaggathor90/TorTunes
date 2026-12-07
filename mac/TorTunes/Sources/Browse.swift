@@ -89,6 +89,7 @@ struct SongRows: View {
                     }
                     .lineLimit(1).frame(height: 24).padding(.horizontal, 12).contentShape(Rectangle())
                     .onTapGesture(count: 2) { library.playIds(library.pageSongs.map(\.id), row: row) }
+                    .draggable(DragItem.songs([song.id]))
                     .contextMenu {
                         SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0,
                                       play: { library.playIds(library.pageSongs.map(\.id), row: row) })
@@ -123,7 +124,7 @@ struct FavoritesPage: View {
             switch view {
             case "albums":
                 if library.favoriteAlbums.isEmpty { empty("No favorite albums yet", "Click the heart next to an album's Play and Shuffle buttons.") }
-                else { GeometryReader { geo in ScrollView { AlbumGrid(albums: library.favoriteAlbums, width: geo.size.width - 48).padding(24) } } }
+                else { ScrollView { LazyVStack(spacing: 16) { ForEach(library.favoriteAlbums) { AlbumCard(album: $0) } }.padding(.horizontal, 24).padding(.bottom, 24) } }
             case "artists":
                 if library.favoriteArtists.isEmpty { empty("No favorite artists yet", "Click the heart at the top of an artist on the Artists page.") }
                 else { artistRows }

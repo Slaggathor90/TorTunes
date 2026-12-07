@@ -5,6 +5,20 @@ extension LibraryModel {
     /// For `mac/snapshot.sh`: draws the app's own window into PNG files (no screen-recording permission needed, the app only
     /// reads its own views), so the look can be checked without a display session. Pages first, then with a song playing.
     /// The sidebar is drawn by the window server inside the real window, so it is drawn on its own here.
+    /// A sheet is a window of its own, so it is drawn on its own too.
+    func sheetShot<V: View>(_ name: String, _ view: V, width: CGFloat, height: CGFloat) async {
+        let host = NSHostingView(rootView: view.tint(Color.amberFill).environment(self).frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
+        host.appearance = NSApp.windows.first?.effectiveAppearance
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(900))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "\(snapshotFolder)/\(name).png")); print("snapshot \(name)") }
+    }
+
     func sidebarShot() async {
         let host = NSHostingView(rootView: SidebarList(renaming: .constant(nil), renameText: .constant(""), deleting: .constant(nil)).tint(Color.amberFill).environment(self).frame(width: 240, height: 700).background(Color(nsColor: .windowBackgroundColor)))
         host.appearance = NSApp.windows.first?.effectiveAppearance
@@ -60,13 +74,14 @@ extension LibraryModel {
         page = "songs"; await shot("5-songs-playing")
         page = "albums"; await shot("6-albums-playing")
         page = "recent"; await shot("7-recent")
+        if let first = playlists.first { page = first.tag; try? await Task.sleep(for: .milliseconds(600)); await shot("7b-playlist") }
         page = "settings"; try? await Task.sleep(for: .milliseconds(800)); await shot("11-settings")
         if let a = albums.first { setAlbumFavorite(a.key, true); setArtistFavorite(a.artist, true) }
         if let id = songs[0]?.id { setFavorite([id], true) }
         page = "favorites"
         for v in ["songs", "albums", "artists"] { setFavoritesView(v); await shot("8-favorites-\(v)") }
         page = "artists"; selectedGroup = albums.first?.artist; await shot("3b-artist-header"); selectedGroup = nil
-        importer.begin(); await shot("9-import-sheet"); importer.showing = false
-        if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await shot("10-tag-editor"); tagEditor.showing = false }
+        importer.begin(); await sheetShot("9-import-sheet", ImportSheet(), width: 620, height: 600); importer.showing = false
+        if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await sheetShot("10-tag-editor", TagEditorSheet(), width: 780, height: 520); tagEditor.showing = false }
     }
 }

@@ -29,6 +29,7 @@ struct SongsView: View {
                         .onAppear { library.songRowAppeared(row) }
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playSongs(from: row) }
+                        .draggable(DragItem.songs(idsFor(row)))
                         .frame(height: 24)
                         .tag(row)
                         .contextMenu {

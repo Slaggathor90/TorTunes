@@ -122,6 +122,7 @@ private struct AlbumTile: View {
             .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 4)) // covers and artwork: corner 4 (DESIGN.md)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.amberFill, lineWidth: selected ? 3 : 0))
+            .draggable(DragItem.album(album.key))
 
             Text(album.title).fontWeight(.semibold).lineLimit(1)
             Text(album.artist).foregroundStyle(.secondary).lineLimit(1)

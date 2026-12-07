@@ -83,8 +83,12 @@ struct PlaylistView: View {
                 .controlSize(.large).disabled(library.playlistSongs.isEmpty)
             }
             .padding([.horizontal, .top], 24).padding(.bottom, 12)
+            .dropDestination(for: String.self) { items, _ in
+                Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { await library.addToPlaylist(playlist.id, ids: ids) } }
+                return true
+            }
             if library.playlistSongs.isEmpty {
-                ContentUnavailableView("Empty playlist", systemImage: "music.note.list", description: Text("Right-click songs in Songs and choose Add to Playlist."))
+                ContentUnavailableView("Empty playlist", systemImage: "music.note.list", description: Text("Drag songs or albums here, or right-click songs and choose Add to Playlist."))
             } else {
                 List {
                     ForEach(Array(library.playlistSongs.enumerated()), id: \.offset) { row, song in
@@ -100,6 +104,7 @@ struct PlaylistView: View {
                         }
                         .lineLimit(1).frame(height: 24).contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playPlaylist(playlist.id, row: row) }
+                        .draggable(DragItem.songs([song.id]))
                         .contextMenu {
                             SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0, play: { library.playPlaylist(playlist.id, row: row) })
                             Divider()

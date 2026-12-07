@@ -12,29 +12,41 @@ struct ContentView: View {
         @Bindable var library = library
         @Bindable var importer = library.importer
         @Bindable var tagEditor = library.tagEditor
-        NavigationSplitView {
-            SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
-            .safeAreaInset(edge: .bottom, spacing: 0) { ImportCard() }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
-        } detail: {
-            Group {
-                switch library.page {
-                case "albums": AlbumsView()
-                case "songs": SongsView()
-                case "artists", "genres": GroupsView()
-                case "settings": SettingsView()
-                case _ where library.currentDevice != nil: DeviceView(device: library.currentDevice!)
-                case "favorites": FavoritesPage()
-                case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
-                case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
-                case "recent": RecentView()
-                default:
-                    if let p = library.currentPlaylist { PlaylistView(playlist: p) } else { PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "") }
+        // One window, no floating panels: the sidebar is part of it (and folds away), the player bar spans the bottom.
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if library.showSidebar {
+                    VStack(spacing: 0) {
+                        SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
+                        ImportCard()
+                    }
+                    .frame(width: 220)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    Divider()
                 }
+                Group {
+                    switch library.page {
+                    case "albums": AlbumsView()
+                    case "songs": SongsView()
+                    case "artists", "genres": GroupsView()
+                    case "settings": SettingsView()
+                    case _ where library.currentDevice != nil: DeviceView(device: library.currentDevice!)
+                    case "favorites": FavoritesPage()
+                    case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
+                    case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
+                    case "recent": RecentView()
+                    default:
+                        if let p = library.currentPlaylist { PlaylistView(playlist: p) } else { PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "") }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .searchable(text: $library.searchText, placement: .toolbar, prompt: "Search")
             }
-            .searchable(text: $library.searchText, placement: .toolbar, prompt: "Search")
-            .safeAreaInset(edge: .bottom, spacing: 0) { PlayerBar() }
+            .frame(maxHeight: .infinity)
+            Divider()
+            PlayerBar()
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .tint(Color.amberFill) // the app's accent is amber (DESIGN.md), not the system blue
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
@@ -61,6 +73,10 @@ struct ContentView: View {
             Button("Skip", role: .cancel) { library.duplicateQuestion = nil }
         } message: { Text(library.duplicateQuestion?.message ?? "") }
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button("Sidebar", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.2)) { library.showSidebar.toggle() } }
+                    .keyboardShortcut("s", modifiers: [.command, .control]).help("Show or hide the sidebar")
+            }
             ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
         }
     }
@@ -109,6 +125,7 @@ private struct GroupsView: View {
                         Text("\(g.albums) \(g.albums == 1 ? "album" : "albums") · \(g.songs) \(g.songs == 1 ? "song" : "songs")").font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(g.name)
+                    .draggable(library.page == "artists" ? DragItem.artist(g.name) : "")
                 }
             }
             }
@@ -128,10 +145,18 @@ struct SidebarList: View {
     var body: some View {
         @Bindable var library = library
         List(selection: $library.page) {
-            ForEach(library.sidebar) { item in Label(item.title, systemImage: ContentView.symbol(for: item.tag)).tag(item.tag) }
+            Section {
+                ForEach(library.sidebar) { item in Label(item.title, systemImage: ContentView.symbol(for: item.tag)).tag(item.tag) }
+            } header: {
+                HStack { Text("Library"); Spacer(); Button { library.chooseFolder() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help("Add a library folder") }
+            }
             Section("Playlists") {
                 ForEach(library.playlists) { p in
                     Label(p.name, systemImage: "music.note.list").tag(p.tag)
+                        .dropDestination(for: String.self) { items, _ in
+                            Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { await library.addToPlaylist(p.id, ids: ids) } }
+                            return true
+                        }
                         .contextMenu {
                             Button("Play") { library.playPlaylist(p.id) }
                             Button("Rename…") { renaming = p; renameText = p.name }
@@ -139,6 +164,10 @@ struct SidebarList: View {
                         }
                 }
                 Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    .dropDestination(for: String.self) { items, _ in
+                        Task { let ids = await library.songIds(fromDrop: items); if !ids.isEmpty { library.newPlaylist = NewPlaylistRequest(ids: ids) } }
+                        return true
+                    }
             }
             if !library.devices.isEmpty {
                 Section("Devices") {
@@ -150,5 +179,7 @@ struct SidebarList: View {
             }
             Section { Label("Settings", systemImage: "gearshape").tag("settings") }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
     }
 }

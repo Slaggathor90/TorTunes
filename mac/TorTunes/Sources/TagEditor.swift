@@ -6,6 +6,7 @@ struct TagInfo: Decodable, Sendable {
     let count: Int
     let fields: [String: TagField]
     let hasCover: Bool
+    let albumKey: String?
     let paths: [String]
 }
 struct SavedResult: Decodable, Sendable { let saved: Bool?; let canUndo: Bool? }
@@ -28,6 +29,8 @@ final class TagEditorModel {
     private var loaded: [String: String] = [:]
     var coverPath: String?
     var removeCover = false
+    var folderCover = false
+    var currentCover: NSImage?
     private var ids: [Int] = []
     private let host: HostConnection
 
@@ -40,6 +43,8 @@ final class TagEditorModel {
         loaded = info.fields.mapValues { $0.value ?? "" }
         text = loaded
         coverPath = nil; removeCover = false
+        currentCover = nil
+        folderCover = (try? await host.call("settings.get", as: SettingsInfo.self))?.folderCover ?? false
         showing = true
     }
 
@@ -70,7 +75,7 @@ final class TagEditorModel {
     /// Saves into the files. Progress and the result come back as notices.
     func save() async {
         var params: [String: any Sendable] = ["ids": ids, "changes": changes]
-        if let coverPath { params["coverPath"] = coverPath }
+        if let coverPath { params["coverPath"] = coverPath; params["folderCover"] = folderCover }
         showing = false
         _ = try? await host.call("tags.apply", params, as: SavedResult.self)
     }
@@ -78,41 +83,92 @@ final class TagEditorModel {
     func undo() async { _ = try? await host.call("tags.undo", as: SavedResult.self) }
 }
 
+/// The tag editor, laid out like the Windows one: the art on the left, the fields on the right (title, artist | album artist,
+/// album, genre + year, track of, disc of, composer, comment).
 struct TagEditorSheet: View {
     @Environment(LibraryModel.self) private var library
+    @State private var dropping = false
 
     var body: some View {
         @Bindable var model = library.tagEditor
-        VStack(alignment: .leading, spacing: 12) {
-            Text(model.info.map { $0.count == 1 ? "Song Info" : "\($0.count) Songs" } ?? "").font(.title2.bold())
-            if let path = model.info?.paths.first, model.info?.count == 1 {
-                Text(path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 24) {
+                art(model).frame(width: 200)
+                fields(model)
             }
-            Form {
-                ForEach(TagEditorModel.fieldNames, id: \.key) { f in
-                    TextField(f.label, text: Binding(get: { model.text[f.key] ?? "" }, set: { model.text[f.key] = $0 }),
-                              prompt: Text(model.isMultiple(f.key) ? "Multiple values" : ""))
-                }
-                LabeledContent("Cover") {
-                    HStack {
-                        Text(model.coverPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? (model.removeCover ? "Will be removed" : (model.info?.hasCover == true ? "Has art" : "None")))
-                            .foregroundStyle(.secondary)
-                        Button("Choose…") { model.chooseCover() }
-                        Button("Remove") { model.removeCover = true; model.coverPath = nil }.disabled(model.info?.hasCover != true)
-                    }
-                }
-            }
-            .formStyle(.grouped)
             if let bad = model.invalidField { Text("\(bad) must be a number.").font(.caption).foregroundStyle(.red) }
-            Text("Changes are written into your music files. Undo is offered right after saving.").font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("Cancel", role: .cancel) { model.showing = false }.keyboardShortcut(.cancelAction)
+                Text("Changes are written into your music files. Undo is offered right after saving.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                Button("Cancel", role: .cancel) { model.showing = false }.keyboardShortcut(.cancelAction)
                 Button("Save") { Task { await model.save() } }.keyboardShortcut(.defaultAction).disabled(!model.hasChanges || model.invalidField != nil)
             }
         }
-        .padding(20)
-        .frame(width: 480, height: 620)
+        .padding(24)
+        .frame(width: 780)
+        .task(id: model.info?.albumKey) {
+            if let key = model.info?.albumKey { model.currentCover = await library.cover(forAlbumKey: key, size: 400) }
+        }
+    }
+
+    private func art(_ model: TagEditorModel) -> some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4).fill(.quaternary)
+                if let path = model.coverPath, let image = NSImage(contentsOfFile: path) { Image(nsImage: image).resizable().scaledToFill() }
+                else if !model.removeCover, let image = model.currentCover { Image(nsImage: image).resizable().scaledToFill() }
+                else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo").font(.largeTitle).foregroundStyle(.tertiary)
+                        Text("Drop an image here").font(.caption).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.amberFill, lineWidth: dropping ? 2 : 0))
+            .dropDestination(for: URL.self, action: { urls, _ in
+                guard let url = urls.first, NSImage(contentsOf: url) != nil else { return false }
+                model.coverPath = url.path; model.removeCover = false; return true
+            }, isTargeted: { dropping = $0 })
+            HStack {
+                Button("Choose…") { model.chooseCover() }
+                Button("Remove") { model.removeCover = true; model.coverPath = nil }.disabled(model.info?.hasCover != true && model.coverPath == nil)
+            }
+            Text(model.coverPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? (model.removeCover ? "Art will be removed" : (model.info?.hasCover == true ? "" : "No art")))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Toggle("Also save cover.jpg in the album folder", isOn: Binding(get: { model.folderCover }, set: { model.folderCover = $0 })).font(.caption).disabled(model.coverPath == nil)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func fields(_ model: TagEditorModel) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let path = model.info?.paths.first, model.info?.count == 1 {
+                Text(path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            } else if let count = model.info?.count, count > 1 {
+                Text("\(count) songs. Fields that differ show “Multiple values” and are left alone unless you type in them.").font(.caption).foregroundStyle(.secondary)
+            }
+            field(model, "title", "Title")
+            HStack(spacing: 12) { field(model, "artist", "Artist"); field(model, "albumArtist", "Album Artist") }
+            field(model, "album", "Album")
+            HStack(spacing: 12) { field(model, "genre", "Genre"); field(model, "year", "Year").frame(width: 90) }
+            HStack(alignment: .bottom, spacing: 8) {
+                field(model, "trackNo", "Track"); Text("of").padding(.bottom, 6); field(model, "trackTotal", " ")
+                Spacer().frame(width: 24)
+                field(model, "discNo", "Disc"); Text("of").padding(.bottom, 6); field(model, "discTotal", " ")
+            }
+            field(model, "composer", "Composer")
+            field(model, "comment", "Comment", lines: 3)
+        }
+    }
+
+    private func field(_ model: TagEditorModel, _ key: String, _ label: String, lines: Int = 1) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField("", text: Binding(get: { model.text[key] ?? "" }, set: { model.text[key] = $0 }),
+                      prompt: Text(model.isMultiple(key) ? "Multiple values" : ""), axis: .vertical)
+                .lineLimit(lines...lines).textFieldStyle(.roundedBorder)
+        }
     }
 }
 

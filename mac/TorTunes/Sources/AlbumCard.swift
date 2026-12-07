@@ -39,6 +39,7 @@ struct AlbumCard: View {
         }
         .frame(width: 220, height: 220)
         .clipShape(RoundedRectangle(cornerRadius: 4))
+        .draggable(DragItem.album(album.key))
     }
 
     private var buttons: some View {
@@ -46,8 +47,6 @@ struct AlbumCard: View {
             Button { library.playAlbum(album) } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 14).padding(.vertical, 7) }
                 .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
             Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
-            Button { let ids = (detail?.songs ?? []).map(\.id); Task { await library.tagEditor.open(ids: ids) } } label: { Label("Edit Tags", systemImage: "pencil") }
-                .disabled(detail == nil)
             if let detail {
                 Menu {
                     SongMenuItems(ids: detail.songs.map(\.id), allFavorite: detail.songs.allSatisfy(\.favorite), featured: detail.songs.filter(\.featured).count,
@@ -92,6 +91,7 @@ struct AlbumCard: View {
                 .overlay(alignment: .leading) { if playing { RoundedRectangle(cornerRadius: 1).fill(Color.amberFill).frame(width: 3, height: 18) } }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { library.playAlbum(key: album.key, index: index) }
+                .draggable(DragItem.songs([song.id]))
                 .contextMenu { SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0, play: { library.playAlbum(key: album.key, index: index) }) }
             }
         }

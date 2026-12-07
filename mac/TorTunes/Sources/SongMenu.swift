@@ -54,7 +54,7 @@ struct SongMenuItems: View {
         Button("Play Next") { library.playNext(ids) }
         Button("Add to Queue") { library.addToQueue(ids) }
         Divider()
-        Button(many ? "Get Info (\(ids.count) songs)…" : "Get Info…") { Task { await library.tagEditor.open(ids: ids) } }
+        Button(many ? "Edit Tags (\(ids.count) songs)…" : "Edit Tags…") { Task { await library.tagEditor.open(ids: ids) } }
         if featured > 0 {
             Button(featured == 1 ? "Move Featured Artist to Title" : "Move Featured Artists to Title (\(featured) songs)") { library.moveFeatured(ids) }
         }
@@ -85,5 +85,26 @@ struct DeleteSheet: View {
             }
         }
         .padding(20).frame(width: 440)
+    }
+}
+
+/// What is dragged to a playlist: songs, a whole album or a whole artist, as text the drop target can read.
+enum DragItem {
+    static func songs(_ ids: [Int]) -> String { "tortunes:songs:" + ids.map(String.init).joined(separator: ",") }
+    static func album(_ key: String) -> String { "tortunes:album:" + key }
+    static func artist(_ name: String) -> String { "tortunes:artist:" + name }
+}
+
+extension LibraryModel {
+    /// The songs behind what was dropped (in drag order, nothing twice).
+    func songIds(fromDrop items: [String]) async -> [Int] {
+        var all: [Int] = []
+        for item in items {
+            if item.hasPrefix("tortunes:songs:") { all += item.dropFirst(15).split(separator: ",").compactMap { Int($0) } }
+            else if item.hasPrefix("tortunes:album:") { all += await albumDetail(String(item.dropFirst(15)))?.songs.map(\.id) ?? [] }
+            else if item.hasPrefix("tortunes:artist:") { all += await artistSongIds(String(item.dropFirst(16))) }
+        }
+        var seen = Set<Int>()
+        return all.filter { seen.insert($0).inserted }
     }
 }

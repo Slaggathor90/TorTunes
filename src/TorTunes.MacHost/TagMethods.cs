@@ -57,7 +57,8 @@ public static class TagMethods
             var songs = Chosen(library, args);
             var changes = ReadChanges(args.GetProperty("changes"));
             if (args.TryGetProperty("coverPath", out var cp) && cp.GetString() is { Length: > 0 } path) changes.Cover = await File.ReadAllBytesAsync(path);
-            var saved = await tags.ApplyAsync(songs, changes);
+            bool? folderCover = args.TryGetProperty("folderCover", out var fc) && fc.ValueKind is JsonValueKind.True or JsonValueKind.False ? fc.ValueKind == JsonValueKind.True : null;
+            var saved = await tags.ApplyAsync(songs, changes, tags.CoverOptionsFromSettings(folderCover));
             return new { saved, canUndo = library.Tags.CanUndo };
         });
         bridge.Add("tags.undo", async _ => { await tags.UndoAsync(); return new { canUndo = library.Tags.CanUndo }; });
@@ -70,7 +71,8 @@ public static class TagMethods
             var values = songs.Select(f.Get).Distinct().ToList();
             return values.Count == 1 ? new Field(values[0], false) : new Field(null, values.Count > 1);
         });
-        return new { count = songs.Count, fields, hasCover = songs.Any(t => t.HasCover), paths = songs.Take(3).Select(t => t.Path).ToList() };
+        var keys = songs.Select(TorTunes.Core.Library.Grouping.AlbumKey).Distinct().ToList();
+        return new { count = songs.Count, fields, hasCover = songs.Any(t => t.HasCover), albumKey = keys.Count == 1 ? keys[0] : null, paths = songs.Take(3).Select(t => t.Path).ToList() };
     }
 
     public static TagChanges ReadChanges(JsonElement e)

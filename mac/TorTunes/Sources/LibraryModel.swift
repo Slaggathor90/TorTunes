@@ -150,6 +150,7 @@ final class LibraryModel {
     var groups: [GroupRow] = []
     var selectedGroup: String? { didSet { if selectedGroup != oldValue { sourceChanged(); Task { await reload() } } } }
     var showNowPlaying = false
+    var showSidebar = true
     var upNext: [QueueItem] = []
     var devices: [DeviceRow] = []
     var groupKind: String? { page == "artists" ? "artist" : page == "genres" ? "genre" : nil }
@@ -357,6 +358,15 @@ final class LibraryModel {
     func reloadSidebar() async {
         sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
         if !sidebar.contains(where: { $0.tag == page }), page != "settings", currentPlaylist == nil, currentDevice == nil, let first = sidebar.first { page = first.tag }
+    }
+
+    /// Asks for a music folder and adds it to the library.
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.prompt = "Add"
+        panel.message = "Choose a folder with your music"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await addFolder(url) }
     }
 
     func addFolder(_ url: URL) async {
