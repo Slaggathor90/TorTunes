@@ -145,3 +145,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - [ ] Settings: appearance, playback, cover art, sync, sidebar, About and licences (not built yet; see `DISTRIBUTION.md`)
 
 **Still Windows-only classes (the Mac supplies its own):** `MediaKeys`, `DriveKind` (spinning-disk check for import speed), `MultiFolderPicker`, `WinPlayerService` (cover pictures), `WindowsTrash`, `WindowsPlatform`, `WinUiDispatcher`.
+- 2026-12-07 Mac: song right-click menu and album "…" menu now match Windows (Play, Play Next, Add to Queue, Get Info, Move Featured Artist, Favorites, Playlist, Show in Finder, Delete with trash tick box and Undo). Favorites page has Songs/Albums/Artists views (`favorites_view` setting); artist header has Play, Shuffle, heart. No Windows change needed.

@@ -126,7 +126,7 @@ struct NoticeBar: View {
                 if notice.kind == "busy" { ProgressView().controlSize(.small) }
                 Image(systemName: notice.kind == "error" ? "exclamationmark.triangle.fill" : "checkmark.circle").foregroundStyle(notice.kind == "error" ? .red : .secondary).opacity(notice.kind == "busy" ? 0 : 1).frame(width: notice.kind == "busy" ? 0 : nil)
                 Text(notice.message).lineLimit(2)
-                if notice.canUndo { Button("Undo") { Task { await library.tagEditor.undo() } } }
+                if notice.canUndo { Button("Undo") { library.undoNotice() } }
                 if notice.kind != "busy" { Button { library.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain) }
             }
             .padding(10)

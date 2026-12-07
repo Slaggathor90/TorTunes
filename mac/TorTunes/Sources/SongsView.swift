@@ -32,9 +32,10 @@ struct SongsView: View {
                         .frame(height: 24)
                         .tag(row)
                         .contextMenu {
-                            Button("Get Info…") { edit(row) }
-                            Button("Play") { library.playSongs(from: row) }
-                            AddToPlaylistMenu { idsFor(row) }
+                            let ids = idsFor(row)
+                            let chosen = ids.compactMap { id in (0..<library.songTotal).lazy.compactMap { library.songs[$0] }.first { $0.id == id } }
+                            SongMenuItems(ids: ids, allFavorite: !chosen.isEmpty && chosen.allSatisfy(\.favorite), featured: chosen.filter(\.featured).count,
+                                          play: { library.playSongs(from: row) })
                         }
                         .listRowSeparator(.hidden)
                 }

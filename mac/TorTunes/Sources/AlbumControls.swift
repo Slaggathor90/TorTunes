@@ -2,9 +2,9 @@ import SwiftUI
 
 extension LibraryModel {
     func loadUISettings() async {
-        struct UI: Decodable, Sendable { let tileSize: Double; let albumsView: String; let sortDescending: [String: Bool] }
+        struct UI: Decodable, Sendable { let tileSize: Double; let albumsView: String; let favoritesView: String; let sortDescending: [String: Bool] }
         guard let ui = try? await host.call("ui.get", as: UI.self) else { return }
-        tileSize = ui.tileSize; albumsView = ui.albumsView; sortDescending = ui.sortDescending
+        tileSize = ui.tileSize; albumsView = ui.albumsView; favoritesView = ui.favoritesView; sortDescending = ui.sortDescending
     }
 
     func saveTileSize() { Task { _ = try? await host.call("ui.set", ["tileSize": Int(tileSize)], as: Ignored.self) } }

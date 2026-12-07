@@ -48,6 +48,13 @@ struct AlbumCard: View {
             Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
             Button { let ids = (detail?.songs ?? []).map(\.id); Task { await library.tagEditor.open(ids: ids) } } label: { Label("Edit Tags", systemImage: "pencil") }
                 .disabled(detail == nil)
+            if let detail {
+                Menu {
+                    SongMenuItems(ids: detail.songs.map(\.id), allFavorite: detail.songs.allSatisfy(\.favorite), featured: detail.songs.filter(\.featured).count,
+                                  fromAlbum: true, play: { library.playAlbum(album) })
+                } label: { Image(systemName: "ellipsis").frame(width: 30, height: 24) }
+                    .menuStyle(.button).menuIndicator(.hidden).fixedSize().help("More")
+            }
             if let detail { HeartButton(on: detail.favorite) { library.setAlbumFavorite(album.key, !detail.favorite) }.font(.title3) }
         }
         .controlSize(.large)
@@ -85,6 +92,7 @@ struct AlbumCard: View {
                 .overlay(alignment: .leading) { if playing { RoundedRectangle(cornerRadius: 1).fill(Color.amberFill).frame(width: 3, height: 18) } }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { library.playAlbum(key: album.key, index: index) }
+                .contextMenu { SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0, play: { library.playAlbum(key: album.key, index: index) }) }
             }
         }
         .frame(maxWidth: .infinity)

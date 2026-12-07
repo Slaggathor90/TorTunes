@@ -33,6 +33,7 @@ using var playerDisposer = player;
 if (player != null) library.Changed += (_, _) => player.RefreshTracks(library.AllTracks);
 var favorites = new FavoritesService(ui, library.Db);
 LibraryMethods.IsFavorite = favorites.IsFavorite;
+LibraryMethods.IsArtistFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Artist, a.Albums[0].Tracks[0].ArtistUid);
 LibraryMethods.IsAlbumFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid);
 SettingsMethods.Register(bridge, library);
 favorites.Changed += (_, _) => { library.RequestHomeSync(); bridge.Emit("favorites.changed", new { }); };
@@ -42,8 +43,10 @@ PlaylistMethods.Register(bridge, library);
 WaveformMethods.Register(bridge, library);
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
 
-var tagOps = new TagOperations(library, new AppSettings(library.Db), new MacNotices(bridge));
-TagMethods.Register(bridge, library, tagOps);
+var notices = new MacNotices(bridge);
+var tagOps = new TagOperations(library, new AppSettings(library.Db), notices);
+TagMethods.Register(bridge, library, tagOps, notices);
+if (player != null) SongMenuMethods.Register(bridge, library, tagOps, new DeleteOperations(library, player, notices, new MacTrash()));
 var imports = new ImportSession(bridge, library, new ImportOperations(library, tagOps, new MacTrash()));
 ImportMethods.Register(bridge, imports);
 

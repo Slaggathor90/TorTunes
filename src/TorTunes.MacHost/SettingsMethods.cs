@@ -15,7 +15,7 @@ public static class SettingsMethods
         bridge.Add("ui.get", _ => Task.FromResult<object?>(new
         {
             tileSize = settings.AlbumTileSize, minTileSize = AppSettings.MinTileSize, maxTileSize = AppSettings.MaxTileSize,
-            albumsView = settings.AlbumsView,
+            albumsView = settings.AlbumsView, favoritesView = settings.FavoritesView,
             sortDescending = SortPages.ToDictionary(p => p, settings.SortDescending),
         }));
 
@@ -24,6 +24,7 @@ public static class SettingsMethods
         {
             if (args.TryGetProperty("tileSize", out _)) settings.AlbumTileSize = Int(args, "tileSize", AppSettings.DefaultTileSize);
             if (Str(args, "albumsView", "") is "grid" or "list" or "gallery") settings.AlbumsView = Str(args, "albumsView");
+            if (Str(args, "favoritesView", "") is "songs" or "albums" or "artists") settings.FavoritesView = Str(args, "favoritesView");
             if (Str(args, "sortPage", "") is { Length: > 0 } page && SortPages.Contains(page)) settings.SetSortDescending(page, Bool(args, "descending"));
             return Task.FromResult<object?>(null);
         });

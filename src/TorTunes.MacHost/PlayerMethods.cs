@@ -68,6 +68,9 @@ public static class PlayerMethods
             return null;
         }));
 
+        bridge.Add("player.playNext", args => Do(p => { p.PlayNext(SongMenuMethods.Chosen(library, args)); return null; }));
+        bridge.Add("player.addToQueue", args => Do(p => { p.AddToQueue(SongMenuMethods.Chosen(library, args)); return null; }));
+
         bridge.Add("player.playPlaylist", args => Do(p =>
         {
             var tracks = PlaylistMethods.TracksOf(library, Int(args, "id", 0));

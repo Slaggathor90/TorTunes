@@ -59,7 +59,11 @@ extension LibraryModel {
         page = "songs"; await shot("5-songs-playing")
         page = "albums"; await shot("6-albums-playing")
         page = "recent"; await shot("7-recent")
-        page = "favorites"; await shot("8-favorites")
+        if let a = albums.first { setAlbumFavorite(a.key, true); setArtistFavorite(a.artist, true) }
+        if let id = songs[0]?.id { setFavorite([id], true) }
+        page = "favorites"
+        for v in ["songs", "albums", "artists"] { setFavoritesView(v); await shot("8-favorites-\(v)") }
+        page = "artists"; selectedGroup = albums.first?.artist; await shot("3b-artist-header"); selectedGroup = nil
         importer.begin(); await shot("9-import-sheet"); importer.showing = false
         if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await shot("10-tag-editor"); tagEditor.showing = false }
     }

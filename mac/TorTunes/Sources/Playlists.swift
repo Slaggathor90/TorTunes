@@ -101,7 +101,8 @@ struct PlaylistView: View {
                         .lineLimit(1).frame(height: 24).contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playPlaylist(playlist.id, row: row) }
                         .contextMenu {
-                            Button("Play") { library.playPlaylist(playlist.id, row: row) }
+                            SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0, play: { library.playPlaylist(playlist.id, row: row) })
+                            Divider()
                             Button("Remove from Playlist") { Task { await library.removeFromPlaylist(playlist.id, row: row) } }
                         }
                     }

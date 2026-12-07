@@ -6,13 +6,24 @@ using TorTunes.Core.Audio;
 
 namespace TorTunes.MacHost;
 
-/// <summary>Messages from the shared operations (saved, errors, undo) go to the app as "notice" events.</summary>
+/// <summary>
+/// Messages from the shared operations (saved, errors, undo) go to the app as "notice" events. A message with an Undo action
+/// keeps it, and <c>notice.undo</c> runs it: the same button undoes a tag edit or a delete that kept the files.
+/// </summary>
 public sealed class MacNotices(Bridge bridge) : IAppNotices
 {
-    public void ShowInfo(string message, string? actionText = null, Action? action = null) => bridge.Emit("notice", new { kind = "info", message, title = (string?)null, canUndo = actionText == "Undo" });
-    public void ShowError(string message, string? title = null) => bridge.Emit("notice", new { kind = "error", message, title });
+    private Action? _undo;
+
+    public void ShowInfo(string message, string? actionText = null, Action? action = null)
+    {
+        _undo = actionText == "Undo" ? action : null;
+        bridge.Emit("notice", new { kind = "info", message, title = (string?)null, canUndo = _undo != null });
+    }
+    public void ShowError(string message, string? title = null) { _undo = null; bridge.Emit("notice", new { kind = "error", message, title }); }
     public void ShowBusy(string message) => bridge.Emit("notice", new { kind = "busy", message, title = (string?)null });
     public void HideBusy() => bridge.Emit("notice", new { kind = "idle", message = "", title = (string?)null });
+
+    public void RunUndo() { var u = _undo; _undo = null; u?.Invoke(); }
 }
 
 /// <summary>The tag editor: what the chosen songs say (a field that differs shows as multiple), and saving edits into the files.</summary>
@@ -35,8 +46,9 @@ public static class TagMethods
         return library.AllTracks.Where(t => ids.Contains(t.Id)).ToList();
     }
 
-    public static void Register(Bridge bridge, LibraryService library, TagOperations tags)
+    public static void Register(Bridge bridge, LibraryService library, TagOperations tags, MacNotices notices)
     {
+        bridge.Add("notice.undo", _ => { notices.RunUndo(); return Task.FromResult<object?>(null); });
         bridge.Add("tags.get", args => Task.FromResult<object?>(Get(Chosen(library, args))));
 
         // changes: only the fields to write; "" or 0 clears a field. coverPath: a picture file to embed; removeCover: take the art out.

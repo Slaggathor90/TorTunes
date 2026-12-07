@@ -31,6 +31,32 @@ public static class BrowseMethods
             return Task.FromResult<object?>(null);
         });
 
+        bridge.Add("favorites.setArtist", args =>
+        {
+            var name = Str(args, "name");
+            var uid = Grouping.Artists(albums.Get()).FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.CurrentCultureIgnoreCase))?.Albums[0].Tracks[0].ArtistUid ?? "";
+            if (uid.Length > 0) favorites.Set(FavoriteType.Artist, [uid], Bool(args, "favorite"));
+            return Task.FromResult<object?>(null);
+        });
+
+        // Hearted albums and artists for the Favorites page (matching the search).
+        bridge.Add("favorites.albums", args =>
+        {
+            var found = PageRules.MatchingAlbums(albums.Get(), Str(args, "query", "")).Where(IsAlbumFavorite).ToList();
+            return Task.FromResult<object?>(found.Select(a => new AlbumDto(a.Key, a.Title, a.Artist, a.Year, a.Tracks.Count, a.DurationMs, a.Tracks.Any(t => t.HasCover))).ToList());
+        });
+        bridge.Add("favorites.artists", args =>
+        {
+            var found = Grouping.Artists(PageRules.MatchingAlbums(albums.Get(), Str(args, "query", ""))).Where(IsArtistFavorite).ToList();
+            return Task.FromResult<object?>(found.Select(a => new GroupDto(a.Name, a.Albums.Count, a.TrackCount, true, a.Albums.SelectMany(x => x.Tracks).Select(t => t.Id).ToList())).ToList());
+        });
+        // The ids of an artist's songs (album order), to play or shuffle.
+        bridge.Add("artist.songs", args =>
+        {
+            var a = Grouping.Artists(albums.Get()).FirstOrDefault(x => string.Equals(x.Name, Str(args, "name"), StringComparison.CurrentCultureIgnoreCase));
+            return Task.FromResult<object?>(a?.Albums.SelectMany(x => x.Tracks).Select(t => t.Id).ToList() ?? []);
+        });
+
         // Hearted songs, matching the search, newest hearts are not tracked so by artist/album order.
         bridge.Add("favorites.songs", args =>
         {

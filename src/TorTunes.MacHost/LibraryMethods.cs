@@ -9,15 +9,16 @@ namespace TorTunes.MacHost;
 public static class LibraryMethods
 {
     public sealed record AlbumDto(string Key, string Title, string Artist, int Year, int Songs, long DurationMs, bool HasCover);
-    public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format, bool Favorite);
+    public sealed record SongDto(long Id, string Title, string Artist, string Album, string Genre, int Year, long DurationMs, int TrackNo, string Format, bool Favorite, bool Featured);
     /// <summary>Whether a song is hearted; set once the favorites service exists.</summary>
     public static Func<Track, bool> IsFavorite { get; set; } = _ => false;
-    public static SongDto Dto(Track t) => new(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]), IsFavorite(t));
-    public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs, bool Favorite);
+    public static SongDto Dto(Track t) => new(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]), IsFavorite(t), TorTunes.Core.Tags.Featuring.HasFeatured(t.Artist));
+    public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs, bool Favorite, bool Featured);
     public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
     public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint, bool Favorite);
+    public static Func<Artist, bool> IsArtistFavorite { get; set; } = _ => false;
     public static Func<Album, bool> IsAlbumFavorite { get; set; } = _ => false;
-    public sealed record GroupDto(string Name, int Albums, int Songs);
+    public sealed record GroupDto(string Name, int Albums, int Songs, bool Favorite = false, IReadOnlyList<long>? Ids = null);
     public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
 
@@ -65,7 +66,7 @@ public static class LibraryMethods
             var desc = Bool(args, "descending");
             var rows = Str(args, "kind", "") == "genre"
                 ? PageRules.GenresFor(library.AllTracks, query, desc).Select(g => new GroupDto(g.Name, g.Albums.Count, g.TrackCount)).ToList()
-                : Grouping.Artists(albums.Matching(query)).Select(a => new GroupDto(a.Name, a.Albums.Count, a.TrackCount)).ToList();
+                : Grouping.Artists(albums.Matching(query)).Select(a => new GroupDto(a.Name, a.Albums.Count, a.TrackCount, IsArtistFavorite(a))).ToList();
             if (desc && Str(args, "kind", "") != "genre") rows.Reverse();
             return Task.FromResult<object?>(rows);
         });
@@ -111,7 +112,7 @@ public static class LibraryMethods
             var tint = path == null ? null : CoverTint.FromImageFile(path);
             static int[] Rgbs(Rgb c) => [c.R, c.G, c.B];
             return new AlbumDetailDto(a.Key, a.Title, a.Artist, meta,
-                a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs, IsFavorite(t))).ToList(),
+                a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs, IsFavorite(t), TorTunes.Core.Tags.Featuring.HasFeatured(t.Artist))).ToList(),
                 tint is { } c ? new TintDto(Rgbs(c.Dark()), Rgbs(c.DarkLine()), Rgbs(c.Light()), Rgbs(c.LightLine())) : null,
                 IsAlbumFavorite(a));
         }));

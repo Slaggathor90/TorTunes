@@ -45,6 +45,7 @@ struct AlbumsView: View {
             }
             Spacer()
             if embeddedTitle == nil { AlbumControls() }
+            else if library.page == "artists", let name = library.selectedGroup { ArtistActions(name: name, favorite: library.groups.first { $0.name == name }?.favorite ?? false) }
         }
         .padding(.bottom, 16)
     }
@@ -129,5 +130,20 @@ private struct AlbumTile: View {
         // One click opens the card, a double-click plays; the click waits just long enough to tell them apart.
         .gesture(TapGesture(count: 2).onEnded { library.playAlbum(album) }.exclusively(before: TapGesture().onEnded { onOpen() }))
         .task(id: album.key) { cover = await library.cover(for: album) } // only tiles on screen ask; scrolling away cancels
+    }
+}
+
+/// Play, Shuffle and the heart at the top of one artist.
+private struct ArtistActions: View {
+    @Environment(LibraryModel.self) private var library
+    let name: String
+    let favorite: Bool
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { Task { library.playIds(await library.artistSongIds(name), row: 0) } } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 12).padding(.vertical, 6) }
+                .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
+            Button { Task { library.playIds(await library.artistSongIds(name).shuffled(), row: 0) } } label: { Label("Shuffle", systemImage: "shuffle") }
+            HeartButton(on: favorite) { library.setArtistFavorite(name, !favorite) }.font(.title3)
+        }
     }
 }

@@ -50,6 +50,9 @@ Rules
 | `player.playIds` | `ids`, `row?` | plays these songs in this order |
 | `library.waveform` | `id` | `{levels}`: 120 bar heights 0–1 (shared rules; flat when unknown) |
 | `ui.get` / `ui.set` | `ui.set`: `tileSize?`, `albumsView?` ("grid"/"list"/"gallery"), `sortPage?` + `descending?` | remembered page choices (shared `AppSettings`, same names as Windows) |
+| `favorites.setArtist` / `favorites.albums` / `favorites.artists` / `artist.songs` | `name` / `query` | artist heart, hearted albums and artists for the Favorites page, an artist's song ids |
+| `player.playNext` / `player.addToQueue` / `songs.reveal` / `songs.moveFeatured` | `ids` | song menu actions |
+| `menu.deleteInfo` / `songs.delete` / `notice.undo` | `ids`, `fromAlbum`, `moveFiles` | delete sheet wording (shared `DeleteRules`), delete, Undo of the last notice |
 | `favorites.setAlbum` | `albumKey`, `favorite` | — ; `library.album` now carries `favorite` |
 | `import.scan` | `paths` (files and folders) | — ; progress and the songs come as events. Replaces any earlier scan |
 | `import.plan` | options (below) | what Import would do: `{songs, bytes, root, converted, duplicates, alreadyInLibrary, example, needsFfmpeg, ffmpegFound, ffmpegProblem, hashing:{done,total,finished}}` |

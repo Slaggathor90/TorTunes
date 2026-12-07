@@ -19,6 +19,8 @@ struct GroupRow: Decodable, Identifiable, Hashable, Sendable {
     let name: String
     let albums: Int
     let songs: Int
+    let favorite: Bool?
+    let ids: [Int]?
     var id: String { name }
 }
 
@@ -33,6 +35,7 @@ struct Song: Decodable, Identifiable, Sendable, Hashable {
     let trackNo: Int
     let format: String
     let favorite: Bool
+    let featured: Bool
 }
 
 struct AlbumSong: Decodable, Identifiable, Sendable, Hashable {
@@ -42,6 +45,7 @@ struct AlbumSong: Decodable, Identifiable, Sendable, Hashable {
     let discNo: Int
     let durationMs: Int
     let favorite: Bool
+    let featured: Bool
 }
 
 struct Tint: Decodable, Sendable {
@@ -118,6 +122,10 @@ final class LibraryModel {
     var playlists: [PlaylistRow] = []
     /// The album whose card is open under its row (Albums, Artists, Genres, Recently Added).
     var openAlbumKey: String?
+    var favoritesView = "songs"
+    var favoriteAlbums: [Album] = []
+    var favoriteArtists: [GroupRow] = []
+    var deleteRequest: DeleteRequest?
     /// Remembered per computer like on Windows: cover size, how Albums is shown (grid, list, gallery), A–Z or Z–A per page.
     var tileSize = 180.0
     var albumsView = "grid"
@@ -193,7 +201,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
-        case "favorites.changed": favoritesVersion += 1; Task { await reloadSongs(); await loadBrowsePage() }
+        case "favorites.changed": favoritesVersion += 1; Task { await reload() }
         case "player.state":
             if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }
         case "player.error":
@@ -412,6 +420,22 @@ final class LibraryModel {
             page = "played"
             try? await Task.sleep(for: .milliseconds(800))
             print("hearts: song 0 hearted \(hearted), favorites page \(favoriteCount), recent sections '\(sections)', played page \(pageSongs.count) songs")
+            page = "albums"
+        }
+        // Album and artist hearts, the Favorites views, and the delete wording.
+        if let first = albums.first {
+            setAlbumFavorite(first.key, true); setArtistFavorite(first.artist, true)
+            try? await Task.sleep(for: .milliseconds(800))
+            page = "favorites"; try? await Task.sleep(for: .milliseconds(800))
+            print("favorites views: \(favoriteAlbums.count) album(s), \(favoriteArtists.count) artist(s), view \(favoritesView)")
+            setAlbumFavorite(first.key, false); setArtistFavorite(first.artist, false)
+            try? await Task.sleep(for: .milliseconds(500))
+            if let id = songs[0]?.id {
+                askDelete([id], fromAlbum: false)
+                try? await Task.sleep(for: .milliseconds(500))
+                print("delete sheet: \(deleteRequest?.info.title ?? "none") / \(deleteRequest?.info.tickBox ?? "")")
+                deleteRequest = nil
+            }
             page = "albums"
         }
         page = "artists"

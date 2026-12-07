@@ -22,7 +22,7 @@ struct ContentView: View {
                 case "albums": AlbumsView()
                 case "songs": SongsView()
                 case "artists", "genres": GroupsView()
-                case "favorites": SongListPage(title: "Favorites", empty: "Click the heart next to a song to add it here.")
+                case "favorites": FavoritesPage()
                 case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
                 case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
                 case "recent": RecentView()
@@ -37,6 +37,7 @@ struct ContentView: View {
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
+        .sheet(item: $library.deleteRequest) { DeleteSheet(request: $0) }
         .overlay(alignment: .bottom) { NoticeBar() }
         .alert("New Playlist", isPresented: Binding(get: { library.newPlaylist != nil }, set: { if !$0 { library.newPlaylist = nil } })) {
             TextField("Name", text: $newName)
