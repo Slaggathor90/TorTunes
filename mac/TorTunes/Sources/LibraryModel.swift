@@ -94,7 +94,7 @@ struct PlayerState: Decodable, Sendable {
 struct SidebarItem: Decodable, Identifiable, Sendable, Hashable {
     let tag: String
     let title: String
-    let on: Bool
+    var on: Bool
     var id: String { tag }
 }
 
@@ -349,6 +349,11 @@ final class LibraryModel {
             guard !Task.isCancelled else { return }
             await reload()
         }
+    }
+
+    func reloadSidebar() async {
+        sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
+        if !sidebar.contains(where: { $0.tag == page }), page != "settings", currentPlaylist == nil, let first = sidebar.first { page = first.tag }
     }
 
     func addFolder(_ url: URL) async {

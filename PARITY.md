@@ -149,3 +149,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-07 Mac: Settings page built (library folders with Rescan and Restore, Library disk switch, cover art, AcoustID key, sync preview, Tools > Get ffmpeg, About and licences). Not yet on the Mac: Customize sidebar and the Playback output choice. No Windows change needed.
 - 2026-12-07 Mac: big now-playing view (click the cover in the player bar): cover, "Playing from", waveform, controls, heart, album songs. The "Playing from" link opens the album, not yet the exact page. Still missing on the Mac: the queue list (Play Next / Add to Queue work but are not shown). No Windows change needed.
 - 2026-12-07 Mac: Up Next button in the player bar (play, drag to reorder, remove, clear), same as the Windows queue flyout. No Windows change needed.
+- 2026-12-07 Mac: Customize sidebar (Settings > Sidebar) saves the same `sidebar_library` text as Windows. No Windows change needed.

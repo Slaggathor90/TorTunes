@@ -57,6 +57,16 @@ public static class SettingsMethods
             return Task.FromResult<object?>(null);
         });
 
+        // Customize sidebar: the whole layout, in the saved format (shared SidebarLayout). "reset" puts the default back.
+        bridge.Add("sidebar.set", args =>
+        {
+            if (Bool(args, "reset")) { settings.SidebarLibrary = ""; return Task.FromResult<object?>(null); }
+            var rows = args.GetProperty("rows").EnumerateArray().Select(r => (r.GetProperty("tag").GetString() ?? "", r.GetProperty("on").GetBoolean())).ToList();
+            if (!rows.Any(r => r.Item2)) throw new ArgumentException("Keep at least one page on.");
+            settings.SidebarLibrary = SidebarLayout.Serialize(rows);
+            return Task.FromResult<object?>(null);
+        });
+
         bridge.Add("library.removeRoot", args => { library.RemoveRoot(Int(args, "id", 0)); return Task.FromResult<object?>(null); });
         bridge.Add("library.rescan", async args => { await library.RescanAsync(force: Bool(args, "force")); return null; });
 

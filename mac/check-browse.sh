@@ -27,6 +27,11 @@ out="$(
       echo '{"id":15,"method":"library.albums","params":{"descending":true}}'
       echo '{"id":16,"method":"settings.set","params":{"coverMaxPx":1500,"folderCover":true,"syncPreview":false}}'; sleep 0.5
       echo '{"id":17,"method":"settings.get","params":{}}'
+      echo '{"id":18,"method":"sidebar.set","params":{"rows":[{"tag":"songs","on":true},{"tag":"albums","on":false}]}}'; sleep 0.4
+      echo '{"id":19,"method":"sidebar.get","params":{}}'
+      echo '{"id":20,"method":"sidebar.set","params":{"rows":[{"tag":"songs","on":false}]}}'; sleep 0.3
+      echo '{"id":21,"method":"sidebar.set","params":{"reset":true}}'; sleep 0.3
+      echo '{"id":22,"method":"sidebar.get","params":{}}'
       sleep 1
     } | dotnet "$repo/src/TorTunes.MacHost/bin/Debug/net10.0/TorTunesHost.dll" 2>"$work/stderr"
 )"
@@ -40,4 +45,7 @@ grep '"id":12,' <<<"$out" | grep -q '"favorite":true}' || { echo "FAIL: album he
 grep '"id":14,' <<<"$out" | grep -q '"tileSize":250.*"albumsView":"gallery".*"albums":true' || { echo "FAIL: remembered view settings"; cat "$work/stderr"; exit 1; }
 grep '"id":17,' <<<"$out" | grep -q '"coverMaxPx":1500.*"folderCover":true.*"syncPreview":false' || { echo "FAIL: settings round trip"; exit 1; }
 grep '"id":17,' <<<"$out" | grep -q '"about":{"version":"TorTunes' || { echo "FAIL: about info"; exit 1; }
+grep '"id":19,' <<<"$out" | grep -q '^{"id":19,"result":\[{"tag":"songs","title":"Songs","on":true},{"tag":"albums","title":"Albums","on":false}' || { echo "FAIL: sidebar layout"; exit 1; }
+grep '"id":20,' <<<"$out" | grep -q '"error"' || { echo "FAIL: hiding every page must be refused"; exit 1; }
+grep '"id":22,' <<<"$out" | grep -q '^{"id":22,"result":\[{"tag":"recent"' || { echo "FAIL: sidebar reset"; exit 1; }
 echo OK

@@ -46,6 +46,7 @@ struct SettingsView: View {
     @Environment(LibraryModel.self) private var library
     @State private var model = SettingsModel()
     @State private var removing: SettingsInfo.Root?
+    @State private var customizing = false
 
     var body: some View {
         ScrollView {
@@ -56,6 +57,7 @@ struct SettingsView: View {
             .padding(24).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task { await model.load(library.host) }
+        .sheet(isPresented: $customizing) { SidebarLayoutSheet() }
         .alert("Remove library folder?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { root in
             Button("Remove", role: .destructive) { Task { await model.run(library.host, "library.removeRoot", ["id": root.id]) } }
             Button("Cancel", role: .cancel) {}
@@ -97,6 +99,10 @@ struct SettingsView: View {
                 }
             }))
             if !model.homeStatus.isEmpty { Text(model.homeStatus).font(.callout).foregroundStyle(.secondary) }
+        }
+        section("Sidebar") {
+            Text("Choose which Library pages the sidebar shows, and their order.").font(.callout).foregroundStyle(.secondary)
+            Button("Customize sidebar…") { customizing = true }
         }
         section("Cover art in the tag editor") {
             Toggle("Resize images when embedding", isOn: bind(info.resizeCover, "resizeCover") { $0.resizeCover = $1 })
@@ -157,5 +163,53 @@ struct SettingsView: View {
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.prompt = "Add"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await library.addFolder(url); await model.load(library.host) }
+    }
+}
+
+/// Customize sidebar: switches to turn Library pages on and off, drag to reorder (as in the Windows dialog).
+struct SidebarLayoutSheet: View {
+    @Environment(LibraryModel.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var rows: [SidebarItem] = []
+    @State private var warning = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Customize sidebar").font(.title3.bold())
+            Text("Turn pages on or off, and drag them to change the order.").foregroundStyle(.secondary)
+            List {
+                ForEach($rows) { $row in
+                    HStack {
+                        Image(systemName: ContentView.symbol(for: row.tag)).frame(width: 24)
+                        Text(row.title)
+                        Spacer()
+                        Toggle("", isOn: $row.on).labelsHidden().toggleStyle(.switch)
+                    }
+                }
+                .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 300)
+            if warning { Text("Keep at least one page on.").foregroundStyle(.red) }
+            HStack {
+                Button("Reset to default") { Task { _ = try? await library.host.call("sidebar.set", ["reset": true], as: Ignored.self); rows = await load(); warning = false } }
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 440)
+        .task { rows = await load() }
+    }
+
+    private func load() async -> [SidebarItem] { (try? await library.host.call("sidebar.get", as: [SidebarItem].self)) ?? [] }
+
+    private func save() {
+        guard rows.contains(where: \.on) else { warning = true; return }
+        let payload: [[String: any Sendable]] = rows.map { ["tag": $0.tag, "on": $0.on] }
+        Task {
+            _ = try? await library.host.call("sidebar.set", ["rows": payload], as: Ignored.self)
+            await library.reloadSidebar()
+            dismiss()
+        }
     }
 }
