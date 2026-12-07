@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0572768F285F835241AB6A38 /* Playlists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1870EA09377B026CB1D83303 /* Playlists.swift */; };
 		2398ACAC32CC8BF06DFEEC04 /* TagEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AAAE4490688583441332FBF /* TagEditor.swift */; };
 		50351B74FE7C560D8B88FA0D /* AlbumCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C04D4B9E5B4EBC586D8120 /* AlbumCard.swift */; };
 		62993BA644B901FFC9AE6E47 /* ImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B102048D30CCF3841B8811BA /* ImportSheet.swift */; };
@@ -21,6 +22,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		1870EA09377B026CB1D83303 /* Playlists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playlists.swift; sourceTree = "<group>"; };
 		1A87E030D5059796BBDC1DA5 /* TorTunes.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TorTunes.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AAAE4490688583441332FBF /* TagEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEditor.swift; sourceTree = "<group>"; };
 		5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerBar.swift; sourceTree = "<group>"; };
@@ -63,6 +65,7 @@
 				B102048D30CCF3841B8811BA /* ImportSheet.swift */,
 				9A30D4BB554D683DADDDC148 /* LibraryModel.swift */,
 				5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */,
+				1870EA09377B026CB1D83303 /* Playlists.swift */,
 				E1099DEBBB12D802A190444A /* SongsView.swift */,
 				1AAAE4490688583441332FBF /* TagEditor.swift */,
 				9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */,
@@ -160,6 +163,7 @@
 				62993BA644B901FFC9AE6E47 /* ImportSheet.swift in Sources */,
 				95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */,
 				9E3F1F8DD683DCBE526A8D96 /* PlayerBar.swift in Sources */,
+				0572768F285F835241AB6A38 /* Playlists.swift in Sources */,
 				9D409A40F250E99D1C2573D7 /* SongsView.swift in Sources */,
 				2398ACAC32CC8BF06DFEEC04 /* TagEditor.swift in Sources */,
 				CE5D1861534ED2A5C437D997 /* TorTunesApp.swift in Sources */,

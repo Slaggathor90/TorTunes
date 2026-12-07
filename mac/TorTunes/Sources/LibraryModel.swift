@@ -112,8 +112,12 @@ final class LibraryModel {
     private(set) var statusText = ""
     private(set) var scanning = false
     private(set) var sidebar: [SidebarItem] = []
+    var playlists: [PlaylistRow] = []
+    var playlistSongs: [Song] = []
+    var duplicateQuestion: DuplicateQuestion?
+    var newPlaylist: NewPlaylistRequest?
     var page = "albums" { // the sidebar tag of the page that is open
-        didSet { if page != oldValue { selectedGroup = nil; Task { await reload() } } }
+        didSet { if page != oldValue { selectedGroup = nil; Task { await reload() }; if let p = currentPlaylist { Task { await loadPlaylistSongs(p.id) } } } }
     }
     /// Artists and Genres pages: the names on the left and the one chosen (its albums fill the right).
     var groups: [GroupRow] = []
@@ -150,6 +154,7 @@ final class LibraryModel {
         do {
             try await host.start()
             Task { for await event in host.events { handle(event) } }
+            await loadPlaylists()
             sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
             if let first = sidebar.first(where: { $0.tag == page }) ?? sidebar.first { page = first.tag }
             await reload()
@@ -168,6 +173,7 @@ final class LibraryModel {
             statusText = event.data["status"] as? String ?? statusText
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
+        case "playlists.changed": Task { await loadPlaylists() }
         case "player.state":
             if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }
         case "player.error":
@@ -236,7 +242,7 @@ final class LibraryModel {
     func seek(to seconds: Double) { Task { await tell("player.seek", ["seconds": seconds]) } }
     func setVolume(_ value: Double) { Task { await tell("player.volume", ["value": value]) } }
 
-    private func tell(_ method: String, _ params: [String: any Sendable] = [:]) async {
+    func tell(_ method: String, _ params: [String: any Sendable] = [:]) async {
         do { _ = try await host.call(method, params, as: Ignored.self) }
         catch { problem = error.localizedDescription }
     }
@@ -342,6 +348,19 @@ final class LibraryModel {
             try? await Task.sleep(for: .milliseconds(1500))
             await reloadSongs()
             print("tag editor: genre after save '\(saved)', after undo '\(songs[0]?.genre ?? "?")', notice: \(notice?.message ?? "none")")
+        }
+        // Playlists: create from two songs, add one already in it (asks), play, delete.
+        if let a = songs[0]?.id, let b = songs[1]?.id {
+            await createPlaylist(named: "Check Mix", with: [a, b])
+            let made = currentPlaylist
+            if let made { await addToPlaylist(made.id, ids: [a]) }
+            try? await Task.sleep(for: .milliseconds(500))
+            let asked = duplicateQuestion?.title ?? "no question"
+            duplicateQuestion = nil
+            if let made { playPlaylist(made.id, row: 1); try? await Task.sleep(for: .milliseconds(800)) }
+            print("playlist: page \(page), \(playlistSongs.count) songs, asked '\(asked)', playing \(player.playing)")
+            if let made { await deletePlaylist(made.id) }
+            print("playlists after delete: \(playlists.count), page \(page)")
         }
         page = "artists"
         try? await Task.sleep(for: .milliseconds(800))

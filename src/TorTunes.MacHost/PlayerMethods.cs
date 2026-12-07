@@ -58,6 +58,14 @@ public static class PlayerMethods
             return null;
         }));
 
+        bridge.Add("player.playPlaylist", args => Do(p =>
+        {
+            var tracks = PlaylistMethods.TracksOf(library, Int(args, "id", 0));
+            if (tracks.Count == 0) return null;
+            p.PlayTracks(Bool(args, "shuffle") ? PageRules.Shuffled(tracks) : tracks, Math.Clamp(Int(args, "row", 0), 0, tracks.Count - 1));
+            return null;
+        }));
+
         bridge.Add("player.playPause", _ => Do(p => { p.PlayPauseCommand.Execute(null); return null; }));
         bridge.Add("player.next", _ => Do(p => { p.NextCommand.Execute(null); return null; }));
         bridge.Add("player.previous", _ => Do(p => { p.PreviousCommand.Execute(null); return null; }));

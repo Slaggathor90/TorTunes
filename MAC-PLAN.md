@@ -145,3 +145,6 @@ Done on the Mac: both pages are a list of names with the chosen name's albums be
 
 ### Tag editor (2026-12-07)
 Done on the Mac: Get Info (⌘I, right-click, toolbar) on selected songs and Edit Tags on the album card open one sheet with all fields; fields that differ show "Multiple values" and are written only when typed in; cover choose/remove; Undo in a bottom notice. Engine: shared `TagOperations`. Checks: `mac/check-tags.sh`, app check. Not yet: drag a cover image onto an album, online lookup, "Move Featured Artists", folder-cover option, resize options (use the shared settings), tag editor on Artists pages.
+
+### Playlists (2026-12-07)
+Done on the Mac: Playlists section in the sidebar (New Playlist, rename, delete with confirmation), a playlist page (play, shuffle, double-click, remove), "Add to Playlist" in the song right-click menu (with New Playlist…) and the shared "already in this playlist" question. Checks: `mac/check-playlists.sh`, app check. Stored data is the shared `PlaylistRepository`, nothing new on disk. Not yet: drag songs in or reorder, add from album card, M3U8 import/export, "Add to Queue"/Up Next.

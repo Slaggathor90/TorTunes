@@ -33,6 +33,7 @@ struct SongsView: View {
                         .contextMenu {
                             Button("Get Info…") { edit(row) }
                             Button("Play") { library.playSongs(from: row) }
+                            AddToPlaylistMenu { idsFor(row) }
                         }
                         .listRowSeparator(.hidden)
                 }
@@ -46,9 +47,13 @@ struct SongsView: View {
     }
 
     /// Opens the tag editor for the selected songs (or just this row when it is not part of the selection).
-    private func edit(_ row: Int) {
+    private func idsFor(_ row: Int) -> [Int] {
         let rows = selection.contains(row) ? selection.sorted() : [row]
-        let ids = rows.compactMap { library.songs[$0]?.id }
+        return rows.compactMap { library.songs[$0]?.id }
+    }
+
+    private func edit(_ row: Int) {
+        let ids = idsFor(row)
         Task { await library.tagEditor.open(ids: ids) }
     }
 

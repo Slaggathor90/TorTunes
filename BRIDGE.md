@@ -36,6 +36,13 @@ Rules
 | `tags.get` | `ids` | `{count, fields:{title,artist,albumArtist,album,year,genre,trackNo,trackTotal,discNo,discTotal,composer,comment: {value, multiple}}, hasCover, paths}`: `multiple` = the songs differ |
 | `tags.apply` | `ids`, `changes` (only fields to write; "" or 0 clears; `removeCover`), `coverPath?` | `{saved, canUndo}`; messages come as `notice` events |
 | `tags.undo` | — | `{canUndo}` |
+| `playlist.list` | — | `[{id, name, count}]` |
+| `playlist.create` | `name`, `ids?` | the new playlist |
+| `playlist.rename`, `playlist.delete` | `id` (+ `name`) | — |
+| `playlist.add` | `id`, `ids`, `allowDuplicates?` | `{added, duplicates, notice, askTitle, askMessage}`: without `allowDuplicates`, songs already in it are skipped and the app asks (wording from `PlaylistRules`) |
+| `playlist.songs` | `id` | songs in order |
+| `playlist.removeAt` | `id`, `row` | — |
+| `player.playPlaylist` | `id`, `row?`, `shuffle?` | — |
 | `import.scan` | `paths` (files and folders) | — ; progress and the songs come as events. Replaces any earlier scan |
 | `import.plan` | options (below) | what Import would do: `{songs, bytes, root, converted, duplicates, alreadyInLibrary, example, needsFfmpeg, ffmpegFound, ffmpegProblem, hashing:{done,total,finished}}` |
 | `import.run` | options (below) | — ; progress and the result come as events |
@@ -56,6 +63,7 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 | `import.scan` | `{stage: "looking"\|"reading", done, total}` |
 | `import.scanned` | `{songs, bytes, unreadable, formats, groups:[{name,count}], albums:[{key,title,artist,year,genre,songs:[{ref,title,trackNo,format}]}], error?}` |
 | `notice` | `{kind: "info"\|"error"\|"busy"\|"idle", message, title, canUndo}`: messages from shared operations (saving tags, undo) |
+| `playlists.changed` | `{}` |
 | `import.hashing` | `{done, total}`: duplicate check, in the background |
 | `import.started`, `import.progress`, `import.status`, `import.finished` | `{total}`, `{done,total,current,remaining,bytesPerSecond}`, `{text}`, `{title,message,failures}` |
 | `player.error` | `{message}` playback problem to show |
