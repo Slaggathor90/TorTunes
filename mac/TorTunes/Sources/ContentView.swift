@@ -104,11 +104,11 @@ struct ContentView: View {
                     if library.searchText.isEmpty { Image(systemName: "magnifyingglass").foregroundStyle(.secondary) }
                     else { Button("Clear", systemImage: "xmark.circle.fill") { library.searchText = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary) }
                 }
-                .padding(.horizontal, 10).frame(width: 340, height: 26)
+                .padding(.horizontal, 10).padding(.vertical, 5).frame(width: 340)
                 .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.6)))
                 .background(Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0))
             }
-            ToolbarItem { Text(library.statusText.isEmpty ? " " : library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(minWidth: 40, minHeight: 20) }
+            ToolbarItem { Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
         }
     }

@@ -26,7 +26,7 @@ struct PlayerBar: View {
                 HStack(spacing: 18) {
                     toggle("shuffle", on: player.shuffle) { library.toggleShuffle() }
                     Button("Previous", systemImage: "backward.fill") { library.previous() }
-                    RecordPlayButton(playing: player.playing, size: 40) { library.playPause() }.keyboardShortcut(.space, modifiers: [])
+                    RecordPlayButton(playing: player.playing, size: 40) { library.playPause() } // Space is in the Playback menu
                     Button("Next", systemImage: "forward.fill") { library.next() }
                     toggle(player.repeat_ == "one" ? "repeat.1" : "repeat", on: player.repeat_ != "off") { library.cycleRepeat() }
                 }

@@ -67,11 +67,11 @@ struct SongsView: View {
         HStack(spacing: 12) {
             Color.clear.frame(width: 18, height: 1)
             column("Title", sort: "Title").frame(maxWidth: .infinity, alignment: .leading)
+            column("Time", sort: "Time").frame(width: Self.time, alignment: .trailing)
             column("Artist", sort: "").frame(maxWidth: .infinity, alignment: .leading)
             column("Album", sort: "Album").frame(maxWidth: .infinity, alignment: .leading)
             column("Genre", sort: "Genre").frame(width: 100, alignment: .leading)
             column("Year", sort: "Year").frame(width: Self.year, alignment: .trailing)
-            column("Time", sort: "Time").frame(width: Self.time, alignment: .trailing)
             column("Format", sort: "Format").frame(width: Self.format, alignment: .leading)
         }
         .padding(.horizontal, 24)
@@ -107,11 +107,11 @@ struct SongsView: View {
                     Text(song?.title ?? "").fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                Text(song.map { Self.time($0.durationMs) } ?? "").frame(width: SongsView.time, alignment: .trailing)
                 Text(song?.artist ?? "").frame(maxWidth: .infinity, alignment: .leading)
                 Text(song?.album ?? "").frame(maxWidth: .infinity, alignment: .leading)
                 Text(song?.genre ?? "").frame(width: 100, alignment: .leading)
                 Text(song.map { $0.year > 0 ? String($0.year) : "" } ?? "").frame(width: SongsView.year, alignment: .trailing)
-                Text(song.map { Self.time($0.durationMs) } ?? "").frame(width: SongsView.time, alignment: .trailing)
                 Text(song?.format ?? "").frame(width: SongsView.format, alignment: .leading)
             }
             .lineLimit(1)

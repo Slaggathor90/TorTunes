@@ -263,8 +263,15 @@ final class LibraryModel {
 
     // MARK: playback
 
+    let mediaKeys = MediaKeys()
+    private var lastMediaUpdate = Date.distantPast
+
     private func applyPlayer(_ state: PlayerState) {
+        let trackChanged = state.track?.id != player.track?.id || state.playing != player.playing
         player = state
+        mediaKeys.wire(self)
+        // The system card needs the position only now and then (it counts on its own); a change of song or play/pause updates it at once.
+        if trackChanged || Date().timeIntervalSince(lastMediaUpdate) > 5 { lastMediaUpdate = Date(); mediaKeys.update(state, cover: nowPlayingCover) }
         if state.track?.id != waveformTrack { loadWaveform(for: state.track?.id) }
         let key = state.track?.albumKey
         guard key != coverKeyShown else { return }

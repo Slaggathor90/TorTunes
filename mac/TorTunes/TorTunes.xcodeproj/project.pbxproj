@@ -14,6 +14,7 @@
 		50351B74FE7C560D8B88FA0D /* AlbumCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C04D4B9E5B4EBC586D8120 /* AlbumCard.swift */; };
 		62993BA644B901FFC9AE6E47 /* ImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B102048D30CCF3841B8811BA /* ImportSheet.swift */; };
 		72986B0AC5C264064D2733F0 /* Browse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 347A9DE579DC2DAF3FD60DBA /* Browse.swift */; };
+		8F3182426A8B1130E34A52FB /* MediaKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1FC2BA96B9D0E9B7B1B790A /* MediaKeys.swift */; };
 		90160B690C8866D39FD86A31 /* PlayerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F7C5F64230E1516DA5A3E3 /* PlayerWidgets.swift */; };
 		95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A30D4BB554D683DADDDC148 /* LibraryModel.swift */; };
 		9D409A40F250E99D1C2573D7 /* SongsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1099DEBBB12D802A190444A /* SongsView.swift */; };
@@ -50,6 +51,7 @@
 		97F7C5F64230E1516DA5A3E3 /* PlayerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerWidgets.swift; sourceTree = "<group>"; };
 		9A30D4BB554D683DADDDC148 /* LibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModel.swift; sourceTree = "<group>"; };
 		9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorTunesApp.swift; sourceTree = "<group>"; };
+		A1FC2BA96B9D0E9B7B1B790A /* MediaKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaKeys.swift; sourceTree = "<group>"; };
 		A4C04D4B9E5B4EBC586D8120 /* AlbumCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumCard.swift; sourceTree = "<group>"; };
 		B102048D30CCF3841B8811BA /* ImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSheet.swift; sourceTree = "<group>"; };
 		B65797C3F5D84809DDFDE194 /* AlbumsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumsView.swift; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 				B102048D30CCF3841B8811BA /* ImportSheet.swift */,
 				9A30D4BB554D683DADDDC148 /* LibraryModel.swift */,
 				5AB42840E0181C379CAD806F /* LookupSheet.swift */,
+				A1FC2BA96B9D0E9B7B1B790A /* MediaKeys.swift */,
 				C3324081518D852BFEBB27A1 /* NowPlayingView.swift */,
 				5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */,
 				97F7C5F64230E1516DA5A3E3 /* PlayerWidgets.swift */,
@@ -203,6 +206,7 @@
 				62993BA644B901FFC9AE6E47 /* ImportSheet.swift in Sources */,
 				95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */,
 				B2CAF57A3A06CEB2FC4603E7 /* LookupSheet.swift in Sources */,
+				8F3182426A8B1130E34A52FB /* MediaKeys.swift in Sources */,
 				D1B3B06302A6275F93046A97 /* NowPlayingView.swift in Sources */,
 				9E3F1F8DD683DCBE526A8D96 /* PlayerBar.swift in Sources */,
 				90160B690C8866D39FD86A31 /* PlayerWidgets.swift in Sources */,
