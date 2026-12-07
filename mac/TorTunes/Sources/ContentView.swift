@@ -23,6 +23,7 @@ struct ContentView: View {
                 case "songs": SongsView()
                 case "artists", "genres": GroupsView()
                 case "settings": SettingsView()
+                case _ where library.currentDevice != nil: DeviceView(device: library.currentDevice!)
                 case "favorites": FavoritesPage()
                 case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
                 case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
@@ -138,6 +139,14 @@ struct SidebarList: View {
                         }
                 }
                 Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+            if !library.devices.isEmpty {
+                Section("Devices") {
+                    ForEach(library.devices) { d in
+                        Label { Text(d.name) } icon: { Image(systemName: "sdcard").foregroundStyle(d.connected ? Color.amberFill : .secondary) }
+                            .tag(d.tag).help(d.connected ? "Connected" : d.chosen ? "Not connected" : d.where)
+                    }
+                }
             }
             Section { Label("Settings", systemImage: "gearshape").tag("settings") }
         }

@@ -27,6 +27,8 @@ out="$(
       echo '{"id":15,"method":"library.albums","params":{"descending":true}}'
       echo '{"id":16,"method":"settings.set","params":{"coverMaxPx":1500,"folderCover":true,"syncPreview":false}}'; sleep 0.5
       echo '{"id":17,"method":"settings.get","params":{}}'
+      echo '{"id":23,"method":"devices.list","params":{}}'
+      echo '{"id":24,"method":"devices.volumes","params":{}}'
       echo '{"id":18,"method":"sidebar.set","params":{"rows":[{"tag":"songs","on":true},{"tag":"albums","on":false}]}}'; sleep 0.4
       echo '{"id":19,"method":"sidebar.get","params":{}}'
       echo '{"id":20,"method":"sidebar.set","params":{"rows":[{"tag":"songs","on":false}]}}'; sleep 0.3
@@ -48,4 +50,6 @@ grep '"id":17,' <<<"$out" | grep -q '"about":{"version":"TorTunes' || { echo "FA
 grep '"id":19,' <<<"$out" | grep -q '^{"id":19,"result":\[{"tag":"songs","title":"Songs","on":true},{"tag":"albums","title":"Albums","on":false}' || { echo "FAIL: sidebar layout"; exit 1; }
 grep '"id":20,' <<<"$out" | grep -q '"error"' || { echo "FAIL: hiding every page must be refused"; exit 1; }
 grep '"id":22,' <<<"$out" | grep -q '^{"id":22,"result":\[{"tag":"recent"' || { echo "FAIL: sidebar reset"; exit 1; }
+grep '"id":23,' <<<"$out" | grep -q '"result":\[\]' || { echo "FAIL: devices.list on a fresh database"; exit 1; }
+grep '"id":24,' <<<"$out" | grep -q '"path":"/"' || { echo "FAIL: devices.volumes should list the startup disk"; exit 1; }
 echo OK

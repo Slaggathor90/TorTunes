@@ -14,6 +14,7 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TORTUNES_DB")))
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TorTunes", "library.db")); // ~/Library/Application Support
 
 Volumes.Locator = new MacVolumeLocator();
+TorTunes.Sync.VolumeInfo.Catalog = new TorTunes.Sync.MacVolumeCatalog();
 // Where "Get ffmpeg" puts the app's own copy (the same place Windows uses under its data folder).
 TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TorTunes", "ffmpeg");
@@ -45,6 +46,8 @@ favorites.Changed += (_, _) =>
 library.HomeChanged += (_, _) => { favorites.Reload(); library.Playlists.RaiseChanged(); }; // hearts and playlists from the library disk
 BrowseMethods.Register(bridge, library, favorites, albums);
 PlaylistMethods.Register(bridge, library);
+var sync = new TorTunes.Shared.SyncService(ui, library);
+DeviceMethods.Register(bridge, sync);
 WaveformMethods.Register(bridge, library);
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
 

@@ -151,6 +151,7 @@ final class LibraryModel {
     var selectedGroup: String? { didSet { if selectedGroup != oldValue { sourceChanged(); Task { await reload() } } } }
     var showNowPlaying = false
     var upNext: [QueueItem] = []
+    var devices: [DeviceRow] = []
     var groupKind: String? { page == "artists" ? "artist" : page == "genres" ? "genre" : nil }
     var searchText = "" { didSet { searchChanged() } }
     private(set) var songTotal = 0
@@ -188,6 +189,7 @@ final class LibraryModel {
             Task { for await event in host.events { handle(event) } }
             await loadUISettings()
             await loadPlaylists()
+            await loadDevices()
             sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
             if let first = sidebar.first(where: { $0.tag == page }) ?? sidebar.first { page = first.tag }
             await reload()
@@ -207,6 +209,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
+        case "devices.changed": Task { await loadDevices() }
         case "queue.changed": Task { await loadQueue() }
         case "favorites.changed": favoritesVersion += 1; Task { await reload() }
         case "player.state":
@@ -353,7 +356,7 @@ final class LibraryModel {
 
     func reloadSidebar() async {
         sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
-        if !sidebar.contains(where: { $0.tag == page }), page != "settings", currentPlaylist == nil, let first = sidebar.first { page = first.tag }
+        if !sidebar.contains(where: { $0.tag == page }), page != "settings", currentPlaylist == nil, currentDevice == nil, let first = sidebar.first { page = first.tag }
     }
 
     func addFolder(_ url: URL) async {
