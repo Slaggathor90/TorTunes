@@ -1,0 +1,61 @@
+import AppKit
+import SwiftUI
+
+extension LibraryModel {
+    /// For `mac/snapshot.sh`: draws the app's own window into PNG files (no screen-recording permission needed, the app only
+    /// reads its own views), so the look can be checked without a display session. Pages first, then with a song playing.
+    /// The sidebar is drawn by the window server inside the real window, so it is drawn on its own here.
+    func sidebarShot() async {
+        let host = NSHostingView(rootView: SidebarList(renaming: .constant(nil), renameText: .constant(""), deleting: .constant(nil)).tint(Color.amberFill).environment(self).frame(width: 240, height: 700).background(Color(nsColor: .windowBackgroundColor)))
+        host.appearance = NSApp.windows.first?.effectiveAppearance
+        host.frame = NSRect(x: 0, y: 0, width: 240, height: 700)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(600))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "\(snapshotFolder)/0-sidebar.png")); print("snapshot sidebar") }
+    }
+
+    func snapshots(into folder: String) async {
+        snapshotFolder = folder
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        func shot(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(1200)) // data and covers arrive, animations settle
+            guard let view = NSApp.windows.first(where: { $0.contentView != nil && $0.isVisible })?.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { print("snapshot \(name): no window"); return }
+            // The window's own background and sidebar material are drawn by the window server, not by the views: lay the system's
+            // window colour underneath so light-on-dark text can be read.
+            let scale = rep.pixelsWide > 0 ? CGFloat(rep.pixelsWide) / view.bounds.width : 1
+            rep.size = view.bounds.size
+            NSGraphicsContext.saveGraphicsState()
+            if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.current = ctx
+                view.effectiveAppearance.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill(); view.bounds.fill() }
+                _ = scale
+                view.displayIgnoringOpacity(view.bounds, in: ctx)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            if let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")); print("snapshot \(name) \(Int(view.bounds.width))x\(Int(view.bounds.height))") }
+        }
+        NSApp.windows.first?.setContentSize(NSSize(width: 1400, height: 900))
+        await shot("1-albums")
+        openAlbumKey = albums.first?.key; await shot("1b-albums-card-open")
+        playAlbum(key: albums.first?.key ?? "", index: 1); try? await Task.sleep(for: .milliseconds(600)); await shot("1c-album-card-playing")
+        openAlbumKey = nil
+        await sidebarShot()
+        page = "songs"; await shot("2-songs")
+        page = "artists"; await shot("3-artists")
+        page = "genres"; await shot("4-genres")
+        setVolume(0)
+        playSongs(from: 0)
+        try? await Task.sleep(for: .milliseconds(500))
+        page = "songs"; await shot("5-songs-playing")
+        page = "albums"; await shot("6-albums-playing")
+        page = "recent"; await shot("7-recent")
+        page = "favorites"; await shot("8-favorites")
+        importer.begin(); await shot("9-import-sheet"); importer.showing = false
+        if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await shot("10-tag-editor"); tagEditor.showing = false }
+    }
+}

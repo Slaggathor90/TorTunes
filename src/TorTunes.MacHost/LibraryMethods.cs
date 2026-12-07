@@ -13,7 +13,7 @@ public static class LibraryMethods
     /// <summary>Whether a song is hearted; set once the favorites service exists.</summary>
     public static Func<Track, bool> IsFavorite { get; set; } = _ => false;
     public static SongDto Dto(Track t) => new(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]), IsFavorite(t));
-    public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs);
+    public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs, bool Favorite);
     public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
     public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint);
     public sealed record GroupDto(string Name, int Albums, int Songs);
@@ -108,7 +108,7 @@ public static class LibraryMethods
             var tint = path == null ? null : CoverTint.FromImageFile(path);
             static int[] Rgbs(Rgb c) => [c.R, c.G, c.B];
             return new AlbumDetailDto(a.Key, a.Title, a.Artist, meta,
-                a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs)).ToList(),
+                a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs, IsFavorite(t))).ToList(),
                 tint is { } c ? new TintDto(Rgbs(c.Dark()), Rgbs(c.DarkLine()), Rgbs(c.Light()), Rgbs(c.LightLine())) : null);
         }));
 

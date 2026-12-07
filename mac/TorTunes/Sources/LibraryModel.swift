@@ -41,6 +41,7 @@ struct AlbumSong: Decodable, Identifiable, Sendable, Hashable {
     let trackNo: Int
     let discNo: Int
     let durationMs: Int
+    let favorite: Bool
 }
 
 struct Tint: Decodable, Sendable {
@@ -114,6 +115,11 @@ final class LibraryModel {
     private(set) var scanning = false
     private(set) var sidebar: [SidebarItem] = []
     var playlists: [PlaylistRow] = []
+    /// The album whose card is open under its row (Albums, Artists, Genres, Recently Added).
+    var openAlbumKey: String?
+    /// Counts up whenever hearts change, so open album cards fetch their songs again.
+    var favoritesVersion = 0
+    var snapshotFolder = ""
     var pageSongs: [Song] = []
     var pagePlays: [Int] = []
     var recentSections: [RecentSection] = []
@@ -181,7 +187,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
-        case "favorites.changed": Task { await reloadSongs(); await loadBrowsePage() }
+        case "favorites.changed": favoritesVersion += 1; Task { await reloadSongs(); await loadBrowsePage() }
         case "player.state":
             if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }
         case "player.error":

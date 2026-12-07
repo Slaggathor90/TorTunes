@@ -31,3 +31,4 @@ Claude outputs/
 # Xcode
 xcuserdata/
 *.xcuserstate
+mac/snapshots/

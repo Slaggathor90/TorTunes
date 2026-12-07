@@ -151,3 +151,7 @@ Done on the Mac: Playlists section in the sidebar (New Playlist, rename, delete 
 
 ### Hearts and the other Library pages (2026-12-07)
 Done on the Mac: hearts on songs (Songs page, lists), Favorites (songs), Recently Played, Most Played, Recently Added with date sections; the play queue follows tag edits and rescans; waveform seek bar and animated playing bars. Audit against the Windows startup found and fixed: queue refresh after library changes, ffmpeg download folder, number validation in the tag editor. Check: `mac/check-browse.sh`, app check. Not yet: hearts on albums and artists (and the Favorites page showing them), sort by heart in the Songs header.
+
+### Looking at the Mac app without a display (2026-12-07)
+`mac/snapshot.sh` builds the app, fills a throwaway library and has the app draw its own window into PNG files (`mac/snapshots/`, not committed): pages, an open album card with a song playing, the Import sheet and the tag editor. The sidebar is drawn on its own because the window server draws the real one. Compare with the Windows screenshots in `Windows screens/`.
+Known differences from the Windows screens, still open: Albums page has no A-Z sort, tile-size slider or view toggles; album card has no album heart or "..." menu; no Devices section or Settings in the sidebar; no "Library" header with + ; no "Playing from" label, queue button or big now-playing cover view; song rows have no right-click "Show in Finder"; waveform only judged on test tones.

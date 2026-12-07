@@ -120,7 +120,7 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - [ ] Search box that filters the current page (`LibraryFilter`), sort and year-sort toggles
 
 **Playback** (engine shared: `PlayerService`, queue, gapless)
-- [x] Player bar: play/pause, next/previous, seek with waveform, volume, shuffle/repeat, now-playing cover  *(Mac, 2026-12-07; the Mac also shows three animated bars next to the playing song in song lists, Windows may want the same)*
+- [x] Player bar: play/pause, next/previous, seek with waveform, volume, shuffle/repeat, now-playing cover  *(Mac, 2026-12-07)*
 - [ ] Big now-playing cover view; "go to where it was played from" (`PlaySources`)
 - [ ] Media keys and system Now Playing
 - [ ] Output device choice; Windows-only: exclusive mode (WASAPI)

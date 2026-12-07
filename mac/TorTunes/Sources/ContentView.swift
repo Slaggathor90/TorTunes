@@ -13,20 +13,7 @@ struct ContentView: View {
         @Bindable var importer = library.importer
         @Bindable var tagEditor = library.tagEditor
         NavigationSplitView {
-            List(selection: $library.page) {
-                ForEach(library.sidebar) { item in Label(item.title, systemImage: Self.symbol(for: item.tag)).tag(item.tag) }
-                Section("Playlists") {
-                    ForEach(library.playlists) { p in
-                        Label(p.name, systemImage: "music.note.list").tag(p.tag)
-                            .contextMenu {
-                                Button("Play") { library.playPlaylist(p.id) }
-                                Button("Rename…") { renaming = p; renameText = p.name }
-                                Button("Delete", role: .destructive) { deleting = p }
-                            }
-                    }
-                    Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
-                }
-            }
+            SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
             .safeAreaInset(edge: .bottom, spacing: 0) { ImportCard() }
             .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
         } detail: {
@@ -46,6 +33,7 @@ struct ContentView: View {
             .searchable(text: $library.searchText, placement: .toolbar, prompt: "Search")
             .safeAreaInset(edge: .bottom, spacing: 0) { PlayerBar() }
         }
+        .tint(Color.amberFill) // the app's accent is amber (DESIGN.md), not the system blue
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
@@ -73,7 +61,7 @@ struct ContentView: View {
         }
     }
 
-    private static func symbol(for tag: String) -> String {
+    static func symbol(for tag: String) -> String {
         switch tag {
         case "recent": "clock"
         case "played": "play.circle"
@@ -114,6 +102,32 @@ private struct GroupsView: View {
             }
             .frame(minWidth: 200, idealWidth: 240, maxWidth: 340)
             AlbumsView()
+        }
+    }
+}
+
+/// The sidebar: Library pages, then Playlists.
+struct SidebarList: View {
+    @Environment(LibraryModel.self) private var library
+    @Binding var renaming: PlaylistRow?
+    @Binding var renameText: String
+    @Binding var deleting: PlaylistRow?
+
+    var body: some View {
+        @Bindable var library = library
+        List(selection: $library.page) {
+            ForEach(library.sidebar) { item in Label(item.title, systemImage: ContentView.symbol(for: item.tag)).tag(item.tag) }
+            Section("Playlists") {
+                ForEach(library.playlists) { p in
+                    Label(p.name, systemImage: "music.note.list").tag(p.tag)
+                        .contextMenu {
+                            Button("Play") { library.playPlaylist(p.id) }
+                            Button("Rename…") { renaming = p; renameText = p.name }
+                            Button("Delete", role: .destructive) { deleting = p }
+                        }
+                }
+                Button { library.newPlaylist = NewPlaylistRequest(ids: []) } label: { Label("New Playlist", systemImage: "plus") }.buttonStyle(.plain).foregroundStyle(.secondary)
+            }
         }
     }
 }

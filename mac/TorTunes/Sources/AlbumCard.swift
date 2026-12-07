@@ -25,7 +25,7 @@ struct AlbumCard: View {
         .padding(24)
         .background(RoundedRectangle(cornerRadius: 8).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(line, lineWidth: 1))
-        .task(id: album.key) {
+        .task(id: "\(album.key)|\(library.favoritesVersion)") {
             detail = await library.albumDetail(album.key)
             cover = await library.cover(for: album, size: 440)
         }
@@ -43,8 +43,8 @@ struct AlbumCard: View {
 
     private var buttons: some View {
         HStack(spacing: 10) {
-            Button { library.playAlbum(album) } label: { Label("Play", systemImage: "play.fill") }
-                .buttonStyle(.borderedProminent).tint(Color.amberFill).foregroundStyle(Color.onAmber)
+            Button { library.playAlbum(album) } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 14).padding(.vertical, 7) }
+                .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
             Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
             Button { let ids = (detail?.songs ?? []).map(\.id); Task { await library.tagEditor.open(ids: ids) } } label: { Label("Edit Tags", systemImage: "pencil") }
                 .disabled(detail == nil)
@@ -76,8 +76,12 @@ struct AlbumCard: View {
                     Text(song.title).lineLimit(1).fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
                     Spacer(minLength: 8)
                     Text(Self.time(song.durationMs)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    HeartButton(on: song.favorite) { library.setFavorite([song.id], !song.favorite) }.frame(width: 20)
                 }
+                .padding(.trailing, 4)
                 .frame(height: 30)
+                .background(playing ? Color.white.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(alignment: .leading) { if playing { RoundedRectangle(cornerRadius: 1).fill(Color.amberFill).frame(width: 3, height: 18) } }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { library.playAlbum(key: album.key, index: index) }
             }

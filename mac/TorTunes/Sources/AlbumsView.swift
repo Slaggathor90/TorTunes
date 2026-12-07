@@ -56,7 +56,8 @@ struct AlbumsView: View {
 struct AlbumGrid: View {
     let albums: [Album]
     let width: CGFloat
-    @State private var openKey: String? // the album whose card is open under its row
+    @Environment(LibraryModel.self) private var library
+    private var openKey: String? { library.openAlbumKey }
     private let spacing: CGFloat = 20, tile: CGFloat = 180
 
     var body: some View {
@@ -68,7 +69,7 @@ struct AlbumGrid: View {
                 HStack(alignment: .top, spacing: spacing) {
                     ForEach(row) { album in
                         AlbumTile(album: album, selected: album.key == openKey) {
-                            withAnimation(.snappy(duration: 0.2)) { openKey = openKey == album.key ? nil : album.key }
+                            withAnimation(.snappy(duration: 0.2)) { library.openAlbumKey = openKey == album.key ? nil : album.key }
                         }
                         .frame(width: size)
                     }
