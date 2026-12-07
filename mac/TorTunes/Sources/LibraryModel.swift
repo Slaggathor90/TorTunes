@@ -71,6 +71,10 @@ struct PlayingTrack: Decodable, Sendable, Hashable {
     let artist: String
     let album: String
     let albumKey: String
+    let year: Int
+    let format: String
+    let favorite: Bool
+    let from: String
 }
 
 struct PlayerState: Decodable, Sendable {
@@ -140,11 +144,12 @@ final class LibraryModel {
     var duplicateQuestion: DuplicateQuestion?
     var newPlaylist: NewPlaylistRequest?
     var page = "albums" { // the sidebar tag of the page that is open
-        didSet { if page != oldValue { selectedGroup = nil; Task { await reload() }; if let p = currentPlaylist { Task { await loadPlaylistSongs(p.id) } } } }
+        didSet { if page != oldValue { selectedGroup = nil; sourceChanged(); Task { await reload() }; if let p = currentPlaylist { Task { await loadPlaylistSongs(p.id) } } } }
     }
     /// Artists and Genres pages: the names on the left and the one chosen (its albums fill the right).
     var groups: [GroupRow] = []
-    var selectedGroup: String? { didSet { if selectedGroup != oldValue { Task { await reload() } } } }
+    var selectedGroup: String? { didSet { if selectedGroup != oldValue { sourceChanged(); Task { await reload() } } } }
+    var showNowPlaying = false
     var groupKind: String? { page == "artists" ? "artist" : page == "genres" ? "genre" : nil }
     var searchText = "" { didSet { searchChanged() } }
     private(set) var songTotal = 0
@@ -473,5 +478,13 @@ final class LibraryModel {
               let image = NSImage(contentsOfFile: path) else { return nil }
         covers.setObject(image, forKey: key)
         return image
+    }
+}
+
+extension LibraryModel {
+    /// Tells the helper which page we are on, so "Playing from …" can name it when a list is started.
+    func sourceChanged() {
+        let tag = page, detail = selectedGroup ?? ""
+        Task { _ = try? await host.call("player.setSource", ["tag": tag, "detail": detail], as: Ignored.self) }
     }
 }

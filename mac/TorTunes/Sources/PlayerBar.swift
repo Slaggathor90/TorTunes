@@ -76,6 +76,8 @@ struct PlayerBar: View {
             }
             .frame(width: 48, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 4))
+            .onTapGesture { if player.track != nil { library.showNowPlaying = true } }
+            .help("Show what is playing")
             VStack(alignment: .leading, spacing: 2) {
                 Text(player.track?.title ?? "Not playing").fontWeight(.semibold).lineLimit(1)
                 if let track = player.track { Text(track.artist).foregroundStyle(.secondary).lineLimit(1) }

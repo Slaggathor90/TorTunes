@@ -43,6 +43,7 @@ extension LibraryModel {
         await shot("1-albums")
         openAlbumKey = albums.first?.key; await shot("1b-albums-card-open")
         playAlbum(key: albums.first?.key ?? "", index: 1); try? await Task.sleep(for: .milliseconds(600)); await shot("1c-album-card-playing")
+        showNowPlaying = true; try? await Task.sleep(for: .milliseconds(1200)); await shot("1c2-now-playing"); showNowPlaying = false
         openAlbumKey = nil
         await sidebarShot()
         setAlbumsView("list"); await shot("1d-albums-list")

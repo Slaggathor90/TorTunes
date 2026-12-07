@@ -10,7 +10,7 @@ namespace TorTunes.MacHost;
 /// <summary>Playback for the app. The engine's PlayerService does the work; this only translates (BRIDGE.md).</summary>
 public static class PlayerMethods
 {
-    public sealed record TrackDto(long Id, string Title, string Artist, string Album, string AlbumKey, int Year);
+    public sealed record TrackDto(long Id, string Title, string Artist, string Album, string AlbumKey, int Year, string Format, bool Favorite, string From);
     public sealed record StateDto(bool Playing, double Position, double Duration, TrackDto? Track, bool Shuffle, string Repeat, float Volume);
 
     public static void Register(Bridge bridge, HostDispatcher ui, PlayerService? player, LibraryService library,
@@ -34,11 +34,16 @@ public static class PlayerMethods
             player.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(PlayerService.LastError) && player.LastError is { } error) bridge.Emit("player.error", new { message = error });
-                else bridge.Emit("player.state", State(player));
+                else bridge.Emit("player.state", State(player, library));
             };
         }
 
-        bridge.Add("player.state", _ => Do(p => State(p)));
+        // The app says which page it is on, so "Playing from" can name it.
+        PlaySource? source = null;
+        if (player != null) player.SourceProvider = () => source;
+        bridge.Add("player.setSource", args => { source = new PlaySource(Str(args, "tag"), Str(args, "detail", "") is { Length: > 0 } d ? d : null); return Task.FromResult<object?>(null); });
+
+        bridge.Add("player.state", _ => Do(p => State(p, library)));
 
         // "Play the list I'm looking at, from this row": the same search and sort as library.songs.
         bridge.Add("player.playSongs", args => Do(p =>
@@ -93,9 +98,16 @@ public static class PlayerMethods
         }));
     }
 
-    private static StateDto State(PlayerService p) => new(
+    /// <summary>"Playing from …": the page the list was started from, as on Windows (shared PlaySources).</summary>
+    private static string From(PlayerService p, Track t, LibraryService library)
+    {
+        var (tag, parameter) = PlaySources.Destination(p.Source, t, IsFavorite, id => library.Playlists.GetTrackIds(id));
+        return PlaySources.Label(tag, parameter is long or string ? parameter : null, id => library.Playlists.Get(id)?.Name);
+    }
+
+    internal static StateDto State(PlayerService p, LibraryService library) => new(
         p.IsPlaying, p.Position, p.Duration,
-        p.CurrentTrack is { } t ? new TrackDto(t.Id, t.DisplayTitle, t.Artist, t.Album, Grouping.AlbumKey(t), t.Year) : null,
+        p.CurrentTrack is { } t ? new TrackDto(t.Id, t.DisplayTitle, t.Artist, t.Album, Grouping.AlbumKey(t), t.Year, t.FormatLabel, IsFavorite(t), From(p, t, library)) : null,
         p.IsShuffle, p.Repeat.ToString().ToLowerInvariant(), p.Volume);
 
     private static double Dbl(JsonElement args, string name) =>

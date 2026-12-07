@@ -36,7 +36,12 @@ LibraryMethods.IsFavorite = favorites.IsFavorite;
 LibraryMethods.IsArtistFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Artist, a.Albums[0].Tracks[0].ArtistUid);
 LibraryMethods.IsAlbumFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid);
 SettingsMethods.Register(bridge, library);
-favorites.Changed += (_, _) => { library.RequestHomeSync(); bridge.Emit("favorites.changed", new { }); };
+favorites.Changed += (_, _) =>
+{
+    library.RequestHomeSync();
+    bridge.Emit("favorites.changed", new { });
+    if (player != null) bridge.Emit("player.state", PlayerMethods.State(player, library)); // the playing song's heart
+};
 library.HomeChanged += (_, _) => { favorites.Reload(); library.Playlists.RaiseChanged(); }; // hearts and playlists from the library disk
 BrowseMethods.Register(bridge, library, favorites, albums);
 PlaylistMethods.Register(bridge, library);
