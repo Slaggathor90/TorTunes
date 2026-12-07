@@ -10,6 +10,14 @@ struct DeviceRow: Decodable, Identifiable, Sendable, Hashable {
     var tag: String { "device:" + id }
 }
 
+struct PlanSummary: Decodable, Sendable {
+    let connected: Bool
+    let changes: Bool?
+    let fits: Bool?
+    let add: Int?, replace: Int?, updateTags: Int?, move: Int?, repair: Int?, delete: Int?, unchanged: Int?
+    let totalBytes: Int?, freeBytes: Int?, otherBytes: Int?, keptBytes: Int?, toAddBytes: Int?, toRemoveBytes: Int?, projectedFree: Int?
+}
+
 struct VolumeRow: Decodable, Identifiable, Sendable, Hashable {
     let id: String
     let label: String
@@ -30,7 +38,7 @@ extension LibraryModel {
 struct DeviceView: View {
     @Environment(LibraryModel.self) private var library
     let device: DeviceRow
-    @State private var volumes: [VolumeRow] = []
+    @State private var plan: PlanSummary?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -40,16 +48,43 @@ struct DeviceView: View {
                 Text(device.chosen ? (device.connected ? "Connected" : "Not connected") : device.where).foregroundStyle(.secondary)
                 if device.chosen { Text("· " + device.where).foregroundStyle(.secondary) }
             }
-            if let volume = volumes.first(where: { device.where == $0.label || device.where == $0.path }) {
-                ProgressView(value: Double(volume.totalBytes - volume.freeBytes), total: Double(max(1, volume.totalBytes))).tint(Color.amberFill).frame(maxWidth: 420)
-                Text("\(bytes(volume.freeBytes)) free of \(bytes(volume.totalBytes)) · \(volume.format)").font(.callout).foregroundStyle(.secondary)
+            if let plan, plan.connected, let total = plan.totalBytes, total > 0 {
+                StorageBar(plan: plan, total: total).frame(maxWidth: 520)
+                Text(summary(plan)).font(.callout).foregroundStyle(.secondary)
+                if plan.fits == false { Text("The songs don't fit on this device.").foregroundStyle(.red) }
             }
             Text("Syncing from the Mac isn't built yet.").foregroundStyle(.tertiary).padding(.top, 8)
             Spacer()
         }
         .padding(24).frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: device.connected) { volumes = (try? await library.host.call("devices.volumes", as: [VolumeRow].self)) ?? [] }
+        .task(id: device.connected) { plan = device.connected ? try? await library.host.call("devices.plan", ["id": device.id], as: PlanSummary.self) : nil }
+    }
+
+    private func summary(_ p: PlanSummary) -> String {
+        guard p.changes == true else { return "Up to date." }
+        let parts = [("to add", p.add), ("to replace", p.replace), ("tag updates", p.updateTags), ("to move", p.move), ("to repair", p.repair), ("to remove", p.delete)]
+            .compactMap { label, n in (n ?? 0) > 0 ? "\(n!) \(label)" : nil }
+        return parts.joined(separator: " · ") + " · \(bytes(p.freeBytes ?? 0)) free now, \(bytes(p.projectedFree ?? 0)) after"
     }
 
     private func bytes(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+}
+
+/// The storage bar of SPEC §7.2: other files, music already synced, to be added, free after the sync.
+private struct StorageBar: View {
+    let plan: PlanSummary
+    let total: Int
+
+    var body: some View {
+        let parts: [(Color, Int)] = [(.gray.opacity(0.55), plan.otherBytes ?? 0), (Color.amberFill.opacity(0.6), plan.keptBytes ?? 0),
+                                     (Color.amberFill, plan.toAddBytes ?? 0)]
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                ForEach(0..<parts.count, id: \.self) { i in Rectangle().fill(parts[i].0).frame(width: geo.size.width * CGFloat(parts[i].1) / CGFloat(total)) }
+                Spacer(minLength: 0)
+            }
+            .background(RoundedRectangle(cornerRadius: 4).fill(.quaternary)).clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .frame(height: 10)
+    }
 }

@@ -50,6 +50,7 @@ Rules
 | `player.playIds` | `ids`, `row?` | plays these songs in this order |
 | `library.waveform` | `id` | `{levels}`: 120 bar heights 0–1 (shared rules; flat when unknown) |
 | `ui.get` / `ui.set` | `ui.set`: `tileSize?`, `albumsView?` ("grid"/"list"/"gallery"), `sortPage?` + `descending?` | remembered page choices (shared `AppSettings`, same names as Windows) |
+| `devices.create` / `devices.delete` / `devices.plan` | `name`, `folder`, `all?` / `id` | make or remove a preset; what a sync would do (counts, bytes), read only |
 | `devices.list` / `devices.volumes` | – | sync presets with connection state (event `devices.changed`); disks that could be synced to. Read only |
 | `sidebar.set` | `rows:[{tag,on}]` or `reset` | Customize sidebar (shared `SidebarLayout`, saved as `sidebar_library`) |
 | `queue.get` / `queue.play` / `queue.remove` / `queue.clear` / `queue.move` | `id`, `from`, `to` | Up Next list (event `queue.changed`) |

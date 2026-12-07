@@ -21,6 +21,37 @@ public static class DeviceMethods
 
         bridge.Add("devices.list", _ => Task.FromResult<object?>(sync.Presets.Select(Dto).ToList()));
 
+        // A new device (preset) that syncs to a folder or a plugged-in disk. Nothing is written there until a sync is started.
+        bridge.Add("devices.create", args =>
+        {
+            var preset = new Preset { Name = Str(args, "name", "New preset"), Destination = VolumeInfo.ForFolder(Str(args, "folder"), preferVolume: true) };
+            if (Bool(args, "all")) preset.Selection.All = true;
+            sync.Save(preset);
+            return Task.FromResult<object?>(new { preset.Id });
+        });
+        bridge.Add("devices.delete", args =>
+        {
+            if (sync.Store.GetPreset(Str(args, "id")) is { } p) sync.Delete(p);
+            return Task.FromResult<object?>(null);
+        });
+
+        // What a sync of this preset would do, worked out without touching the destination (the planner only reads it).
+        bridge.Add("devices.plan", async args =>
+        {
+            var preset = sync.Store.GetPreset(Str(args, "id")) ?? throw new ArgumentException("No such device.");
+            var plan = await sync.PlanAsync(preset);
+            if (plan == null) return new { connected = false };
+            return new
+            {
+                connected = true, changes = plan.HasChanges, fits = plan.Fits,
+                add = plan.Count(PlanAction.Add), replace = plan.Count(PlanAction.Replace), updateTags = plan.Count(PlanAction.UpdateTags),
+                move = plan.Count(PlanAction.Move), repair = plan.Count(PlanAction.Repair), delete = plan.Count(PlanAction.Delete),
+                unchanged = plan.Count(PlanAction.Unchanged),
+                totalBytes = plan.TotalBytes, freeBytes = plan.FreeBytes, otherBytes = plan.OtherBytes, keptBytes = plan.KeptBytes,
+                toAddBytes = plan.ToAddBytes, toRemoveBytes = plan.ToRemoveBytes, projectedFree = plan.ProjectedFree,
+            };
+        });
+
         // The disks a person could sync to right now, cards first.
         bridge.Add("devices.volumes", _ => Task.Run<object?>(() =>
             VolumeInfo.List().Select(v => new VolumeDto(v.Id, v.Label, v.RootPath, v.Removable, v.TotalBytes, v.FreeBytes, v.Format)).ToList()));
