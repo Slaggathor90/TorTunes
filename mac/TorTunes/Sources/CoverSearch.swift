@@ -15,6 +15,17 @@ struct CoverSearchRequest: Identifiable { let id = UUID(); let ids: [Int] }
 
 extension LibraryModel {
     func findCoverArt(_ ids: [Int]) { coverSearch = CoverSearchRequest(ids: ids) }
+
+    /// A picture dropped on an album's cover becomes the art of all its songs (with the cover.jpg option from Settings).
+    func dropCover(_ urls: [URL], onAlbum key: String) -> Bool {
+        guard let url = urls.first(where: { ["jpg", "jpeg", "png", "gif", "webp", "heic", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }) else { return false }
+        Task {
+            guard let detail = await albumDetail(key) else { return }
+            let folder = (try? await host.call("settings.get", as: SettingsInfo.self))?.folderCover ?? false
+            _ = try? await host.call("tags.apply", ["ids": detail.songs.map(\.id), "changes": [String: String](), "coverPath": url.path, "folderCover": folder], as: SavedResult.self)
+        }
+        return true
+    }
 }
 
 /// "Find Cover Art": searches MusicBrainz for the album and shows the covers the Cover Art Archive has. Pick one: only the artwork is written.

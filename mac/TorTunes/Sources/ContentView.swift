@@ -69,6 +69,7 @@ struct ContentView: View {
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
         .sheet(item: $library.deleteRequest) { DeleteSheet(request: $0) }
+        .sheet(item: $library.lookup) { LookupSheet(request: $0) }
         .sheet(item: $library.coverSearch) { CoverSearchSheet(request: $0) }
         .overlay { if library.showNowPlaying, library.player.track != nil { NowPlayingView().transition(.opacity) } }
         .overlay(alignment: .bottom) { NoticeBar() }

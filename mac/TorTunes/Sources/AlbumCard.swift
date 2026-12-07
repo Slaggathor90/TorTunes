@@ -40,6 +40,7 @@ struct AlbumCard: View {
         .frame(width: 220, height: 220)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .draggable(DragItem.album(album.key))
+        .dropDestination(for: URL.self) { urls, _ in library.dropCover(urls, onAlbum: album.key) }
     }
 
     private var buttons: some View {

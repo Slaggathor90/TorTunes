@@ -131,6 +131,7 @@ final class LibraryModel {
     var favoriteArtists: [GroupRow] = []
     var deleteRequest: DeleteRequest?
     var coverSearch: CoverSearchRequest?
+    var lookup: LookupRequest?
     /// Remembered per computer like on Windows: cover size, how Albums is shown (grid, list, gallery), A–Z or Z–A per page.
     var tileSize = 180.0
     var albumsView = "grid"

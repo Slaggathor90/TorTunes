@@ -20,6 +20,7 @@
 		9E3F1F8DD683DCBE526A8D96 /* PlayerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */; };
 		9F80D2E07315DA3B37318E8E /* CoverSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 004DE685D7685ED476880638 /* CoverSearch.swift */; };
 		AC00C16EA495D191EFFA5062 /* ImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9533C09A0C3B0E3E2E3438B7 /* ImportModel.swift */; };
+		B2CAF57A3A06CEB2FC4603E7 /* LookupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB42840E0181C379CAD806F /* LookupSheet.swift */; };
 		C2498547F287C40D21B5535E /* Queue.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B7CCD07F65D25B40E8889F /* Queue.swift */; };
 		CE5D1861534ED2A5C437D997 /* TorTunesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB677D1CF227F06851B63C9 /* TorTunesApp.swift */; };
 		D1B3B06302A6275F93046A97 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3324081518D852BFEBB27A1 /* NowPlayingView.swift */; };
@@ -39,6 +40,7 @@
 		1AAAE4490688583441332FBF /* TagEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEditor.swift; sourceTree = "<group>"; };
 		347A9DE579DC2DAF3FD60DBA /* Browse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Browse.swift; sourceTree = "<group>"; };
 		57492385159E046EC08D62D1 /* AlbumControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumControls.swift; sourceTree = "<group>"; };
+		5AB42840E0181C379CAD806F /* LookupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookupSheet.swift; sourceTree = "<group>"; };
 		5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerBar.swift; sourceTree = "<group>"; };
 		63272EEB758F70FF61D2B38E /* HostConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostConnection.swift; sourceTree = "<group>"; };
 		6AEEE85B2015EB9D96FFD267 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 				9533C09A0C3B0E3E2E3438B7 /* ImportModel.swift */,
 				B102048D30CCF3841B8811BA /* ImportSheet.swift */,
 				9A30D4BB554D683DADDDC148 /* LibraryModel.swift */,
+				5AB42840E0181C379CAD806F /* LookupSheet.swift */,
 				C3324081518D852BFEBB27A1 /* NowPlayingView.swift */,
 				5BFAA17D10C92D13EDA1FC83 /* PlayerBar.swift */,
 				97F7C5F64230E1516DA5A3E3 /* PlayerWidgets.swift */,
@@ -199,6 +202,7 @@
 				AC00C16EA495D191EFFA5062 /* ImportModel.swift in Sources */,
 				62993BA644B901FFC9AE6E47 /* ImportSheet.swift in Sources */,
 				95BE3F124F985B451EFD51BF /* LibraryModel.swift in Sources */,
+				B2CAF57A3A06CEB2FC4603E7 /* LookupSheet.swift in Sources */,
 				D1B3B06302A6275F93046A97 /* NowPlayingView.swift in Sources */,
 				9E3F1F8DD683DCBE526A8D96 /* PlayerBar.swift in Sources */,
 				90160B690C8866D39FD86A31 /* PlayerWidgets.swift in Sources */,

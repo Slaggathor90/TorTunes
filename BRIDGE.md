@@ -97,3 +97,6 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 
 ### Cover search (2026-12-07)
 - `cover.search {artist, album}` → `{covers:[{releaseId, releaseGroupId?, title, info, order, thumb(base64)}], message}`; `cover.apply {ids, releaseId, groupId?, folderCover?}` writes only the artwork. Network only when called (MusicBrainz / Cover Art Archive, generic user agent).
+
+### Look Up Online (2026-12-07)
+- `lookup.search {ids, artist, album}` → `{results:[{id,title,artist,info,source,tracks}], hasKey}`; `lookup.identify {ids}` (AcoustID, needs the key from Settings); `lookup.release {ids, releaseId}` → release fields + `rows` (each file paired with a track by `TrackAligner`); `lookup.apply {releaseId, groupId, artistId, rows, fields, cover, folderCover}` writes through `TagOperations.ApplyEachAsync` (one undoable batch). Fields present in `fields` are written, absent ones left alone.

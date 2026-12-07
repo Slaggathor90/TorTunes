@@ -123,6 +123,7 @@ private struct AlbumTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 4)) // covers and artwork: corner 4 (DESIGN.md)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.amberFill, lineWidth: selected ? 3 : 0))
             .draggable(DragItem.album(album.key))
+            .dropDestination(for: URL.self) { urls, _ in library.dropCover(urls, onAlbum: album.key) }
 
             Text(album.title).fontWeight(.semibold).lineLimit(1)
             Text(album.artist).foregroundStyle(.secondary).lineLimit(1)
@@ -144,6 +145,15 @@ private struct ArtistActions: View {
             Button { Task { library.playIds(await library.artistSongIds(name), row: 0) } } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 12).padding(.vertical, 6) }
                 .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
             Button { Task { library.playIds(await library.artistSongIds(name).shuffled(), row: 0) } } label: { Label("Shuffle", systemImage: "shuffle") }
+            Menu {
+                Button("Edit Artist Tags…") { Task { let ids = await library.artistSongIds(name); await library.tagEditor.open(ids: ids) } }
+                Button("Look Up Online…") { Task { library.lookUp(await library.artistSongIds(name)) } }
+                Button("Find Cover Art…") { Task { library.findCoverArt(await library.artistSongIds(name)) } }
+                Divider()
+                Button("Play Next") { Task { library.playNext(await library.artistSongIds(name)) } }
+                Button("Add to Queue") { Task { library.addToQueue(await library.artistSongIds(name)) } }
+            } label: { Image(systemName: "ellipsis").frame(width: 30, height: 24) }
+                .menuStyle(.button).menuIndicator(.hidden).fixedSize().help("More")
             HeartButton(on: favorite) { library.setArtistFavorite(name, !favorite) }.font(.title3)
         }
     }

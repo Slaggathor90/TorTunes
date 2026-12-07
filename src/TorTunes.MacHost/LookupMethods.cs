@@ -1,5 +1,7 @@
 using System.Text.Json;
 using TorTunes.Core.Audio;
+using TorTunes.Core.Library;
+using TorTunes.Core.Models;
 using TorTunes.Core.Lookup;
 using TorTunes.Core.Tags;
 using TorTunes.Shared;
@@ -15,12 +17,164 @@ public static class LookupMethods
 
     public sealed record CoverChoice(string ReleaseId, string? ReleaseGroupId, string Title, string Info, int Order, string Thumb);
 
+    public sealed record ResultDto(string Id, string Title, string Artist, string Info, string Source, int Tracks);
+
+    private static ResultDto Result(ReleaseCandidate c) => new(c.Id, c.DisplayTitle, c.ArtistCredit,
+        string.Join(" · ", new[] { c.Type, c.Year > 0 ? c.Year.ToString() : "", c.Country, c.Label }.Where(x => x.Length > 0)), c.Source, c.TrackCount);
+
+    private static readonly Dictionary<string, ReleaseDetail> Details = [];
+    private static async Task<ReleaseDetail> Detail(string id)
+    {
+        lock (Details) if (Details.TryGetValue(id, out var d)) return d;
+        var got = await MusicBrainz.GetReleaseAsync(id);
+        lock (Details) Details[id] = got;
+        return got;
+    }
+
+    private static List<Track> Files(LibraryService library, JsonElement args)
+    {
+        var ids = args.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToHashSet();
+        return library.AllTracks.Where(t => ids.Contains(t.Id))
+            .OrderBy(t => Math.Max(1, t.DiscNo)).ThenBy(t => t.TrackNo > 0 ? t.TrackNo : int.MaxValue).ThenBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     public static void Register(Bridge bridge, LibraryService library, TagOperations tags)
     {
+        var settings = new TorTunes.Shared.AppSettings(library.Db);
+
+        // "Look Up Online": releases from MusicBrainz by name (plus the one the files are already tagged with).
+        bridge.Add("lookup.search", async args =>
+        {
+            var files = Files(library, args);
+            var artist = Str(args, "artist", ""); var album = Str(args, "album", "");
+            var results = new List<ReleaseCandidate>();
+            try
+            {
+                var known = files.Select(f => { try { return TagReader.ReadExtras(f.Path).MusicBrainzReleaseId; } catch { return ""; } })
+                    .Where(x => x.Length > 0).GroupBy(x => x).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                if (known != null)
+                {
+                    var d = await Detail(known);
+                    results.Add(new ReleaseCandidate { Id = d.Id, Title = d.Title, ArtistCredit = d.ArtistCredit, Type = d.Type, Country = d.Country, Date = d.Date, Label = d.Label,
+                        Format = d.Format, TrackCount = d.Tracks.Count, Source = LookupSource.FileTags });
+                }
+                if (artist.Trim().Length > 0 || album.Trim().Length > 0)
+                {
+                    var found = await MusicBrainz.SearchReleasesAsync(artist, album, 0);
+                    results.AddRange(found.OrderByDescending(c => c.Score).ThenBy(c => Math.Abs(c.TrackCount - files.Count))
+                        .ThenBy(c => c.Type.Contains("Official") ? 0 : 1).ThenBy(c => string.IsNullOrEmpty(c.Date) ? "9999" : c.Date, StringComparer.Ordinal));
+                }
+            }
+            catch (LookupException ex) { throw new ArgumentException(ex.Message); }
+            return new { results = results.DistinctBy(r => r.Id).Select(Result).ToList(), hasKey = settings.AcoustIdKey.Length > 0 };
+        });
+
+        // Identify by sound (AcoustID): needs the person's own key from Settings.
+        bridge.Add("lookup.identify", async args =>
+        {
+            var key = settings.AcoustIdKey;
+            if (key.Length == 0) throw new ArgumentException("Identify by sound needs an AcoustID key. Add it in Settings.");
+            var files = Files(library, args);
+            var perFile = new IReadOnlyList<AcoustIdMatch>[files.Count];
+            try
+            {
+                using var client = new AcoustIdClient(key);
+                using var gate = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
+                await Task.WhenAll(files.Select(async (f, i) =>
+                {
+                    try
+                    {
+                        string fp; await gate.WaitAsync();
+                        try { fp = await Fingerprinter.ComputeAsync(f.Path); } finally { gate.Release(); }
+                        perFile[i] = await client.LookupAsync(fp, (int)Math.Round(f.DurationMs / 1000.0));
+                    }
+                    catch (LookupException ex) when (!ex.Fatal) { perFile[i] = []; }
+                }));
+            }
+            catch (LookupException ex) { throw new ArgumentException(ex.Message); }
+            return new { results = AcoustIdParser.Aggregate(perFile).Select(Result).ToList() };
+        });
+
+        // One release in full, with each of the person's files paired with a track.
+        bridge.Add("lookup.release", async args =>
+        {
+            var files = Files(library, args);
+            ReleaseDetail d;
+            try { d = await Detail(Str(args, "releaseId")); } catch (LookupException ex) { throw new ArgumentException(ex.Message); }
+            var extras = files.Select(f => { try { return TagReader.ReadExtras(f.Path); } catch { return new TagReader.Extras("", "", ""); } }).ToList();
+            var align = files.Select((f, i) => new AlignFile(i, f.DiscNo, f.TrackNo, f.Title, f.DurationMs, Path.GetFileName(f.Path),
+                extras[i].MusicBrainzTrackId.Length > 0 ? new HashSet<string> { extras[i].MusicBrainzTrackId } : null)).ToList();
+            var slots = TrackAligner.Align(d.Tracks, align);
+            var composers = d.Tracks.Select(t => t.Composer).Where(c => c.Length > 0).Distinct().ToList();
+            var feat = settings.FeaturedInTitle;
+            var rows = slots.Select(s =>
+            {
+                var file = s.File is int i ? files[i] : null;
+                string artist = s.Track?.Artist ?? file?.Artist ?? "", title = s.Track?.Title ?? file?.Title ?? "";
+                if (feat) (artist, title) = Featuring.MoveToTitle(artist, title);
+                return new { fileId = file?.Id, fileName = file == null ? null : Path.GetFileName(file.Path), hasTrack = s.Track != null,
+                    number = s.Track?.Number ?? file?.TrackNo ?? 0, disc = s.Track?.Disc ?? file?.DiscNo ?? 0, title, artist,
+                    composer = s.Track?.Composer ?? "", recordingId = s.Track?.RecordingId ?? "", artistId = s.Track?.ArtistId ?? "", discTotalTracks = s.Track == null ? 0 : d.TracksOnDisc(s.Track.Disc) };
+            }).ToList();
+            var library2 = Grouping.GenreNames(library.AllTracks);
+            return new
+            {
+                id = d.Id, groupId = d.ReleaseGroupId, artistId = d.ArtistId, title = d.Title, artist = d.ArtistCredit, label = d.Label, year = d.Year, discCount = d.DiscCount,
+                genres = d.Genres.Select(g => library2.FirstOrDefault(x => string.Equals(x, g.Trim(), StringComparison.OrdinalIgnoreCase)) ?? g).ToList(),
+                composer = composers.Count == 1 && d.Tracks.All(t => t.Composer.Length > 0) ? composers[0] : "",
+                composerPerSong = composers.Count > 1 || (composers.Count == 1 && d.Tracks.Any(t => t.Composer.Length == 0)),
+                rows,
+            };
+        });
+
+        // Writes what the person left ticked. fields: only the album fields to write (absent = leave alone). Undoable like any tag edit.
+        bridge.Add("lookup.apply", async args =>
+        {
+            var byId = library.AllTracks.ToDictionary(t => t.Id);
+            var f = args.GetProperty("fields");
+            string? S(string n) => f.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : null;
+            int? I(string n) => S(n) is { } t ? (int.TryParse(t, out var x) ? x : 0) : null;
+            var releaseId = Str(args, "releaseId"); var groupId = Str(args, "groupId", ""); var releaseArtistId = Str(args, "artistId", "");
+            byte[]? cover = null;
+            if (Bool(args, "cover"))
+                cover = await MusicBrainz.GetFrontCoverAsync(releaseId, groupId.Length > 0 ? groupId : null, tags.CoverDownloadSize)
+                    ?? throw new ArgumentException("Couldn't download the cover. Untick Artwork to write without it.");
+            var edits = new List<(Track, TagChanges)>();
+            foreach (var r in args.GetProperty("rows").EnumerateArray())
+            {
+                if (!byId.TryGetValue(r.GetProperty("fileId").GetInt64(), out var file)) continue;
+                var hasTrack = r.GetProperty("hasTrack").GetBoolean();
+                var c = new TagChanges
+                {
+                    Title = r.GetProperty("title").GetString()!.Trim(), Artist = r.GetProperty("artist").GetString()!.Trim(),
+                    TrackNo = r.GetProperty("number").GetInt32() is var n && n > 0 ? n : (hasTrack ? 0 : null),
+                };
+                if (hasTrack)
+                {
+                    c.TrackTotal = r.GetProperty("discTotalTracks").GetInt32();
+                    c.MusicBrainzReleaseId = releaseId; c.MusicBrainzReleaseGroupId = groupId;
+                    c.MusicBrainzTrackId = r.GetProperty("recordingId").GetString(); c.MusicBrainzArtistId = r.GetProperty("artistId").GetString();
+                    c.MusicBrainzReleaseArtistId = releaseArtistId;
+                }
+                if (S("albumArtist") is { } aa) c.AlbumArtist = aa;
+                if (S("composer") is { } comp) c.Composer = comp.Length > 0 ? comp : r.GetProperty("composer").GetString() ?? "";
+                if (S("album") is { } al) c.Album = al;
+                if (S("publisher") is { } pub) c.Publisher = pub;
+                if (I("discTotal") is { } dt) { c.DiscNo = r.GetProperty("disc").GetInt32(); c.DiscTotal = dt; }
+                if (I("year") is { } y) c.Year = y;
+                if (S("genre") is { } ge) c.Genre = ge;
+                if (cover != null) c.Cover = cover;
+                edits.Add((file, c));
+            }
+            bool? folder = args.TryGetProperty("folderCover", out var fc) && fc.ValueKind is JsonValueKind.True or JsonValueKind.False ? fc.ValueKind == JsonValueKind.True : null;
+            var saved = await tags.ApplyEachAsync(edits, tags.CoverOptionsFromSettings(folder));
+            return new { saved };
+        });
+
         // Every edition's own cover (the same artwork once), or the album's cover when no edition has one. Thumbnails come back as base64.
         bridge.Add("cover.search", async args =>
         {
-            var artist = Str(args, "artist"); var album = Str(args, "album");
+            var artist = Str(args, "artist", ""); var album = Str(args, "album", "");
             if (artist.Trim().Length == 0 && album.Trim().Length == 0) throw new ArgumentException("Type the album name (and artist) and click Find.");
             try
             {
