@@ -1,0 +1,272 @@
+using System.Text.Json;
+using TorTunes.Core;
+using TorTunes.Core.Models;
+using TorTunes.Shared;
+using TorTunes.Sync;
+using TorTunes.Sync.Models;
+using static TorTunes.MacHost.LibraryMethods;
+
+namespace TorTunes.MacHost;
+
+/// <summary>
+/// The device page: what is on the device, the selection tree, preset settings, the one-click Sync with its preview, progress and logs.
+/// The steps are the shared ones (<see cref="SyncOperations"/>, <see cref="SyncService"/>); this only carries them to the app.
+/// Sync writes to the device the preset points at, only when the person presses Sync (after the preview, unless it is turned off).
+/// </summary>
+public static class SyncMethods
+{
+    private sealed class Dialogs(Bridge bridge, SyncMethodsState state) : ISyncDialogs
+    {
+        public Task ShowNotEnoughSpaceAsync(string need)
+        {
+            bridge.Emit("notice", new { kind = "error", message = $"This sync needs about {need} more than the device has free. Untick some music, lower the conversion limits, or free up space on the device.", title = "Not enough space" });
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> ConfirmPreviewAsync(SyncPlan plan)
+        {
+            state.Pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            bridge.Emit("sync.preview", Preview(plan));
+            return state.Pending.Task;
+        }
+    }
+
+    private sealed class SyncMethodsState
+    {
+        public TaskCompletionSource<bool>? Pending;
+        public readonly Dictionary<string, SelectionTree> Trees = [];
+        public readonly Dictionary<string, DestinationSnapshot?> Snapshots = [];
+    }
+
+    private static string Conv(PlanItem i) => i.Decision?.Action == FileAction.Convert && i.Track != null ? $"  ·  {i.Track.FormatLabel} → {i.Decision.Label}" : "";
+
+    private static object Preview(SyncPlan plan)
+    {
+        var net = plan.NetChange;
+        object Section(string title, IEnumerable<PlanItem> items, Func<PlanItem, string> line)
+        {
+            var list = items.ToList();
+            return new { title, count = list.Count, lines = list.Take(200).Select(line).ToList() };
+        }
+        var sections = new[]
+        {
+            Section("Add", plan.Of(PlanAction.Add), i => i.DestPath + Conv(i)),
+            Section("Update (audio or conversion changed)", plan.Items.Where(i => i.Action is PlanAction.Replace or PlanAction.Repair), i => $"{i.DestPath}  ·  {i.Reason}{Conv(i)}"),
+            Section("Update tags only", plan.Of(PlanAction.UpdateTags), i => i.PathChanged ? $"{i.Existing!.DestPath} → {i.DestPath}" : i.DestPath),
+            Section("Rename", plan.Of(PlanAction.Move), i => $"{i.Existing!.DestPath} → {i.DestPath}"),
+            Section("Delete from the device", plan.Of(PlanAction.Delete), i => $"{i.DestPath}  ·  {i.Reason}"),
+        }.Where(s => ((dynamic)s).count > 0).ToList();
+        return new
+        {
+            presetId = plan.Preset.Id, title = $"Sync \"{plan.Preset.Name}\"?",
+            summary = $"Net storage change: {(net >= 0 ? "+" : "−")}{Format.Bytes(Math.Abs(net))}{(plan.Items.Any(i => i.NeedsConversion) ? " (estimated)" : "")}. Free afterwards: about {Format.Bytes(plan.ProjectedFree)}.",
+            sections,
+        };
+    }
+
+    private static object Row(SelectionNode n, int index) => new
+    {
+        index, kind = n.Kind.ToString(), key = n.Key, name = n.Name, detail = n.Detail, depth = n.Depth, expanded = n.IsExpanded, hasChildren = n.HasChildren,
+        state = n.State.ToString(), size = n.Size > 0 ? Format.Bytes(n.Size) : "",
+    };
+
+    public static void Register(Bridge bridge, SyncService sync, LibraryService library, HostDispatcher ui, AppSettings settings, MacNotices notices)
+    {
+        var state = new SyncMethodsState();
+        var ops = new SyncOperations(sync, settings, notices);
+        var dialogs = new Dialogs(bridge, state);
+
+        Preset Find(JsonElement args) => sync.Store.GetPreset(Str(args, "id")) ?? throw new ArgumentException("No such device.");
+        SelectionTree TreeOf(Preset p, bool rebuild = false)
+        {
+            lock (state.Trees)
+            {
+                if (rebuild || !state.Trees.TryGetValue(p.Id, out var t))
+                {
+                    var expanded = state.Trees.TryGetValue(p.Id, out var old) ? Walk(old).Where(n => n.IsExpanded).Select(n => n.Kind + "|" + n.Key).ToHashSet() : [];
+                    t = SelectionTree.Build(library.AllTracks, sync.Playlists.GetAll(), p.Selection);
+                    foreach (var n in Walk(t)) if (expanded.Contains(n.Kind + "|" + n.Key)) n.IsExpanded = true;
+                    state.Trees[p.Id] = t;
+                }
+                return t;
+            }
+        }
+        static IEnumerable<SelectionNode> Walk(SelectionTree t)
+        {
+            IEnumerable<SelectionNode> W(SelectionNode n) => new[] { n }.Concat(n.Children.SelectMany(W));
+            return t.Roots.SelectMany(W);
+        }
+        object TreeReply(Preset p, SelectionTree t, string filter)
+        {
+            int songs = t.Artists.Leaves().Count(l => l.State == CheckState.Checked);
+            int lists = t.Playlists.Children.Count(x => x.State == CheckState.Checked);
+            return new { rows = t.Visible(filter).Select(Row).ToList(), summary = $"{songs:N0} songs" + (lists > 0 ? $" + {lists} playlist{(lists == 1 ? "" : "s")}" : "") };
+        }
+
+        library.Changed += (_, _) => { lock (state.Trees) state.Trees.Clear(); bridge.Emit("device.refresh", new { }); };
+        sync.Playlists.Changed += (_, _) => { lock (state.Trees) state.Trees.Clear(); bridge.Emit("device.refresh", new { }); };
+
+        bridge.Add("device.get", args =>
+        {
+            var p = Find(args);
+            var root = VolumeInfo.Resolve(p.Destination);
+            var connected = sync.IsConnected(p) || root != null;
+            var where = root != null ? SyncPlanner.TargetDir(root, p) : p.Destination.IsChosen ? p.Destination.DisplayName : Destination.ChooseText;
+            var pr = p.Profile;
+            return Task.FromResult<object?>(new
+            {
+                id = p.Id, name = p.Name, connected, chosen = p.Destination.IsChosen, isVolume = p.Destination.Kind == DestinationKind.Volume,
+                destination = p.Destination.IsChosen ? p.Destination.DisplayName : "", where, subfolder = p.TargetSubfolder,
+                maxBitDepth = pr.MaxBitDepth, maxSampleRate = pr.MaxSampleRate,
+                passThrough = pr.PassThrough.Select(c => c.ToString()).ToList(),
+                coverMode = p.CoverMode == CoverMode.Resize ? "resize" : "keep", coverMaxPx = p.CoverMaxPx, pattern = p.NamingPattern,
+                exportPlaylists = p.ExportPlaylists, writePlayerFiles = p.WritePlayerFiles, selectionEmpty = p.Selection.IsEmpty,
+                syncing = sync.SyncingPresetId == p.Id, busy = sync.SyncingPresetId != null,
+                message = connected ? "" : !p.Destination.IsChosen ? "This preset came from your library disk. Press Settings above and choose the card or folder to sync to on this computer."
+                    : p.Destination.Kind == DestinationKind.Volume ? $"Insert \"{p.Destination.DisplayName}\" to see its storage and sync." : $"The folder {p.Destination.FolderPath} isn't available.",
+                allowedBitDepths = ConversionProfile.AllowedBitDepths, allowedSampleRates = ConversionProfile.AllowedSampleRates,
+            });
+        });
+
+        // Settings of a preset. Only the fields sent change; the selection is edited in the tree.
+        bridge.Add("device.update", args =>
+        {
+            var p = Find(args);
+            if (args.TryGetProperty("name", out var n) && n.GetString()?.Trim() is { Length: > 0 } name) p.Name = name;
+            if (args.TryGetProperty("folder", out var f) && f.GetString() is { Length: > 0 } folder) p.Destination = VolumeInfo.ForFolder(folder, preferVolume: true);
+            if (args.TryGetProperty("subfolder", out var sf)) p.TargetSubfolder = (sf.GetString() ?? "").Trim().Trim('\\', '/');
+            if (args.TryGetProperty("maxBitDepth", out var b)) p.Profile.MaxBitDepth = b.GetInt32();
+            if (args.TryGetProperty("maxSampleRate", out var r)) p.Profile.MaxSampleRate = r.GetInt32();
+            if (args.TryGetProperty("passThrough", out var pt))
+            {
+                var pass = pt.EnumerateArray().Select(x => Enum.TryParse<AudioCodec>(x.GetString(), out var c) ? c : (AudioCodec?)null).OfType<AudioCodec>().ToList();
+                pass.AddRange([AudioCodec.Mp3, AudioCodec.Aac]);
+                p.Profile.PassThrough = pass.Distinct().ToList();
+            }
+            if (args.TryGetProperty("coverMode", out var cm)) p.CoverMode = cm.GetString() == "resize" ? CoverMode.Resize : CoverMode.KeepAsIs;
+            if (args.TryGetProperty("coverMaxPx", out var cp)) p.CoverMaxPx = Math.Clamp(cp.GetInt32(), 100, 3000);
+            if (args.TryGetProperty("pattern", out var pa)) p.NamingPattern = string.IsNullOrWhiteSpace(pa.GetString()) ? PathNaming.DefaultPattern : pa.GetString()!.Trim();
+            if (args.TryGetProperty("exportPlaylists", out var ep)) p.ExportPlaylists = ep.GetBoolean();
+            if (args.TryGetProperty("writePlayerFiles", out var wp)) p.WritePlayerFiles = wp.GetBoolean();
+            sync.Save(p);
+            lock (state.Snapshots) state.Snapshots.Remove(p.Id);
+            return Task.FromResult<object?>(null);
+        });
+
+        bridge.Add("device.tree", args =>
+        {
+            var p = Find(args);
+            return Task.FromResult<object?>(TreeReply(p, TreeOf(p, Bool(args, "rebuild")), Str(args, "filter", "")));
+        });
+        bridge.Add("device.tree.toggle", args =>
+        {
+            var p = Find(args); var t = TreeOf(p); var filter = Str(args, "filter", "");
+            var visible = t.Visible(filter); var i = (int)Int(args, "index", -1);
+            if (i < 0 || i >= visible.Count) throw new ArgumentException("No such row.");
+            lock (t) { t.Toggle(visible[i]); p.Selection = t.ToSelection(); }
+            sync.Save(p);
+            return Task.FromResult<object?>(TreeReply(p, t, filter));
+        });
+        bridge.Add("device.tree.expand", args =>
+        {
+            var p = Find(args); var t = TreeOf(p); var filter = Str(args, "filter", "");
+            var visible = t.Visible(filter); var i = (int)Int(args, "index", -1);
+            if (i < 0 || i >= visible.Count) throw new ArgumentException("No such row.");
+            visible[i].IsExpanded = !visible[i].IsExpanded;
+            return Task.FromResult<object?>(TreeReply(p, t, filter));
+        });
+
+        // The plan against the device (reads it only): storage numbers and the contents list.
+        bridge.Add("device.contents", async args =>
+        {
+            var p = Find(args);
+            var masters = library.AllTracks.GroupBy(t => PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
+            if (VolumeInfo.Resolve(p.Destination) == null)
+            {
+                var manifest = sync.Store.GetManifest(p.Id);
+                var rows0 = manifest.Where(m => m.Kind == EntryKind.Track).Select(m =>
+                {
+                    masters.TryGetValue(m.MasterKey, out var t);
+                    return ContentRow.From(new PlanItem { Action = PlanAction.Unchanged, Track = t, Existing = m, DestPath = m.DestPath, ExistingSize = m.OutSize,
+                        Decision = new FileDecision(m.Action == "converted" ? FileAction.Convert : FileAction.Copy, AudioCodec.Flac, m.OutBitDepth, m.OutSampleRate, "", "") });
+                }).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
+                return new { connected = false, summary = manifest.Count == 0 ? "" : $"{manifest.Count:N0} songs at last sync", storage = (object?)null, rows = rows0.Select(Dto).ToList() };
+            }
+            DestinationSnapshot? snap;
+            lock (state.Snapshots) state.Snapshots.TryGetValue(p.Id, out snap);
+            if (snap == null || Bool(args, "fresh")) { snap = await sync.SnapshotAsync(p); lock (state.Snapshots) state.Snapshots[p.Id] = snap; }
+            var plan = await sync.PlanAsync(p, snap);
+            if (plan == null) return new { connected = false, summary = "", storage = (object?)null, rows = new List<object>() };
+            var rows = plan.Items.Select(i => ContentRow.From(i, masters)).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var pending = plan.Items.Count(i => i.Action != PlanAction.Unchanged);
+            return new
+            {
+                connected = true, summary = pending == 0 ? "Up to date" : $"{pending:N0} changes to sync",
+                storage = (object?)new { total = plan.TotalBytes, free = plan.FreeBytes, other = plan.OtherBytes, kept = plan.KeptBytes, toAdd = plan.ToAddBytes, toRemove = plan.ToRemoveBytes, projectedFree = plan.ProjectedFree, fits = plan.Fits },
+                rows = rows.Select(Dto).ToList(),
+            };
+            static object Dto(ContentRow r) => new { status = r.Status.ToString(), badge = r.Badge, title = r.Title, subtitle = r.Subtitle, size = r.Size, note = r.Note, trackId = r.Track?.Id };
+        });
+
+        // The one-click sync: check, plan, ask (preview), start. Returns when it has started or it is clear it won't.
+        bridge.Add("device.sync", async args =>
+        {
+            var p = Find(args);
+            var r = await ui.RunAsync(async () =>
+            {
+                var res = await ops.StartAsync(dialogs, p);
+                if (res.Session != null) StartPolling(bridge, sync, ui, res.Session);
+                return res;
+            });
+            return new { kind = r.Kind.ToString(), message = r.Message };
+        });
+        bridge.Add("sync.answer", args =>
+        {
+            var yes = Bool(args, "yes");
+            if (yes && Bool(args, "skipAgain")) settings.SyncPreview = false;
+            state.Pending?.TrySetResult(yes);
+            return Task.FromResult<object?>(null);
+        });
+        bridge.Add("sync.state", _ => ui.RunAsync(() => Task.FromResult<object?>(Progress(sync.Session))));
+        bridge.Add("sync.stop", _ => ui.RunAsync(() => { sync.Session?.Stop(); return Task.FromResult<object?>(null); }));
+        bridge.Add("sync.dismiss", _ => ui.RunAsync(() => { if (sync.Session is { } s) sync.Dismiss(s); return Task.FromResult<object?>(null); }));
+
+        bridge.Add("device.logs", args => Task.FromResult<object?>(sync.Store.GetRuns(Str(args, "id"), 20)
+            .Select(r => new { path = r.LogPath, at = r.StartedAt.ToString("g"), summary = string.IsNullOrEmpty(r.Summary) ? "interrupted" : r.Summary, errors = r.Errors, cancelled = r.Cancelled }).ToList()));
+        bridge.Add("device.log", async args =>
+        {
+            var path = Str(args, "path");
+            // The log of a running sync is still open for writing, so share it.
+            await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(fs);
+            return new { text = await reader.ReadToEndAsync() };
+        });
+
+        sync.SyncFinished += (_, s) => { lock (state.Snapshots) state.Snapshots.Clear(); bridge.Emit("sync.progress", Progress(s)); bridge.Emit("devices.changed", new { }); };
+    }
+
+    private static readonly object PollLock = new();
+    private static bool _polling;
+
+    /// <summary>While a sync runs, the app hears its progress about twice a second.</summary>
+    private static void StartPolling(Bridge bridge, SyncService sync, HostDispatcher ui, SyncSession session)
+    {
+        lock (PollLock) { if (_polling) return; _polling = true; }
+        var timer = ui.CreateTimer(TimeSpan.FromMilliseconds(400), () => bridge.Emit("sync.progress", Progress(session)));
+        timer.Start();
+        sync.SyncFinished += Done;
+        void Done(object? s, SyncSession finished)
+        {
+            if (!ReferenceEquals(finished, session)) return;
+            timer.Stop(); sync.SyncFinished -= Done;
+            lock (PollLock) _polling = false;
+        }
+    }
+
+    private static object? Progress(SyncSession? s) => s == null ? null : new
+    {
+        presetId = s.PresetId, title = s.Title, status = s.Status, timeLeft = s.TimeLeft, done = s.Done, total = s.Total, running = s.IsRunning, stopRequested = s.StopRequested,
+        logPath = s.LogPath, summary = s.Result?.Summary,
+        rows = s.Rows.Take(200).Select(r => new { path = r.Path, activity = r.Activity, state = r.State, error = r.Error }).ToList(),
+    };
+}

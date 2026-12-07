@@ -147,7 +147,9 @@ public sealed partial class SyncService : ObservableObject, IDisposable
         {
             var ffmpeg = FfmpegLocator.Find();
             if (ffmpeg == null && plan.Items.Any(i => i.NeedsConversion))
-                throw new FileNotFoundException("ffmpeg.exe is needed to convert files. Install it with: winget install Gyan.FFmpeg");
+                throw new FileNotFoundException(OperatingSystem.IsWindows()
+                    ? "ffmpeg.exe is needed to convert files. Install it with: winget install Gyan.FFmpeg"
+                    : "ffmpeg is needed to convert files. Open Settings and choose Get ffmpeg.");
             var engine = new SyncEngine(Store, new Converter(ffmpeg ?? "ffmpeg.exe"));
             result = await Task.Run(() => engine.RunAsync(plan, progress, session.Token), CancellationToken.None);
         }

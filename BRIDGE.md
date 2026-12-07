@@ -100,3 +100,8 @@ Import options: `{mode: "copy"|"convert", quality: "original"|"max24x96"|"max16x
 
 ### Look Up Online (2026-12-07)
 - `lookup.search {ids, artist, album}` → `{results:[{id,title,artist,info,source,tracks}], hasKey}`; `lookup.identify {ids}` (AcoustID, needs the key from Settings); `lookup.release {ids, releaseId}` → release fields + `rows` (each file paired with a track by `TrackAligner`); `lookup.apply {releaseId, groupId, artistId, rows, fields, cover, folderCover}` writes through `TagOperations.ApplyEachAsync` (one undoable batch). Fields present in `fields` are written, absent ones left alone.
+
+### Devices and sync (2026-12-07)
+- `device.get {id}` (preset settings + connection text), `device.update {id, …}` (name, folder, subfolder, maxBitDepth, maxSampleRate, passThrough, coverMode, coverMaxPx, pattern, exportPlaylists, writePlayerFiles), `device.tree {id, filter?, rebuild?}`, `device.tree.toggle|expand {id, index, filter?}` (rows are the visible ones; the selection is saved on every toggle), `device.contents {id, fresh?}` (storage numbers + rows with status/badge/size), `device.sync {id}`, `sync.answer {yes, skipAgain?}`, `sync.stop`, `sync.dismiss`, `sync.state`, `device.logs {id}`, `device.log {path}`.
+- Events: `sync.preview` (waits for `sync.answer`), `sync.progress` (about twice a second while a sync runs, and once at the end), `device.refresh` (library or playlists changed).
+- Sync writes to the device only after `device.sync`. `mac/check-sync.sh` runs it on throwaway folders and checks the engine leaves files it did not write alone.

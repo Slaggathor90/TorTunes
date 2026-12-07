@@ -69,6 +69,7 @@ public sealed partial class SyncSession : ObservableObject
         }
         row.Activity = ev.Status == FileStatus.Done && ev.ActualSize > 0 ? $"{ev.Activity} · {Format.Bytes(ev.ActualSize)}" : ev.Activity;
         row.Glyph = ev.Status switch { FileStatus.Started => "", FileStatus.Done => "", FileStatus.Failed => "", _ => "" };
+        row.State = ev.Status.ToString();
         row.Error = ev.Error;
     }
 

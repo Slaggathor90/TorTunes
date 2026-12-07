@@ -56,6 +56,7 @@ var tagOps = new TagOperations(library, new AppSettings(library.Db), notices);
 TagMethods.Register(bridge, library, tagOps, notices);
 LookupMethods.Register(bridge, library, tagOps);
 if (player != null) SongMenuMethods.Register(bridge, library, tagOps, new DeleteOperations(library, player, notices, new MacTrash()));
+SyncMethods.Register(bridge, sync, library, ui, new AppSettings(library.Db), notices);
 var imports = new ImportSession(bridge, library, new ImportOperations(library, tagOps, new MacTrash()));
 ImportMethods.Register(bridge, imports);
 

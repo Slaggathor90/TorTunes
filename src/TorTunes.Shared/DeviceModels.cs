@@ -62,5 +62,7 @@ public sealed partial class ProgressRow : ObservableObject
     public required string Path { get; init; }
     [ObservableProperty] public partial string Activity { get; set; } = "";
     [ObservableProperty] public partial string Glyph { get; set; } = "";
+    /// <summary>Started, Done, Failed… (the Mac app draws its own icon from this; Glyph is a Windows font character).</summary>
+    public string State { get; set; } = "";
     [ObservableProperty] public partial string? Error { get; set; }
 }

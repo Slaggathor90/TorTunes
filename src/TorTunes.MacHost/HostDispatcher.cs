@@ -25,8 +25,24 @@ public sealed class HostDispatcher : IUiDispatcher
 
     public IUiTimer CreateTimer(TimeSpan interval, Action tick) => new Timer(this, interval, tick);
 
+    /// <summary>Awaits and Progress reports started on the UI thread come back to it, in order (the shared sync code relies on that).</summary>
+    private sealed class Context(HostDispatcher owner) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => owner.TryEnqueue(() => d(state));
+        public override void Send(SendOrPostCallback d, object? state) { if (owner.HasThreadAccess) d(state); else { using var done = new ManualResetEventSlim(); owner.TryEnqueue(() => { try { d(state); } finally { done.Set(); } }); done.Wait(); } }
+    }
+
+    /// <summary>Runs work on the UI thread and gives back its result.</summary>
+    public Task<T> RunAsync<T>(Func<Task<T>> work)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TryEnqueue(async () => { try { tcs.SetResult(await work()); } catch (Exception ex) { tcs.SetException(ex); } });
+        return tcs.Task;
+    }
+
     private void Loop()
     {
+        SynchronizationContext.SetSynchronizationContext(new Context(this));
         foreach (var work in _queue.GetConsumingEnumerable())
         {
             try { work(); }
