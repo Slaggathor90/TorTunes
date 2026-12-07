@@ -242,7 +242,28 @@ public static class SyncMethods
             return new { text = await reader.ReadToEndAsync() };
         });
 
+        sync.SyncFinished += (_, s) =>
+        {
+            try { if (sync.Store.GetPreset(s.PresetId) is { } p && VolumeInfo.Resolve(p.Destination) is { } root) RemoveAppleDouble(SyncPlanner.TargetDir(root, p)); }
+            catch (Exception ex) { ErrorLog.Log(ex); }
+        };
         sync.SyncFinished += (_, s) => { lock (state.Snapshots) state.Snapshots.Clear(); bridge.Emit("sync.progress", Progress(s)); bridge.Emit("devices.changed", new { }); };
+    }
+
+    /// <summary>
+    /// macOS leaves "._name" sidecar files next to files it copies onto FAT/exFAT cards; a player can show them as broken tracks.
+    /// Removes those, and only where the real file "name" sits right next to it, inside the folder the preset owns.
+    /// </summary>
+    public static int RemoveAppleDouble(string folder)
+    {
+        if (!Directory.Exists(folder)) return 0;
+        var n = 0;
+        foreach (var f in Directory.EnumerateFiles(folder, "._*", SearchOption.AllDirectories))
+        {
+            var name = Path.GetFileName(f);
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(f)!, name[2..]))) { File.Delete(f); n++; }
+        }
+        return n;
     }
 
     private static readonly object PollLock = new();
