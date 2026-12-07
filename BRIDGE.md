@@ -50,6 +50,7 @@ Rules
 | `player.playIds` | `ids`, `row?` | plays these songs in this order |
 | `library.waveform` | `id` | `{levels}`: 120 bar heights 0–1 (shared rules; flat when unknown) |
 | `ui.get` / `ui.set` | `ui.set`: `tileSize?`, `albumsView?` ("grid"/"list"/"gallery"), `sortPage?` + `descending?` | remembered page choices (shared `AppSettings`, same names as Windows) |
+| `queue.get` / `queue.play` / `queue.remove` / `queue.clear` / `queue.move` | `id`, `from`, `to` | Up Next list (event `queue.changed`) |
 | `player.setSource` | `tag`, `detail?` | the page the app is on, so "Playing from …" names it (`player.state` track now carries `year`, `format`, `favorite`, `from`) |
 | `settings.get` / `settings.set` | `resizeCover`, `coverMaxPx`, `coverQuality`, `folderCover`, `syncPreview`, `acoustIdKey` | the Settings page (same stored names as Windows); `get` also returns roots, kept-out count, library-disk state, ffmpeg state and the About text |
 | `library.removeRoot` / `library.rescan` / `library.restoreRemoved` / `home.set` / `ffmpeg.get` | `id` / `force` / – / `enabled` / – | Settings actions |

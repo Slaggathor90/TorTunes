@@ -43,6 +43,21 @@ public static class PlayerMethods
         if (player != null) player.SourceProvider = () => source;
         bridge.Add("player.setSource", args => { source = new PlaySource(Str(args, "tag"), Str(args, "detail", "") is { Length: > 0 } d ? d : null); return Task.FromResult<object?>(null); });
 
+        // Up Next (Windows: the queue button): what comes after the playing song, in order.
+        if (player != null) player.UpNext.CollectionChanged += (_, _) => bridge.Emit("queue.changed", new { });
+        bridge.Add("queue.get", _ => Do(p => p.UpNext.Select(t => new { t.Id, Title = t.DisplayTitle, Artist = t.GroupArtist ?? "" }).ToList()));
+        bridge.Add("queue.play", args => Do(p => { if (p.UpNext.FirstOrDefault(t => t.Id == Int(args, "id", 0)) is { } t) p.PlayUpNextItem(t); return null; }));
+        bridge.Add("queue.remove", args => Do(p => { if (p.UpNext.FirstOrDefault(t => t.Id == Int(args, "id", 0)) is { } t) p.RemoveFromUpNext(t); return null; }));
+        bridge.Add("queue.clear", _ => Do(p => { p.ClearUpNext(); return null; }));
+        bridge.Add("queue.move", args => Do(p =>
+        {
+            int from = Int(args, "from", -1), to = Int(args, "to", -1);
+            if (from < 0 || to < 0 || from >= p.UpNext.Count || to >= p.UpNext.Count || from == to) return null;
+            p.UpNext.Move(from, to);
+            p.CommitUpNextOrder();
+            return null;
+        }));
+
         bridge.Add("player.state", _ => Do(p => State(p, library)));
 
         // "Play the list I'm looking at, from this row": the same search and sort as library.songs.

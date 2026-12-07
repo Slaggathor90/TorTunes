@@ -59,6 +59,7 @@ struct PlayerBar: View {
                     .tint(Color.amberFill)
                     .frame(width: 100)
                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).font(.caption)
+                QueueButton()
             }
         }
         .padding(.horizontal, 20)

@@ -150,6 +150,7 @@ final class LibraryModel {
     var groups: [GroupRow] = []
     var selectedGroup: String? { didSet { if selectedGroup != oldValue { sourceChanged(); Task { await reload() } } } }
     var showNowPlaying = false
+    var upNext: [QueueItem] = []
     var groupKind: String? { page == "artists" ? "artist" : page == "genres" ? "genre" : nil }
     var searchText = "" { didSet { searchChanged() } }
     private(set) var songTotal = 0
@@ -206,6 +207,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
+        case "queue.changed": Task { await loadQueue() }
         case "favorites.changed": favoritesVersion += 1; Task { await reload() }
         case "player.state":
             if let data = try? JSONSerialization.data(withJSONObject: event.data), let state = try? JSONDecoder().decode(PlayerState.self, from: data) { applyPlayer(state) }

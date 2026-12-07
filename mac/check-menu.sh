@@ -6,7 +6,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/Library/A" "$work/Library/B"
-mk() { ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=44$4:duration=2" -metadata artist="$1" -metadata album_artist="${1%% feat.*}" -metadata album="$2" -metadata title="$3" -metadata track=$4 "$work/Library/$5/0$4.flac"; }
+mk() { ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=44$4:duration=30" -metadata artist="$1" -metadata album_artist="${1%% feat.*}" -metadata album="$2" -metadata title="$3" -metadata track=$4 "$work/Library/$5/0$4.flac"; }
 mk "Aurora feat. Bob" Snow "Song 1" 1 A; mk Aurora Snow "Song 2" 2 A; mk Karnivool Sound "Song 3" 1 B
 dotnet build "$repo/src/TorTunes.MacHost" -v q -nologo | grep -E "error" || true
 export TORTUNES_DB="$work/db/library.db"
@@ -33,6 +33,23 @@ out="$( { sleep 3
   echo '{"id":21,"method":"notice.undo","params":{}}'; sleep 2
   echo '{"id":22,"method":"library.songs","params":{}}'
   sleep 1; } | host )"
+# Up Next, in a run of its own: undoing a delete gives a song a new id, so ask for the ids again.
+ids2="$( { sleep 3; echo '{"id":2,"method":"library.songs","params":{"sort":"Title"}}'; sleep 1; } | host | python3 -I -c 'import sys,json
+for l in sys.stdin:
+    d=json.loads(l)
+    if d.get("id")==2: print(" ".join(str(i["id"]) for i in d["result"]["items"]))')"
+read -r s1 s2 s3 <<<"$ids2"
+out2="$( { sleep 3
+  echo "{\"id\":30,\"method\":\"player.playIds\",\"params\":{\"ids\":[$s1],\"row\":0}}"; sleep 0.6
+  echo "{\"id\":31,\"method\":\"player.addToQueue\",\"params\":{\"ids\":[$s2,$s3]}}"; sleep 0.6
+  echo '{"id":32,"method":"queue.get","params":{}}'
+  echo '{"id":33,"method":"queue.move","params":{"from":0,"to":1}}'; sleep 0.4
+  echo '{"id":34,"method":"queue.get","params":{}}'
+  echo "{\"id\":35,\"method\":\"queue.remove\",\"params\":{\"id\":$s2}}"; sleep 0.4
+  echo '{"id":36,"method":"queue.get","params":{}}'
+  echo '{"id":37,"method":"queue.clear","params":{}}'; sleep 0.4
+  echo '{"id":38,"method":"queue.get","params":{}}'
+  sleep 1; } | host )"
 echo "$out" | grep -E '"id":(10|11|16|17|20|22),' | cut -c1-260
 grep '"id":10,' <<<"$out" | grep -q 'Delete the album' || { echo "FAIL: album delete wording"; exit 1; }
 grep '"id":11,' <<<"$out" | grep -q 'Delete.*Song 3' || { echo "FAIL: song delete wording"; exit 1; }
@@ -43,4 +60,9 @@ grep '"id":18,' <<<"$out" | grep -q '"name":"Aurora","albums":1,"songs":2,"favor
 grep '"id":20,' <<<"$out" | grep -q '"total":2' || { echo "FAIL: delete kept the song in the library"; exit 1; }
 [ -f "$work/Library/B/01.flac" ] || { echo "FAIL: the file must stay on disk when not ticked"; exit 1; }
 grep '"id":22,' <<<"$out" | grep -q '"total":3' || { echo "FAIL: undo did not bring the song back"; exit 1; }
+q() { grep "\"id\":$1," <<<"$out2" | python3 -I -c 'import sys,json; print(",".join(str(i["id"]) for i in json.loads(sys.stdin.read())["result"]))'; }
+[ "$(q 32)" = "$s2,$s3" ] || { echo "FAIL: queue after Add to Queue: $(q 32)"; exit 1; }
+[ "$(q 34)" = "$s3,$s2" ] || { echo "FAIL: queue after move: $(q 34)"; exit 1; }
+[ "$(q 36)" = "$s3" ] || { echo "FAIL: queue after remove: $(q 36)"; exit 1; }
+[ "$(q 38)" = "" ] || { echo "FAIL: queue after clear"; exit 1; }
 echo OK
