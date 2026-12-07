@@ -33,6 +33,8 @@ using var playerDisposer = player;
 if (player != null) library.Changed += (_, _) => player.RefreshTracks(library.AllTracks);
 var favorites = new FavoritesService(ui, library.Db);
 LibraryMethods.IsFavorite = favorites.IsFavorite;
+LibraryMethods.IsAlbumFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid);
+SettingsMethods.Register(bridge, library);
 favorites.Changed += (_, _) => { library.RequestHomeSync(); bridge.Emit("favorites.changed", new { }); };
 library.HomeChanged += (_, _) => { favorites.Reload(); library.Playlists.RaiseChanged(); }; // hearts and playlists from the library disk
 BrowseMethods.Register(bridge, library, favorites, albums);

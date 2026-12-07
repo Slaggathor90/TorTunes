@@ -2,31 +2,23 @@ import SwiftUI
 
 struct AlbumsView: View {
     @Environment(LibraryModel.self) private var library
+    /// Inside Artists/Genres: the chosen name as the title, the albums as cards, no cover-size controls.
+    var embeddedTitle: String?
     private let margin: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Albums")
-                        .font(.system(size: 40, weight: .bold))
-                        .tracking(-0.8) // -0.02 em (DESIGN.md)
-                        .lineLimit(1)
-                    Text(library.statusText)
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 16)
-
-                    if library.albums.isEmpty && !library.scanning {
-                        ContentUnavailableView("No albums yet", systemImage: "music.note.list",
-                                               description: Text("Choose a music folder with Add Folder."))
-                            .padding(.top, 60)
-                    } else {
-                        AlbumGrid(albums: library.albums, width: geo.size.width - 2 * margin)
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if library.albums.isEmpty && !library.scanning {
+                    ContentUnavailableView("No albums yet", systemImage: "music.note.list",
+                                           description: Text("Choose a music folder with Add Folder.")).padding(.top, 60)
+                } else {
+                    content(width: geo.size.width - 2 * margin)
                 }
-                .padding(margin)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, margin).padding(.top, margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .toolbar {
             ToolbarItem {
@@ -39,6 +31,32 @@ struct AlbumsView: View {
         .alert("Something went wrong", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") {}
         } message: { Text(library.problem ?? "") }
+    }
+
+    private var header: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(embeddedTitle ?? "Albums")
+                    .font(.system(size: 40, weight: .bold))
+                    .tracking(-0.8) // -0.02 em (DESIGN.md)
+                    .lineLimit(1)
+                Text(embeddedTitle == nil ? library.statusText : "\(library.albums.count) \(library.albums.count == 1 ? "album" : "albums")")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if embeddedTitle == nil { AlbumControls() }
+        }
+        .padding(.bottom, 16)
+    }
+
+    @ViewBuilder private func content(width: CGFloat) -> some View {
+        if embeddedTitle != nil || library.albumsView == "list" {
+            ScrollView { LazyVStack(spacing: 16) { ForEach(library.albums) { AlbumCard(album: $0) } }.padding(.bottom, 24) }
+        } else if library.albumsView == "gallery" {
+            AlbumGallery()
+        } else {
+            ScrollView { AlbumGrid(albums: library.albums, width: width).padding(.bottom, 24) }
+        }
     }
 
     private func chooseFolder() {
@@ -58,7 +76,8 @@ struct AlbumGrid: View {
     let width: CGFloat
     @Environment(LibraryModel.self) private var library
     private var openKey: String? { library.openAlbumKey }
-    private let spacing: CGFloat = 20, tile: CGFloat = 180
+    private let spacing: CGFloat = 20
+    private var tile: CGFloat { CGFloat(library.tileSize) }
 
     var body: some View {
         let columns = max(1, Int((width + spacing) / (tile + spacing)))

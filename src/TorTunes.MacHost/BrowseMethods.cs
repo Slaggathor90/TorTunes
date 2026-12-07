@@ -23,6 +23,14 @@ public static class BrowseMethods
             return Task.FromResult<object?>(null);
         });
 
+        bridge.Add("favorites.setAlbum", args =>
+        {
+            var key = Str(args, "albumKey");
+            var uid = albums.Get().FirstOrDefault(a => a.Key == key)?.Tracks[0].AlbumUid ?? "";
+            if (uid.Length > 0) favorites.Set(FavoriteType.Album, [uid], Bool(args, "favorite"));
+            return Task.FromResult<object?>(null);
+        });
+
         // Hearted songs, matching the search, newest hearts are not tracked so by artist/album order.
         bridge.Add("favorites.songs", args =>
         {

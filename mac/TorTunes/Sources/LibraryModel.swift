@@ -58,6 +58,7 @@ struct AlbumDetail: Decodable, Sendable {
     let meta: String
     let songs: [AlbumSong]
     let tint: Tint?
+    let favorite: Bool
 }
 
 struct PlayingTrack: Decodable, Sendable, Hashable {
@@ -117,6 +118,10 @@ final class LibraryModel {
     var playlists: [PlaylistRow] = []
     /// The album whose card is open under its row (Albums, Artists, Genres, Recently Added).
     var openAlbumKey: String?
+    /// Remembered per computer like on Windows: cover size, how Albums is shown (grid, list, gallery), A–Z or Z–A per page.
+    var tileSize = 180.0
+    var albumsView = "grid"
+    var sortDescending: [String: Bool] = [:]
     /// Counts up whenever hearts change, so open album cards fetch their songs again.
     var favoritesVersion = 0
     var snapshotFolder = ""
@@ -167,6 +172,7 @@ final class LibraryModel {
         do {
             try await host.start()
             Task { for await event in host.events { handle(event) } }
+            await loadUISettings()
             await loadPlaylists()
             sidebar = (try? await host.call("sidebar.get", as: [SidebarItem].self))?.filter(\.on) ?? []
             if let first = sidebar.first(where: { $0.tag == page }) ?? sidebar.first { page = first.tag }
@@ -210,6 +216,7 @@ final class LibraryModel {
                 var total = Int.max
                 while all.count < total {
                     var params: [String: any Sendable] = ["offset": all.count, "limit": 500, "query": searchText]
+                    if page == "albums" { params["descending"] = sortDescending["albums"] ?? false }
                     if let kind = groupKind, let name = selectedGroup { params["kind"] = kind; params["name"] = name }
                     let page = try await host.call("library.albums", params, as: AlbumPage.self)
                     total = page.total
@@ -218,7 +225,7 @@ final class LibraryModel {
                 }
                 albums = all
                 if let kind = groupKind {
-                    groups = try await host.call("library.groups", ["kind": kind, "query": searchText], as: [GroupRow].self)
+                    groups = try await host.call("library.groups", ["kind": kind, "query": searchText, "descending": sortDescending[page] ?? false], as: [GroupRow].self)
                     if let name = selectedGroup, !groups.contains(where: { $0.name == name }) { selectedGroup = nil }
                 } else { groups = [] }
             } catch { problem = error.localizedDescription }

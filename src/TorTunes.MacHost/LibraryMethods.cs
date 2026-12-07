@@ -15,7 +15,8 @@ public static class LibraryMethods
     public static SongDto Dto(Track t) => new(t.Id, t.DisplayTitle, t.Artist, t.Album, t.Genre, t.Year, t.DurationMs, t.TrackNo, Track.QualitySummary([t]), IsFavorite(t));
     public sealed record AlbumSongDto(long Id, string Title, int TrackNo, int DiscNo, long DurationMs, bool Favorite);
     public sealed record TintDto(int[] Dark, int[] DarkLine, int[] Light, int[] LightLine);
-    public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint);
+    public sealed record AlbumDetailDto(string Key, string Title, string Artist, string Meta, IReadOnlyList<AlbumSongDto> Songs, TintDto? Tint, bool Favorite);
+    public static Func<Album, bool> IsAlbumFavorite { get; set; } = _ => false;
     public sealed record GroupDto(string Name, int Albums, int Songs);
     public sealed record SidebarItemDto(string Tag, string Title, bool On);
     public sealed record Page<T>(int Total, int Offset, IReadOnlyList<T> Items);
@@ -48,6 +49,7 @@ public static class LibraryMethods
                 }
                 else all = all.Where(a => string.Equals(a.Artist, group, StringComparison.CurrentCultureIgnoreCase)).ToList();
             }
+            if (Bool(args, "descending")) all = all.AsEnumerable().Reverse().ToList(); // Z–A (the list is A–Z)
             var offset = Math.Clamp(Int(args, "offset", 0), 0, all.Count);
             var limit = Math.Clamp(Int(args, "limit", 100), 1, 500);
             var page = all.Skip(offset).Take(limit)
@@ -64,6 +66,7 @@ public static class LibraryMethods
             var rows = Str(args, "kind", "") == "genre"
                 ? PageRules.GenresFor(library.AllTracks, query, desc).Select(g => new GroupDto(g.Name, g.Albums.Count, g.TrackCount)).ToList()
                 : Grouping.Artists(albums.Matching(query)).Select(a => new GroupDto(a.Name, a.Albums.Count, a.TrackCount)).ToList();
+            if (desc && Str(args, "kind", "") != "genre") rows.Reverse();
             return Task.FromResult<object?>(rows);
         });
 
@@ -109,7 +112,8 @@ public static class LibraryMethods
             static int[] Rgbs(Rgb c) => [c.R, c.G, c.B];
             return new AlbumDetailDto(a.Key, a.Title, a.Artist, meta,
                 a.Tracks.Select(t => new AlbumSongDto(t.Id, t.DisplayTitle, t.TrackNo, t.DiscNo, t.DurationMs, IsFavorite(t))).ToList(),
-                tint is { } c ? new TintDto(Rgbs(c.Dark()), Rgbs(c.DarkLine()), Rgbs(c.Light()), Rgbs(c.LightLine())) : null);
+                tint is { } c ? new TintDto(Rgbs(c.Dark()), Rgbs(c.DarkLine()), Rgbs(c.Light()), Rgbs(c.LightLine())) : null,
+                IsAlbumFavorite(a));
         }));
 
         bridge.Add("library.roots", _ => Task.FromResult<object?>(

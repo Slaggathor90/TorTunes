@@ -20,6 +20,11 @@ out="$(
       echo '{"id":8,"method":"history.songs","params":{"kind":"played"}}'
       echo '{"id":9,"method":"favorites.set","params":{"ids":[1],"favorite":false}}'; sleep 0.5
       echo '{"id":10,"method":"favorites.songs","params":{}}'
+      echo '{"id":11,"method":"favorites.setAlbum","params":{"albumKey":"AURORA\u001fSNOW","favorite":true}}'; sleep 0.5
+      echo '{"id":12,"method":"library.album","params":{"albumKey":"AURORA\u001fSNOW"}}'
+      echo '{"id":13,"method":"ui.set","params":{"tileSize":250,"albumsView":"gallery","sortPage":"albums","descending":true}}'; sleep 0.5
+      echo '{"id":14,"method":"ui.get","params":{}}'
+      echo '{"id":15,"method":"library.albums","params":{"descending":true}}'
       sleep 1
     } | dotnet "$repo/src/TorTunes.MacHost/bin/Debug/net10.0/TorTunesHost.dll" 2>"$work/stderr"
 )"
@@ -29,4 +34,6 @@ grep '"id":4,' <<<"$out" | grep -q '"favorite":true.*"favorite":false\|"favorite
 grep '"id":5,' <<<"$out" | grep -q '"title":"Today"' || { echo "FAIL: recently added section"; exit 1; }
 grep '"id":8,' <<<"$out" | grep -q '"title":"Song' || { echo "FAIL: recently played"; cat "$work/stderr"; exit 1; }
 grep -q '"id":10,"result":\[\]' <<<"$out" || { echo "FAIL: un-heart"; exit 1; }
+grep '"id":12,' <<<"$out" | grep -q '"favorite":true}' || { echo "FAIL: album heart"; exit 1; }
+grep '"id":14,' <<<"$out" | grep -q '"tileSize":250.*"albumsView":"gallery".*"albums":true' || { echo "FAIL: remembered view settings"; cat "$work/stderr"; exit 1; }
 echo OK

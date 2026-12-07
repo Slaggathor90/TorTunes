@@ -32,7 +32,7 @@ Rules
 | `player.seek` | `seconds` | — |
 | `player.volume` | `value` (0 to 1; remembered) | — |
 | `library.album` | `albumKey` | `{key, title, artist, meta, songs:[{id,title,trackNo,discNo,durationMs}], tint:{dark,darkLine,light,lightLine}\|null}` (colours as `[r,g,b]`; null when the cover is grey or missing) |
-| `library.groups` | `kind` ("artist" or "genre"), `query` | `[{name, albums, songs}]` for the Artists and Genres pages |
+| `library.groups` | `kind` ("artist" or "genre"), `query`, `descending?` | `[{name, albums, songs}]` for the Artists and Genres pages |
 | `tags.get` | `ids` | `{count, fields:{title,artist,albumArtist,album,year,genre,trackNo,trackTotal,discNo,discTotal,composer,comment: {value, multiple}}, hasCover, paths}`: `multiple` = the songs differ |
 | `tags.apply` | `ids`, `changes` (only fields to write; "" or 0 clears; `removeCover`), `coverPath?` | `{saved, canUndo}`; messages come as `notice` events |
 | `tags.undo` | — | `{canUndo}` |
@@ -49,6 +49,8 @@ Rules
 | `library.recent` | `query?` | `[{title, albums}]`: Today / Yesterday / This Week / This Month / months |
 | `player.playIds` | `ids`, `row?` | plays these songs in this order |
 | `library.waveform` | `id` | `{levels}`: 120 bar heights 0–1 (shared rules; flat when unknown) |
+| `ui.get` / `ui.set` | `ui.set`: `tileSize?`, `albumsView?` ("grid"/"list"/"gallery"), `sortPage?` + `descending?` | remembered page choices (shared `AppSettings`, same names as Windows) |
+| `favorites.setAlbum` | `albumKey`, `favorite` | — ; `library.album` now carries `favorite` |
 | `import.scan` | `paths` (files and folders) | — ; progress and the songs come as events. Replaces any earlier scan |
 | `import.plan` | options (below) | what Import would do: `{songs, bytes, root, converted, duplicates, alreadyInLibrary, example, needsFfmpeg, ffmpegFound, ffmpegProblem, hashing:{done,total,finished}}` |
 | `import.run` | options (below) | — ; progress and the result come as events |

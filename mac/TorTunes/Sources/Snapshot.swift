@@ -45,6 +45,11 @@ extension LibraryModel {
         playAlbum(key: albums.first?.key ?? "", index: 1); try? await Task.sleep(for: .milliseconds(600)); await shot("1c-album-card-playing")
         openAlbumKey = nil
         await sidebarShot()
+        setAlbumsView("list"); await shot("1d-albums-list")
+        setAlbumsView("gallery"); openAlbumKey = albums.last?.key; await shot("1e-albums-gallery")
+        setAlbumsView("grid"); openAlbumKey = nil; tileSize = 260; await shot("1f-albums-big-tiles")
+        tileSize = 180; flipSort("albums"); await shot("1g-albums-z-a"); flipSort("albums")
+        setAlbumFavorite(albums[0].key, true); openAlbumKey = albums[0].key; await shot("1h-album-heart"); setAlbumFavorite(albums[0].key, false); openAlbumKey = nil
         page = "songs"; await shot("2-songs")
         page = "artists"; await shot("3-artists")
         page = "genres"; await shot("4-genres")

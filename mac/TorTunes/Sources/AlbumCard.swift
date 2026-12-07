@@ -48,6 +48,7 @@ struct AlbumCard: View {
             Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
             Button { let ids = (detail?.songs ?? []).map(\.id); Task { await library.tagEditor.open(ids: ids) } } label: { Label("Edit Tags", systemImage: "pencil") }
                 .disabled(detail == nil)
+            if let detail { HeartButton(on: detail.favorite) { library.setAlbumFavorite(album.key, !detail.favorite) }.font(.title3) }
         }
         .controlSize(.large)
     }

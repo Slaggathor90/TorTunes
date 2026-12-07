@@ -91,6 +91,13 @@ private struct GroupsView: View {
     var body: some View {
         @Bindable var library = library
         HSplitView {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(library.page == "genres" ? "Genres" : "Artists").font(.title2.bold())
+                    Spacer()
+                    SortButton(page: library.page)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
             List(selection: $library.selectedGroup) {
                 ForEach(library.groups) { g in
                     VStack(alignment: .leading) {
@@ -100,8 +107,9 @@ private struct GroupsView: View {
                     .tag(g.name)
                 }
             }
-            .frame(minWidth: 200, idealWidth: 240, maxWidth: 340)
-            AlbumsView()
+            }
+            .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
+            AlbumsView(embeddedTitle: library.selectedGroup ?? (library.page == "genres" ? "All Genres" : "All Artists"))
         }
     }
 }
