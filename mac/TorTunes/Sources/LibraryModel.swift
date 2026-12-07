@@ -75,6 +75,8 @@ struct PlayingTrack: Decodable, Sendable, Hashable {
     let format: String
     let favorite: Bool
     let from: String
+    let fromPage: String
+    let fromParam: String
 }
 
 struct PlayerState: Decodable, Sendable {

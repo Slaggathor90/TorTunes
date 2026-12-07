@@ -99,9 +99,17 @@ struct NowPlayingView: View {
 }
 
 private extension LibraryModel {
-    /// "Playing from …" goes to that page.
+    /// "Playing from …" goes to the page the song was started from (an artist, a genre, a playlist…), or its album when that is gone.
     func reveal(_ track: PlayingTrack) {
-        // The label is the page name; the sidebar tag was recorded when playback started, so opening the album is the safe fallback.
-        page = "albums"; openAlbumKey = track.albumKey
+        switch track.fromPage {
+        case "artists", "genres":
+            page = track.fromPage; selectedGroup = track.fromParam.isEmpty ? nil : track.fromParam
+        case "albums":
+            page = "albums"; openAlbumKey = track.fromParam.isEmpty ? track.albumKey : track.fromParam
+        case "":
+            page = "albums"; openAlbumKey = track.albumKey
+        default:
+            page = track.fromPage // songs, favorites, recent, played, mostplayed, pl:<id>
+        }
     }
 }

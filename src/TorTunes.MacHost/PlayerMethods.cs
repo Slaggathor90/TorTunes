@@ -10,7 +10,7 @@ namespace TorTunes.MacHost;
 /// <summary>Playback for the app. The engine's PlayerService does the work; this only translates (BRIDGE.md).</summary>
 public static class PlayerMethods
 {
-    public sealed record TrackDto(long Id, string Title, string Artist, string Album, string AlbumKey, int Year, string Format, bool Favorite, string From);
+    public sealed record TrackDto(long Id, string Title, string Artist, string Album, string AlbumKey, int Year, string Format, bool Favorite, string From, string FromPage, string FromParam);
     public sealed record StateDto(bool Playing, double Position, double Duration, TrackDto? Track, bool Shuffle, string Repeat, float Volume);
 
     public static void Register(Bridge bridge, HostDispatcher ui, PlayerService? player, LibraryService library,
@@ -120,9 +120,16 @@ public static class PlayerMethods
         return PlaySources.Label(tag, parameter is long or string ? parameter : null, id => library.Playlists.Get(id)?.Name);
     }
 
+    /// <summary>The page behind "Playing from …" in the app's own names ("pl:3" for a playlist), and its parameter (artist, genre or album key).</summary>
+    private static (string Page, string Param) FromPage(PlayerService p, Track t, LibraryService library)
+    {
+        var (tag, parameter) = PlaySources.Destination(p.Source, t, IsFavorite, id => library.Playlists.GetTrackIds(id));
+        return parameter is long id && tag.StartsWith("playlist:") ? ("pl:" + id, "") : (tag, parameter as string ?? "");
+    }
+
     internal static StateDto State(PlayerService p, LibraryService library) => new(
         p.IsPlaying, p.Position, p.Duration,
-        p.CurrentTrack is { } t ? new TrackDto(t.Id, t.DisplayTitle, t.Artist, t.Album, Grouping.AlbumKey(t), t.Year, t.FormatLabel, IsFavorite(t), From(p, t, library)) : null,
+        p.CurrentTrack is { } t ? new TrackDto(t.Id, t.DisplayTitle, t.Artist, t.Album, Grouping.AlbumKey(t), t.Year, t.FormatLabel, IsFavorite(t), From(p, t, library), FromPage(p, t, library).Page, FromPage(p, t, library).Param) : null,
         p.IsShuffle, p.Repeat.ToString().ToLowerInvariant(), p.Volume);
 
     private static double Dbl(JsonElement args, string name) =>
