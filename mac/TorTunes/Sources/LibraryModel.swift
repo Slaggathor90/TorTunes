@@ -132,6 +132,9 @@ final class LibraryModel {
     var deleteRequest: DeleteRequest?
     var coverSearch: CoverSearchRequest?
     var lookup: LookupRequest?
+    var syncProgress: SyncProgress?
+    var syncPreview: SyncPreview?
+    var deviceVersion = 0
     /// Remembered per computer like on Windows: cover size, how Albums is shown (grid, list, gallery), A–Z or Z–A per page.
     var tileSize = 180.0
     var albumsView = "grid"
@@ -203,6 +206,7 @@ final class LibraryModel {
 
     private func handle(_ event: HostEvent) {
         if event.name.hasPrefix("import.") { importer.handle(event); return }
+        if handleSyncEvent(event) { return }
         if event.name == "notice" {
             let kind = event.data["kind"] as? String ?? "info"
             notice = kind == "idle" ? (notice?.kind == "busy" ? nil : notice) : Notice(kind: kind, message: event.data["message"] as? String ?? "", canUndo: event.data["canUndo"] as? Bool ?? false)
@@ -214,7 +218,7 @@ final class LibraryModel {
             scanning = event.data["scanning"] as? Bool ?? scanning
             if event.name == "library.changed" { Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
-        case "devices.changed": Task { await loadDevices() }
+        case "devices.changed": Task { await loadDevices() }; deviceVersion += 1
         case "queue.changed": Task { await loadQueue() }
         case "favorites.changed": favoritesVersion += 1; Task { await reload() }
         case "player.state":

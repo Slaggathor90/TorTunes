@@ -82,6 +82,19 @@ extension LibraryModel {
         for v in ["songs", "albums", "artists"] { setFavoritesView(v); await shot("8-favorites-\(v)") }
         page = "artists"; selectedGroup = albums.first?.artist; await shot("3b-artist-header"); selectedGroup = nil
         importer.begin(); await sheetShot("9-import-sheet", ImportSheet(), width: 620, height: 600); importer.showing = false
+        // A throwaway "card": a temp folder, so the device page, its settings and the sync preview can be looked at.
+        let card = NSTemporaryDirectory() + "tortunes-snapshot-card"
+        try? FileManager.default.createDirectory(atPath: card, withIntermediateDirectories: true)
+        if let made = try? await host.call("devices.create", ["name": "Test card", "folder": card, "all": true], as: CreatedDevice.self) {
+            await loadDevices(); page = "device:" + made.id; try? await Task.sleep(for: .milliseconds(1500)); await shot("12-device")
+            if let info = try? await host.call("device.get", ["id": made.id], as: DeviceInfo.self) { await sheetShot("12b-device-settings", PresetSettingsSheet(info: info) {}, width: 600, height: 640) }
+            let preview = SyncPreview(presetId: "x", title: "Sync \"Test card\"?", summary: "Net storage change: +76,6 KB. Free afterwards: about 13,6 GB.",
+                                      sections: [.init(title: "Add", count: 2, lines: ["Music/Aurora/Snow/01 - Song 1.flac", "Music/Aurora/Snow/02 - Song 2.flac"])])
+            await sheetShot("12c-sync-preview", SyncPreviewSheet(preview: preview), width: 640, height: 520)
+            _ = try? await host.call("devices.delete", ["id": made.id], as: Ignored.self); await loadDevices()
+        }
+        if let id = songs[0]?.id { await sheetShot("10b-cover-search", CoverSearchSheet(request: CoverSearchRequest(ids: [id])), width: 720, height: 520) }
+        if let id = songs[0]?.id { await sheetShot("10c-lookup", LookupSheet(request: LookupRequest(ids: [id])), width: 1000, height: 660) }
         if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await sheetShot("10-tag-editor", TagEditorSheet(), width: 780, height: 520); tagEditor.showing = false }
     }
 }
