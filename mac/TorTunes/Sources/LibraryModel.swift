@@ -130,6 +130,9 @@ final class LibraryModel {
     private(set) var songDescending = false
     private(set) var player = PlayerState.idle
     private(set) var nowPlayingCover: NSImage?
+    /// The playing song's waveform for the seek bar (flat until it arrives).
+    private(set) var waveform: [Float] = Array(repeating: 0.3, count: 120)
+    private var waveformTrack: Int?
     private var coverKeyShown: String?
     var problem: String? // the screens clear it when the person closes the message
     private(set) var engineStarts = 0
@@ -216,6 +219,7 @@ final class LibraryModel {
 
     private func applyPlayer(_ state: PlayerState) {
         player = state
+        if state.track?.id != waveformTrack { loadWaveform(for: state.track?.id) }
         let key = state.track?.albumKey
         guard key != coverKeyShown else { return }
         coverKeyShown = key
@@ -223,6 +227,17 @@ final class LibraryModel {
         Task {
             let image = await cover(forAlbumKey: key, size: 96)
             if coverKeyShown == key { nowPlayingCover = image }
+        }
+    }
+
+    private func loadWaveform(for id: Int?) {
+        waveformTrack = id
+        waveform = Array(repeating: 0.3, count: 120)
+        guard let id else { return }
+        Task {
+            struct Wave: Decodable, Sendable { let levels: [Float] }
+            guard let wave = try? await host.call("library.waveform", ["id": id], as: Wave.self), waveformTrack == id, !wave.levels.isEmpty else { return }
+            waveform = wave.levels
         }
     }
 
@@ -378,6 +393,8 @@ final class LibraryModel {
         try? await Task.sleep(for: .milliseconds(300))
         playSongs(from: 5) // the only "Song 2" when sorted by title
         try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .milliseconds(300))
+        print("waveform: \(waveform.count) bars, min \(waveform.min() ?? -1), max \(waveform.max() ?? -1)")
         print("playing: \(player.playing), \(player.track?.title ?? "nothing"), volume \(player.volume)")
         searchText = "karn" // the typed-search path, debounce included
         try? await Task.sleep(for: .milliseconds(1500))

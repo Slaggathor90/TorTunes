@@ -71,7 +71,7 @@ struct AlbumCard: View {
             ForEach(rows, id: \.element.id) { index, song in
                 let playing = song.id == library.player.track?.id
                 HStack(spacing: 10) {
-                    Image(systemName: "waveform").font(.caption).foregroundStyle(Color.amberText).opacity(playing && library.player.playing ? 1 : 0).frame(width: 16)
+                    PlayingBars(animating: library.player.playing).opacity(playing ? 1 : 0).frame(width: 16)
                     Text(song.trackNo > 0 ? String(song.trackNo) : "").font(.caption).foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
                     Text(song.title).lineLimit(1).fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
                     Spacer(minLength: 8)

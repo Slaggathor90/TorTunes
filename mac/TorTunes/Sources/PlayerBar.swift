@@ -41,12 +41,10 @@ struct PlayerBar: View {
 
                 HStack(spacing: 8) {
                     Text(Self.time(scrubbing ? scrubValue : player.position)).monospacedDigit().frame(width: 44, alignment: .trailing)
-                    Slider(value: Binding(get: { scrubbing ? scrubValue : player.position }, set: { scrubValue = $0 }),
-                           in: 0...max(player.duration, 1)) { editing in
-                        if editing { scrubValue = player.position; scrubbing = true }
-                        else { library.seek(to: scrubValue); scrubbing = false }
-                    }
-                    .tint(Color.amberFill)
+                    WaveformSeekBar(levels: library.waveform, progress: player.duration > 0 ? (scrubbing ? scrubValue : player.position) / player.duration : 0,
+                                    duration: player.duration,
+                                    onScrub: { at in if let at { scrubValue = at * player.duration; scrubbing = true } else { scrubbing = false } },
+                                    onSeek: { at in library.seek(to: at * player.duration) })
                     Text("-" + Self.time(max(0, player.duration - (scrubbing ? scrubValue : player.position)))).monospacedDigit().frame(width: 50, alignment: .leading)
                 }
                 .font(.caption)

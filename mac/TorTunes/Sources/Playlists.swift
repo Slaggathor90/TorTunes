@@ -89,7 +89,11 @@ struct PlaylistView: View {
                 List {
                     ForEach(Array(library.playlistSongs.enumerated()), id: \.offset) { row, song in
                         HStack(spacing: 12) {
-                            Text(song.title).fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 6) {
+                                if song.id == library.player.track?.id { PlayingBars(animating: library.player.playing) }
+                                Text(song.title).fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Text(song.artist).frame(maxWidth: .infinity, alignment: .leading)
                             Text(song.album).frame(maxWidth: .infinity, alignment: .leading)
                             Text(String(format: "%d:%02d", song.durationMs / 60000, song.durationMs / 1000 % 60)).frame(width: 60, alignment: .trailing)

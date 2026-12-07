@@ -24,7 +24,7 @@ struct SongsView: View {
             Divider()
             List(selection: $selection) {
                 ForEach(0..<library.songTotal, id: \.self) { row in
-                    SongRow(song: library.songs[row], playing: library.songs[row].map { $0.id == library.player.track?.id } ?? false)
+                    SongRow(song: library.songs[row], playing: library.songs[row].map { $0.id == library.player.track?.id } ?? false, animating: library.player.playing)
                         .onAppear { library.songRowAppeared(row) }
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { library.playSongs(from: row) }
@@ -89,10 +89,15 @@ struct SongsView: View {
     private struct SongRow: View {
         let song: Song?
         let playing: Bool
+        var animating = false
 
         var body: some View {
             HStack(spacing: 12) {
-                Text(song?.title ?? "").fontWeight(.semibold).foregroundStyle(playing ? Color.amberFill : Color.primary).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    if playing { PlayingBars(animating: animating) }
+                    Text(song?.title ?? "").fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(song?.artist ?? "").frame(maxWidth: .infinity, alignment: .leading)
                 Text(song?.album ?? "").frame(maxWidth: .infinity, alignment: .leading)
                 Text(song?.genre ?? "").frame(width: 100, alignment: .leading)

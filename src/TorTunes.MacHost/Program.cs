@@ -27,6 +27,7 @@ try { player = new PlayerService(ui, library, TorTunes.Playback.OutputMode.Share
 catch (Exception ex) { playerProblem = $"Playback isn't available: {ex.Message}"; Console.Error.WriteLine(ex); }
 using var playerDisposer = player;
 PlaylistMethods.Register(bridge, library);
+WaveformMethods.Register(bridge, library);
 PlayerMethods.Register(bridge, ui, player, library, albums, songs, playerProblem);
 
 var tagOps = new TagOperations(library, new AppSettings(library.Db), new MacNotices(bridge));
