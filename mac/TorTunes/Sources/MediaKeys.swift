@@ -12,14 +12,20 @@ final class MediaKeys {
         guard !wired else { return }
         wired = true
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { _ in library.player.playing ? .success : { library.playPause(); return .success }() }
-        c.pauseCommand.addTarget { _ in library.player.playing ? { library.playPause(); return .success }() : .success }
-        c.togglePlayPauseCommand.addTarget { _ in library.playPause(); return .success }
-        c.nextTrackCommand.addTarget { _ in library.next(); return .success }
-        c.previousTrackCommand.addTarget { _ in library.previous(); return .success }
+        // The system calls these from its own queue, so they must not be treated as main-actor code: each one hops to the main actor itself.
+        let run: @Sendable (@escaping @MainActor (LibraryModel) -> Void) -> MPRemoteCommandHandlerStatus = { work in
+            Task { @MainActor in work(library) }
+            return .success
+        }
+        c.playCommand.addTarget { _ in run { if !$0.player.playing { $0.playPause() } } }
+        c.pauseCommand.addTarget { _ in run { if $0.player.playing { $0.playPause() } } }
+        c.togglePlayPauseCommand.addTarget { _ in run { $0.playPause() } }
+        c.nextTrackCommand.addTarget { _ in run { $0.next() } }
+        c.previousTrackCommand.addTarget { _ in run { $0.previous() } }
         c.changePlaybackPositionCommand.addTarget { event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            library.seek(to: e.positionTime); return .success
+            let t = e.positionTime
+            return run { $0.seek(to: t) }
         }
     }
 
@@ -32,9 +38,15 @@ final class MediaKeys {
             MPMediaItemPropertyPlaybackDuration: player.duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: player.position,
             MPNowPlayingInfoPropertyPlaybackRate: player.playing ? 1.0 : 0.0,
         ]
-        if let cover { info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: cover.size) { _ in cover } }
+        if let cover { info[MPMediaItemPropertyArtwork] = Self.artwork(cover) }
         center.nowPlayingInfo = info
         center.playbackState = player.playing ? .playing : .paused
         shownId = t.id
+    }
+
+    /// Built outside the main actor on purpose: MediaPlayer asks for the picture from its own queue.
+    private nonisolated static func artwork(_ image: NSImage) -> MPMediaItemArtwork {
+        nonisolated(unsafe) let image = image
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 }

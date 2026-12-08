@@ -6,14 +6,14 @@ extension LibraryModel {
     /// reads its own views), so the look can be checked without a display session. Pages first, then with a song playing.
     /// The sidebar is drawn by the window server inside the real window, so it is drawn on its own here.
     /// A sheet is a window of its own, so it is drawn on its own too.
-    func sheetShot<V: View>(_ name: String, _ view: V, width: CGFloat, height: CGFloat) async {
+    func sheetShot<V: View>(_ name: String, _ view: V, width: CGFloat, height: CGFloat, wait: Int = 900) async {
         let host = NSHostingView(rootView: view.tint(Color.amberFill).environment(self).frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
         host.appearance = NSApp.windows.first?.effectiveAppearance
         host.frame = NSRect(x: 0, y: 0, width: width, height: height)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        try? await Task.sleep(for: .milliseconds(900))
+        try? await Task.sleep(for: .milliseconds(wait))
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         if let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: "\(snapshotFolder)/\(name).png")); print("snapshot \(name)") }
@@ -94,7 +94,8 @@ extension LibraryModel {
             _ = try? await host.call("devices.delete", ["id": made.id], as: Ignored.self); await loadDevices()
         }
         if let id = songs[0]?.id { await sheetShot("10b-cover-search", CoverSearchSheet(request: CoverSearchRequest(ids: [id])), width: 720, height: 520) }
-        if let id = songs[0]?.id { await sheetShot("10c-lookup", LookupSheet(request: LookupRequest(ids: [id])), width: 1000, height: 660) }
+        let snow = (0..<4).compactMap { songs[$0]?.id }
+        if !snow.isEmpty { await sheetShot("10c-lookup", LookupSheet(request: LookupRequest(ids: snow)), width: 1100, height: 800, wait: 9000) }
         if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await sheetShot("10-tag-editor", TagEditorSheet(), width: 780, height: 520); tagEditor.showing = false }
     }
 }

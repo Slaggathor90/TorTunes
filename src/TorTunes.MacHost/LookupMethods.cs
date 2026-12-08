@@ -17,10 +17,11 @@ public static class LookupMethods
 
     public sealed record CoverChoice(string ReleaseId, string? ReleaseGroupId, string Title, string Info, int Order, string Thumb);
 
-    public sealed record ResultDto(string Id, string Title, string Artist, string Info, string Source, int Tracks);
+    /// <summary>One line of the results table, with the same columns as Windows: Type, Country, Year, Album, Album artist, Publisher, Tracks, Source.</summary>
+    public sealed record ResultDto(string Id, string Title, string Artist, string Type, string Country, string Year, string Publisher, int Tracks, string Source);
 
-    private static ResultDto Result(ReleaseCandidate c) => new(c.Id, c.DisplayTitle, c.ArtistCredit,
-        string.Join(" · ", new[] { c.Type, c.Year > 0 ? c.Year.ToString() : "", c.Country, c.Label }.Where(x => x.Length > 0)), c.Source, c.TrackCount);
+    private static ResultDto Result(ReleaseCandidate c) => new(c.Id, c.DisplayTitle, c.ArtistCredit, c.Type, c.Country, c.Year > 0 ? c.Year.ToString() : "", c.Label,
+        c.TrackCount, c.Source == LookupSource.AcoustId ? $"AcoustID ({c.FilesMatched})" : c.Source);
 
     private static readonly Dictionary<string, ReleaseDetail> Details = [];
     private static async Task<ReleaseDetail> Detail(string id)
@@ -60,7 +61,7 @@ public static class LookupMethods
                 }
                 if (artist.Trim().Length > 0 || album.Trim().Length > 0)
                 {
-                    var found = await MusicBrainz.SearchReleasesAsync(artist, album, 0);
+                    var found = await MusicBrainz.SearchReleasesAsync(artist, album, Int(args, "tracks", 0));
                     results.AddRange(found.OrderByDescending(c => c.Score).ThenBy(c => Math.Abs(c.TrackCount - files.Count))
                         .ThenBy(c => c.Type.Contains("Official") ? 0 : 1).ThenBy(c => string.IsNullOrEmpty(c.Date) ? "9999" : c.Date, StringComparer.Ordinal));
                 }
@@ -112,19 +113,48 @@ public static class LookupMethods
                 var file = s.File is int i ? files[i] : null;
                 string artist = s.Track?.Artist ?? file?.Artist ?? "", title = s.Track?.Title ?? file?.Title ?? "";
                 if (feat) (artist, title) = Featuring.MoveToTitle(artist, title);
-                return new { fileId = file?.Id, fileName = file == null ? null : Path.GetFileName(file.Path), hasTrack = s.Track != null,
+                return new { fileId = file?.Id, fileName = file == null ? null : Path.GetFileName(file.Path), filePath = file?.Path ?? "", hasTrack = s.Track != null,
+                    newMs = s.Track?.LengthMs ?? 0, origTitle = file?.DisplayTitle ?? "", origArtist = file?.Artist ?? "", origMs = file?.DurationMs ?? 0,
+                    origNumber = file?.TrackNo ?? 0, origDisc = file?.DiscNo ?? 0,
+                    baseArtist = s.Track?.Artist ?? file?.Artist ?? "", baseTitle = s.Track?.Title ?? file?.Title ?? "",
                     number = s.Track?.Number ?? file?.TrackNo ?? 0, disc = s.Track?.Disc ?? file?.DiscNo ?? 0, title, artist,
                     composer = s.Track?.Composer ?? "", recordingId = s.Track?.RecordingId ?? "", artistId = s.Track?.ArtistId ?? "", discTotalTracks = s.Track == null ? 0 : d.TracksOnDisc(s.Track.Disc) };
             }).ToList();
             var library2 = Grouping.GenreNames(library.AllTracks);
             return new
             {
-                id = d.Id, groupId = d.ReleaseGroupId, artistId = d.ArtistId, title = d.Title, artist = d.ArtistCredit, label = d.Label, year = d.Year, discCount = d.DiscCount,
+                id = d.Id, feat, type = d.Type, groupId = d.ReleaseGroupId, artistId = d.ArtistId, title = d.Title, artist = d.ArtistCredit, label = d.Label, year = d.Year, discCount = d.DiscCount,
                 genres = d.Genres.Select(g => library2.FirstOrDefault(x => string.Equals(x, g.Trim(), StringComparison.OrdinalIgnoreCase)) ?? g).ToList(),
                 composer = composers.Count == 1 && d.Tracks.All(t => t.Composer.Length > 0) ? composers[0] : "",
                 composerPerSong = composers.Count > 1 || (composers.Count == 1 && d.Tracks.Any(t => t.Composer.Length == 0)),
                 rows,
             };
+        });
+
+        // "Move feat. artists to the title" for the rows as they stand; the app keeps the originals so it can switch back.
+        bridge.Add("lookup.feat", args =>
+        {
+            if (args.TryGetProperty("remember", out var rem) && rem.ValueKind == JsonValueKind.True) settings.FeaturedInTitle = Bool(args, "on"); // as Windows: the tick is remembered
+            return Task.FromResult<object?>(new
+        {
+            items = args.GetProperty("items").EnumerateArray().Select(i =>
+            {
+                string a = i.GetProperty("artist").GetString() ?? "", t = i.GetProperty("title").GetString() ?? "";
+                var (na, nt) = Bool(args, "on") ? Featuring.MoveToTitle(a, t) : (a, t);
+                return new { artist = na, title = nt, hasFeatured = Featuring.HasFeatured(a) };
+            }).ToList(),
+        });
+        });
+
+        // The release's front cover as a picture file, for the preview in Look Up Online.
+        bridge.Add("lookup.cover", async args =>
+        {
+            var group = Str(args, "groupId", "");
+            var bytes = await MusicBrainz.GetFrontCoverAsync(Str(args, "releaseId"), group.Length > 0 ? group : null, 600);
+            if (bytes == null) return new { path = (string?)null };
+            var path = Path.Combine(Path.GetTempPath(), $"tortunes-lookup-{Guid.NewGuid():N}.jpg");
+            await File.WriteAllBytesAsync(path, bytes);
+            return new { path };
         });
 
         // Writes what the person left ticked. fields: only the album fields to write (absent = leave alone). Undoable like any tag edit.
@@ -160,7 +190,7 @@ public static class LookupMethods
                 if (S("composer") is { } comp) c.Composer = comp.Length > 0 ? comp : r.GetProperty("composer").GetString() ?? "";
                 if (S("album") is { } al) c.Album = al;
                 if (S("publisher") is { } pub) c.Publisher = pub;
-                if (I("discTotal") is { } dt) { c.DiscNo = r.GetProperty("disc").GetInt32(); c.DiscTotal = dt; }
+                if (I("discTotal") is { } dt) { c.DiscNo = I("disc") is > 0 and var dn ? dn : r.GetProperty("disc").GetInt32(); c.DiscTotal = dt; }
                 if (I("year") is { } y) c.Year = y;
                 if (S("genre") is { } ge) c.Genre = ge;
                 if (cover != null) c.Cover = cover;
