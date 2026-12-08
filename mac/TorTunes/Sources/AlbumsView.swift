@@ -162,7 +162,8 @@ private struct ArtistActions: View {
                 .help(newestFirst ? "Newest albums first. Click for oldest first." : "Oldest albums first. Click for newest first.")
             Button { Task { library.playIds(await library.artistSongIds(name), row: 0) } } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 12).padding(.vertical, 6) }
                 .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
-            Button { Task { library.playIds(await library.artistSongIds(name).shuffled(), row: 0) } } label: { Label("Shuffle", systemImage: "shuffle") }
+            Button { Task { library.playIds(await library.artistSongIds(name).shuffled(), row: 0) } } label: { Label("Shuffle", systemImage: "shuffle").padding(.horizontal, 12).padding(.vertical, 6) }
+                .buttonStyle(.plain).foregroundStyle(Color.amberText).background(Capsule().fill(Color.primary.opacity(0.12)))
             Menu {
                 Button("Edit Artist Tags…") { Task { let ids = await library.artistSongIds(name); await library.tagEditor.open(ids: ids) } }
                 Button("Look Up Online…") { Task { library.lookUp(await library.artistSongIds(name)) } }

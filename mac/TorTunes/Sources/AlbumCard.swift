@@ -47,7 +47,8 @@ struct AlbumCard: View {
         HStack(spacing: 10) {
             Button { library.playAlbum(album) } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 14).padding(.vertical, 7) }
                 .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
-            Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
+            Button { library.playAlbum(album, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle").padding(.horizontal, 14).padding(.vertical, 7) }
+                .buttonStyle(.plain).foregroundStyle(Color.amberText).background(Capsule().fill(Color.primary.opacity(0.12)))
             if let detail {
                 Menu {
                     SongMenuItems(ids: detail.songs.map(\.id), allFavorite: detail.songs.allSatisfy(\.favorite), featured: detail.songs.filter(\.featured).count,
@@ -89,7 +90,6 @@ struct AlbumCard: View {
                 .padding(.trailing, 4)
                 .frame(height: 30)
                 .background(playing ? Color.white.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(alignment: .leading) { if playing { RoundedRectangle(cornerRadius: 1).fill(Color.amberFill).frame(width: 3, height: 18) } }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { library.playAlbum(key: album.key, index: index) }
                 .draggable(DragItem.songs([song.id]))
