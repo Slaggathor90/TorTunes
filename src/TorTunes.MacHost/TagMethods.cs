@@ -61,6 +61,30 @@ public static class TagMethods
             var saved = await tags.ApplyAsync(songs, changes, tags.CoverOptionsFromSettings(folderCover));
             return new { saved, canUndo = library.Tags.CanUndo };
         });
+
+        // Edit Album Tags: the songs grouped into albums, then every album's edits saved as one undoable batch.
+        bridge.Add("tags.albums", args => Task.FromResult<object?>(Chosen(library, args)
+            .GroupBy(TorTunes.Core.Library.Grouping.AlbumKey)
+            .Select(g => new { key = g.Key, title = g.First().Album, artist = g.First().AlbumArtist.Length > 0 ? g.First().AlbumArtist : g.First().Artist,
+                               year = g.First().Year, ids = g.OrderBy(t => t.DiscNo).ThenBy(t => t.TrackNo).Select(t => t.Id).ToList() })
+            .OrderBy(a => a.artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.year).ThenBy(a => a.title, StringComparer.CurrentCultureIgnoreCase).ToList()));
+
+        bridge.Add("tags.applyEach", async args =>
+        {
+            var all = library.AllTracks.ToDictionary(t => t.Id);
+            var edits = new List<(Track Track, TagChanges Changes)>();
+            foreach (var album in args.GetProperty("albums").EnumerateArray())
+            {
+                var changes = ReadChanges(album.GetProperty("changes"));
+                if (album.TryGetProperty("coverPath", out var cp) && cp.GetString() is { Length: > 0 } path) changes.Cover = await File.ReadAllBytesAsync(path);
+                if (changes.IsEmpty) continue;
+                foreach (var id in album.GetProperty("ids").EnumerateArray())
+                    if (all.TryGetValue(id.GetInt64(), out var t)) edits.Add((t, changes));
+            }
+            bool? folderCover = args.TryGetProperty("folderCover", out var fc) && fc.ValueKind is JsonValueKind.True or JsonValueKind.False ? fc.ValueKind == JsonValueKind.True : null;
+            var saved = edits.Count > 0 && await tags.ApplyEachAsync(edits, tags.CoverOptionsFromSettings(folderCover));
+            return new { saved, canUndo = library.Tags.CanUndo };
+        });
         bridge.Add("tags.undo", async _ => { await tags.UndoAsync(); return new { canUndo = library.Tags.CanUndo }; });
     }
 

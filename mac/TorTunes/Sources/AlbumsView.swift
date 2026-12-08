@@ -153,6 +153,7 @@ private struct ArtistActions: View {
                 .buttonStyle(.plain).foregroundStyle(Color.amberText).background(Capsule().fill(Color.primary.opacity(0.12)))
             Menu {
                 Button("Edit Artist Tags…") { Task { let ids = await library.artistSongIds(name); await library.tagEditor.open(ids: ids) } }
+                Button("Edit Album Tags…") { Task { let ids = await library.artistSongIds(name); await library.albumTags.open(ids: ids) } }
                 Button("Look Up Online…") { Task { library.lookUp(await library.artistSongIds(name)) } }
                 Button("Find Cover Art…") { Task { library.findCoverArt(await library.artistSongIds(name)) } }
                 Divider()

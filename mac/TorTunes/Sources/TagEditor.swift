@@ -36,8 +36,11 @@ final class TagEditorModel {
 
     init(host: HostConnection) { self.host = host }
 
-    func open(ids: [Int]) async {
-        guard !ids.isEmpty, let info = try? await host.call("tags.get", ["ids": ids], as: TagInfo.self) else { return }
+    func open(ids: [Int]) async { if await load(ids: ids) { showing = true } }
+
+    /// Reads the songs' tags without opening the sheet (Edit Album Tags keeps one of these per album).
+    @discardableResult func load(ids: [Int]) async -> Bool {
+        guard !ids.isEmpty, let info = try? await host.call("tags.get", ["ids": ids], as: TagInfo.self) else { return false }
         self.ids = ids
         self.info = info
         loaded = info.fields.mapValues { $0.value ?? "" }
@@ -45,8 +48,10 @@ final class TagEditorModel {
         coverPath = nil; removeCover = false
         currentCover = nil
         folderCover = (try? await host.call("settings.get", as: SettingsInfo.self))?.folderCover ?? false
-        showing = true
+        return true
     }
+
+    var songIds: [Int] { ids }
 
     func isMultiple(_ key: String) -> Bool { info?.fields[key]?.multiple == true && text[key] == "" }
 
@@ -87,16 +92,11 @@ final class TagEditorModel {
 /// album, genre + year, track of, disc of, composer, comment).
 struct TagEditorSheet: View {
     @Environment(LibraryModel.self) private var library
-    @State private var dropping = false
 
     var body: some View {
         @Bindable var model = library.tagEditor
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 24) {
-                art(model).frame(width: 200)
-                fields(model)
-            }
-            if let bad = model.invalidField { Text("\(bad) must be a number.").font(.caption).foregroundStyle(.red) }
+            TagEditorForm(model: model)
             HStack {
                 Text("Changes are written into your music files. Undo is offered right after saving.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -106,6 +106,23 @@ struct TagEditorSheet: View {
         }
         .padding(24)
         .frame(width: 780)
+    }
+}
+
+/// The art on the left and the fields on the right: the tag editor's body, also used per album by Edit Album Tags.
+struct TagEditorForm: View {
+    @Environment(LibraryModel.self) private var library
+    let model: TagEditorModel
+    @State private var dropping = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 24) {
+                art(model).frame(width: 200)
+                fields(model)
+            }
+            if let bad = model.invalidField { Text("\(bad) must be a number.").font(.caption).foregroundStyle(.red) }
+        }
         .task(id: model.info?.albumKey) {
             if let key = model.info?.albumKey { model.currentCover = await library.cover(forAlbumKey: key, size: 400) }
         }

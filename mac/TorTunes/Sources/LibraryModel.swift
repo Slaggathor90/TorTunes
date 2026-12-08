@@ -181,6 +181,7 @@ final class LibraryModel {
     let host = HostConnection()
     let importer: ImportModel
     let tagEditor: TagEditorModel
+    let albumTags: AlbumTagsModel
     var notice: Notice?
     private let covers = NSCache<NSString, NSImage>()
     private var songGeneration = 0 // a new search or sort makes answers to older questions obsolete
@@ -190,7 +191,7 @@ final class LibraryModel {
     private var reloadAgain = false
 
     /// Starts the engine once, however often a window appears (a second helper on the same database would be trouble).
-    init() { importer = ImportModel(host: host); tagEditor = TagEditorModel(host: host) }
+    init() { importer = ImportModel(host: host); tagEditor = TagEditorModel(host: host); albumTags = AlbumTagsModel(host: host) }
 
     func start() async {
         guard engineStarts == 0 else { return }

@@ -15,6 +15,7 @@ struct ContentView: View {
         @Bindable var library = library
         @Bindable var importer = library.importer
         @Bindable var tagEditor = library.tagEditor
+        @Bindable var albumTags = library.albumTags
         // The standard Mac layout, as in Music and Xcode: the system sidebar on the left (it folds with the toolbar button), the page on the right.
         NavigationSplitView {
             SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
@@ -60,6 +61,7 @@ struct ContentView: View {
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
+        .sheet(isPresented: $albumTags.showing) { AlbumTagsSheet() }
         .sheet(item: $library.deleteRequest) { DeleteSheet(request: $0) }
         .sheet(item: $library.syncPreview) { SyncPreviewSheet(preview: $0) }
         .sheet(item: $library.lookup) { LookupSheet(request: $0) }
