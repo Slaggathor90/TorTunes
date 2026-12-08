@@ -165,3 +165,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-08 Mac: Playback menu (Play/Pause on Space, Next/Previous, Shuffle, Repeat, Volume, Show What Is Playing).
 - 2026-12-08 Mac: 'Update TorTunes.command' pulls, builds Release and installs into Applications (MAC-PLAN step 6, local build, ad-hoc signed). Not run yet: Tor decides when to install.
 - Mac song titles use Medium weight, not SemiBold: SF SemiBold looks heavier than Windows' Segoe UI SemiBold (Tor compared screenshots).
+- Mac: Look Up Online / Find Cover Art close on Apply and write files in the background; the 'Saved' message fades after 10 s (Windows: check it does the same).
