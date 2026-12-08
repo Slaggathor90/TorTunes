@@ -163,3 +163,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-08 Mac: Look Up Online rebuilt to match the Windows dialog (results table, cover preview, Tracks filter, Disc/Composer/Publisher fields, Apply cover only, file/track table with red mismatch and Move file arrows, feat toggle remembered).
 - 2026-12-08 Mac: light-mode amber made brighter (fill #F5A400, text #9A5F00; DESIGN.md untouched, Tor decides if Windows follows). Sidebar back to the standard system sidebar (NavigationSplitView), player bar under the page.
 - 2026-12-08 Mac: Playback menu (Play/Pause on Space, Next/Previous, Shuffle, Repeat, Volume, Show What Is Playing).
+- 2026-12-08 Mac: 'Update TorTunes.command' pulls, builds Release and installs into Applications (MAC-PLAN step 6, local build, ad-hoc signed). Not run yet: Tor decides when to install.
