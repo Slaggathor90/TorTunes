@@ -31,7 +31,10 @@ struct VolumeRow: Decodable, Identifiable, Sendable, Hashable {
 }
 
 extension LibraryModel {
-    func loadDevices() async { devices = (try? await host.call("devices.list", as: [DeviceRow].self)) ?? [] }
+    func loadDevices() async {
+        devices = (try? await host.call("devices.list", as: [DeviceRow].self)) ?? []
+        presetSongs = ((try? await host.call("devices.membership", as: [String: [Int]].self)) ?? [:]).mapValues(Set.init)
+    }
     /// "Add sync preset…": pick a folder or a disk to sync to. Nothing is written there until a sync is started (and sync is not built yet).
     func addDevice() {
         let panel = NSOpenPanel()

@@ -166,3 +166,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-08 Mac: 'Update TorTunes.command' pulls, builds Release and installs into Applications (MAC-PLAN step 6, local build, ad-hoc signed). Not run yet: Tor decides when to install.
 - Mac song titles use Medium weight, not SemiBold: SF SemiBold looks heavier than Windows' Segoe UI SemiBold (Tor compared screenshots).
 - Mac: Look Up Online / Find Cover Art close on Apply and write files in the background; the 'Saved' message fades after 10 s (Windows: check it does the same).
+- 2026-12-09 Mac: Edit Album Tags (artist menu, album-by-album, one undoable batch; Look Up inside it not yet), song menu 'In N sync presets', Settings 'Data' section (open data folder / sync logs). Windows already has all three.

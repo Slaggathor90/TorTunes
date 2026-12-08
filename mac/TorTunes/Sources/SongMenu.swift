@@ -62,6 +62,7 @@ struct SongMenuItems: View {
         }
         Button(allFavorite ? "Remove from Favorites" : "Add to Favorites") { library.setFavorite(ids, !allFavorite) }
         AddToPlaylistMenu { ids }
+        PresetsMenu(ids: ids)
         Divider()
         Button("Show in Finder") { library.reveal(ids) }
         Button(fromAlbum ? "Delete Album…" : many ? "Delete \(ids.count) Songs…" : "Delete Song…", role: .destructive) { library.askDelete(ids, fromAlbum: fromAlbum) }
@@ -108,5 +109,24 @@ extension LibraryModel {
         }
         var seen = Set<Int>()
         return all.filter { seen.insert($0).inserted }
+    }
+}
+
+/// "In 2 sync presets": which presets include these songs; picking one goes to its page (as on Windows).
+struct PresetsMenu: View {
+    @Environment(LibraryModel.self) private var library
+    let ids: [Int]
+
+    var body: some View {
+        if library.devices.isEmpty {
+            Button("Not in any sync preset") {}.disabled(true)
+        } else {
+            let including = Set(library.devices.filter { d in ids.contains { library.presetSongs[d.id]?.contains($0) == true } }.map(\.id))
+            Menu(including.isEmpty ? "Not in any sync preset" : "In \(including.count) sync preset\(including.count == 1 ? "" : "s")") {
+                ForEach(library.devices) { d in
+                    Toggle(d.name, isOn: Binding(get: { including.contains(d.id) }, set: { _ in library.page = d.tag }))
+                }
+            }
+        }
     }
 }

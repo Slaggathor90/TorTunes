@@ -39,6 +39,8 @@ public static class SettingsMethods
             resizeCover = settings.ResizeCoverOnEmbed, coverMaxPx = settings.CoverMaxPx, coverQuality = settings.CoverJpegQuality,
             folderCover = settings.WriteFolderCover, acoustIdKey = settings.AcoustIdKey, syncPreview = settings.SyncPreview,
             ffmpeg = Ffmpeg(),
+            dataFolder = Path.GetDirectoryName(library.Db.FilePath)!,
+            logsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TorTunes", "logs"), // where the sync engine writes its logs
             about = new
             {
                 version = AboutInfo.VersionLine(typeof(SettingsMethods).Assembly.GetName().Version), summary = AboutInfo.Summary,

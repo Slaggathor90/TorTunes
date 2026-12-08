@@ -182,6 +182,8 @@ final class LibraryModel {
     let importer: ImportModel
     let tagEditor: TagEditorModel
     let albumTags: AlbumTagsModel
+    /// The songs each sync preset includes, by preset id (for the song menu's "In N sync presets").
+    var presetSongs: [String: Set<Int>] = [:]
     var notice: Notice?
     private let covers = NSCache<NSString, NSImage>()
     private var songGeneration = 0 // a new search or sort makes answers to older questions obsolete

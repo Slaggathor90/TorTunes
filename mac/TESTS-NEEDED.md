@@ -1,0 +1,18 @@
+# Mac app: what Tor still needs to try by hand
+
+Everything below builds and passed the automatic checks (`mac/check-*.sh`, `dotnet test`), but the window itself can't be seen without a screen. Tick off as you go.
+
+- [ ] Sidebar looks like Music/Xcode (standard, folds with the system button); amber looks bright in light mode.
+- [ ] Toolbar: search box, one glass panel with library numbers + Import; panel resizes when the numbers change; the icon sits on the text's line.
+- [ ] Song titles in Medium weight look close to Windows.
+- [ ] Shuffle button background matches the "…" button (album card and artist header). No marker beside the playing song.
+- [ ] Album Gallery: left/right arrows (and Home/End) step through albums; the cover is big.
+- [ ] Drag songs out of Most Played / Recently Played / Favorites / Recently Added onto a playlist (single and several selected).
+- [ ] Look Up Online / Find Cover Art: Apply closes the window at once, "Saving…" shows, then covers refresh in the album list and card; the "Saved" message fades after 10 s.
+- [ ] Edit Album Tags… (artist "…" menu): album list, per-album edits (dot on edited albums), Save writes all in one undo. Not built: Look Up Online inside this editor.
+- [ ] Song menu: "In N sync presets" submenu; picking a preset opens its page.
+- [ ] Settings: new Data section (Open data folder, Open sync logs).
+- [ ] Spinning play button, window tint, drag and drop of covers, full screen big cover, media keys, Playback menu shortcuts (Space must not fire while typing in a text field).
+- [ ] Tag editor: saving a new cover refreshes the cover in the album list and card without clicking away.
+- [ ] Output device: does sound follow the macOS sound menu? (picker skipped by decision.)
+- [ ] `Update TorTunes.command` installs into Applications (not yet run).

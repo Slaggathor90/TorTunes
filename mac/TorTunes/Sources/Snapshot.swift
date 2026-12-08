@@ -96,6 +96,7 @@ extension LibraryModel {
         if let id = songs[0]?.id { await sheetShot("10b-cover-search", CoverSearchSheet(request: CoverSearchRequest(ids: [id])), width: 720, height: 520) }
         let snow = (0..<4).compactMap { songs[$0]?.id }
         if !snow.isEmpty { await sheetShot("10c-lookup", LookupSheet(request: LookupRequest(ids: snow)), width: 1100, height: 800, wait: 9000) }
+        if !snow.isEmpty { await albumTags.open(ids: snow); await sheetShot("10d-album-tags", AlbumTagsSheet(), width: 1000, height: 640); albumTags.showing = false }
         if let id = songs[0]?.id { await tagEditor.open(ids: [id]); await sheetShot("10-tag-editor", TagEditorSheet(), width: 780, height: 520); tagEditor.showing = false }
     }
 }

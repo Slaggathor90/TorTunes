@@ -19,6 +19,9 @@ public static class DeviceMethods
         sync.PresetsChanged += (_, _) => bridge.Emit("devices.changed", new { });
         sync.ConnectionChanged += (_, _) => bridge.Emit("devices.changed", new { });
 
+        // Which songs each preset includes, for the "In N sync presets" item of the song menu.
+        bridge.Add("devices.membership", _ => Task.Run<object?>(() => sync.Presets.ToDictionary(p => p.Id, p => sync.Included(p).ToList())));
+
         bridge.Add("devices.list", _ => Task.FromResult<object?>(sync.Presets.Select(Dto).ToList()));
 
         // A new device (preset) that syncs to a folder or a plugged-in disk. Nothing is written there until a sync is started.

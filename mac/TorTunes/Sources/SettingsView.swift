@@ -17,6 +17,8 @@ struct SettingsInfo: Decodable, Sendable {
     var acoustIdKey: String
     var syncPreview: Bool
     var ffmpeg: Ffmpeg
+    let dataFolder: String
+    let logsFolder: String
     let about: About
 }
 
@@ -123,6 +125,15 @@ struct SettingsView: View {
                 HStack {
                     Button(info.ffmpeg.found == nil ? "Get ffmpeg" : "Update ffmpeg") { Task { await model.run(host, "ffmpeg.get", busy: "Downloading ffmpeg…") } }.disabled(!model.busy.isEmpty)
                     if !model.busy.isEmpty { ProgressView().controlSize(.small); Text(model.busy).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        section("Data") {
+            HStack {
+                Button("Open data folder") { NSWorkspace.shared.open(URL(fileURLWithPath: info.dataFolder)) }
+                Button("Open sync logs") {
+                    try? FileManager.default.createDirectory(atPath: info.logsFolder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(URL(fileURLWithPath: info.logsFolder))
                 }
             }
         }
