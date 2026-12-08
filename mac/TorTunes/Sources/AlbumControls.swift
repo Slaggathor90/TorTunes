@@ -73,20 +73,40 @@ struct AlbumControls: View {
 /// Gallery: the chosen album big on top, a strip of covers along the bottom.
 struct AlbumGallery: View {
     @Environment(LibraryModel.self) private var library
+    @FocusState private var focused: Bool
     var body: some View {
         let selected = library.albums.first { $0.key == library.openAlbumKey } ?? library.albums.first
         VStack(spacing: 12) {
             ScrollView { if let selected { AlbumCard(album: selected).id(selected.key).padding(.trailing, 24) } }
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 4) {
-                    ForEach(library.albums) { album in
-                        StripCover(album: album, selected: album.key == selected?.key) { library.openAlbumKey = album.key }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 4) {
+                        ForEach(library.albums) { album in
+                            StripCover(album: album, selected: album.key == selected?.key) { library.openAlbumKey = album.key; focused = true }.id(album.key)
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
+                .onChange(of: selected?.key) { _, key in withAnimation { proxy.scrollTo(key, anchor: .center) } }
             }
             .frame(height: 124)
         }
+        // Left and right arrows step through the albums (Home and End jump to the ends).
+        .focusable().focusEffectDisabled().focused($focused)
+        .onAppear { focused = true }
+        .onKeyPress(.leftArrow) { step(-1) }
+        .onKeyPress(.rightArrow) { step(1) }
+        .onKeyPress(.home) { step(.min) }
+        .onKeyPress(.end) { step(.max) }
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        let all = library.albums
+        guard !all.isEmpty else { return .ignored }
+        let now = all.firstIndex { $0.key == library.openAlbumKey } ?? 0
+        let next = by == .min ? 0 : by == .max ? all.count - 1 : min(max(now + by, 0), all.count - 1)
+        library.openAlbumKey = all[next].key
+        return .handled
     }
 }
 
