@@ -102,9 +102,10 @@ struct ContentView: View {
                 HStack(spacing: 10) {
                     Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                     Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running)
-                        .labelStyle(.iconOnly).buttonStyle(.plain)
+                        .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 15))
+                        .frame(width: 30, height: 28).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 6)
+                .padding(.leading, 10).padding(.trailing, 2)
             }
         }
     }
