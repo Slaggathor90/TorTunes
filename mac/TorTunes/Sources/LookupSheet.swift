@@ -426,7 +426,6 @@ struct LookupSheet: View {
 
     private func apply() async {
         guard let release else { return }
-        busy = true; problem = ""; defer { busy = false }
         var f: [String: String] = [:]
         for (k, v) in fields where on[k] == true { f[k] = v }
         if discOn { f["discTotal"] = discOf; f["disc"] = disc }
@@ -436,15 +435,12 @@ struct LookupSheet: View {
         }
         let params: [String: any Sendable] = ["rows": sendRows, "fields": f, "releaseId": release.id, "groupId": release.groupId, "artistId": release.artistId,
                                               "cover": cover && coverImage != nil, "folderCover": folderCover]
-        do { _ = try await library.host.call("lookup.apply", params, as: SavedResult.self); library.coversChanged(); dismiss() }
-        catch { problem = error.localizedDescription }
+        library.inBackground("lookup.apply", params); dismiss()
     }
 
     private func applyCoverOnly() async {
         guard let release else { return }
-        busy = true; problem = ""; defer { busy = false }
         let params: [String: any Sendable] = ["ids": request.ids, "releaseId": release.id, "groupId": release.groupId, "folderCover": folderCover]
-        do { _ = try await library.host.call("cover.apply", params, as: SavedResult.self); library.coversChanged(); dismiss() }
-        catch { problem = error.localizedDescription }
+        library.inBackground("cover.apply", params); dismiss()
     }
 }

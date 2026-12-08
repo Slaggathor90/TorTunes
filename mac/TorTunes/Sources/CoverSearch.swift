@@ -107,10 +107,8 @@ struct CoverSearchSheet: View {
 
     private func apply() async {
         guard let c = picked else { return }
-        applying = true; defer { applying = false }
         var params: [String: any Sendable] = ["ids": request.ids, "releaseId": c.releaseId, "folderCover": folderCover]
         if let g = c.releaseGroupId { params["groupId"] = g }
-        do { _ = try await library.host.call("cover.apply", params, as: SavedResult.self); library.coversChanged(); dismiss() }
-        catch { status = error.localizedDescription }
+        library.inBackground("cover.apply", params); dismiss()
     }
 }

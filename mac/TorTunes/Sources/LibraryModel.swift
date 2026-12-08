@@ -213,6 +213,10 @@ final class LibraryModel {
         if event.name == "notice" {
             let kind = event.data["kind"] as? String ?? "info"
             notice = kind == "idle" ? (notice?.kind == "busy" ? nil : notice) : Notice(kind: kind, message: event.data["message"] as? String ?? "", canUndo: event.data["canUndo"] as? Bool ?? false)
+            // A finished message goes away by itself (errors stay until closed).
+            if kind == "info", let shown = notice?.message {
+                Task { try? await Task.sleep(for: .seconds(10)); if notice?.message == shown, notice?.kind == "info" { notice = nil } }
+            }
             return
         }
         switch event.name {
@@ -510,6 +514,16 @@ final class LibraryModel {
 
     /// Pictures were rewritten: forget the small copies and let every cover on screen ask again.
     func coversChanged() { covers.removeAllObjects(); coverVersion += 1 }
+
+    /// Runs a file-writing call after its window has closed: a "Saving…" notice, then the pictures refresh, or an error notice.
+    func inBackground(_ method: String, _ params: [String: any Sendable]) {
+        notice = Notice(kind: "busy", message: "Saving…", canUndo: false)
+        Task {
+            do { _ = try await host.call(method, params, as: SavedResult.self); coversChanged() }
+            catch { notice = Notice(kind: "error", message: error.localizedDescription, canUndo: false) }
+            if notice?.kind == "busy" { notice = nil }
+        }
+    }
 
     func cover(for album: Album, size: Int = 300) async -> NSImage? { await cover(forAlbumKey: album.key, size: size) }
 
