@@ -68,12 +68,20 @@ struct SongRows: View {
     @Environment(LibraryModel.self) private var library
     let title: String
     let empty: String
+    @State private var selection = Set<Int>()
+
+    /// The clicked row, or every selected row when the click is inside the selection.
+    private func idsFor(_ row: Int) -> [Int] {
+        let songs = library.pageSongs
+        let rows = selection.contains(row) ? selection.sorted() : [row]
+        return rows.compactMap { songs.indices.contains($0) ? songs[$0].id : nil }
+    }
 
     var body: some View {
         if library.pageSongs.isEmpty {
             ContentUnavailableView(title, systemImage: "music.note", description: Text(empty))
         } else {
-            List {
+            List(selection: $selection) {
                 ForEach(Array(library.pageSongs.enumerated()), id: \.offset) { row, song in
                     HStack(spacing: 12) {
                         HeartButton(on: song.favorite) { library.setFavorite([song.id], !song.favorite) }
@@ -89,9 +97,10 @@ struct SongRows: View {
                     }
                     .lineLimit(1).frame(height: 24).padding(.horizontal, 12).contentShape(Rectangle())
                     .onTapGesture(count: 2) { library.playIds(library.pageSongs.map(\.id), row: row) }
-                    .draggable(DragItem.songs([song.id]))
+                    .tag(row)
+                    .draggable(DragItem.songs(idsFor(row)))
                     .contextMenu {
-                        SongMenuItems(ids: [song.id], allFavorite: song.favorite, featured: song.featured ? 1 : 0,
+                        SongMenuItems(ids: idsFor(row), allFavorite: song.favorite, featured: song.featured ? 1 : 0,
                                       play: { library.playIds(library.pageSongs.map(\.id), row: row) })
                     }
                 }
