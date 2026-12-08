@@ -97,9 +97,15 @@ struct ContentView: View {
                 .background(Button("") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0))
             }
             .noGlass() // no system capsule around my own search box
-            ToolbarItem { Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 6) }
-                .noGlass()
-            ToolbarItem { Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running) }
+            // One glass panel: the library numbers and the Import button; it resizes with the text.
+            ToolbarItem {
+                HStack(spacing: 10) {
+                    Text(library.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    Button("Import…", systemImage: "square.and.arrow.down") { library.importer.begin() }.disabled(library.importer.running)
+                        .labelStyle(.iconOnly).buttonStyle(.plain)
+                }
+                .padding(.horizontal, 6)
+            }
         }
     }
 

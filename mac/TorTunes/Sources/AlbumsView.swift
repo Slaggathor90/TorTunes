@@ -27,7 +27,7 @@ struct AlbumsView: View {
                 header
                 if library.albums.isEmpty && !library.scanning {
                     ContentUnavailableView("No albums yet", systemImage: "music.note.list",
-                                           description: Text("Choose a music folder with Add Folder.")).padding(.top, 60)
+                                           description: Text("Add a music folder in Settings, or use Import.")).padding(.top, 60)
                 } else {
                     content(width: geo.size.width - 2 * margin)
                 }
@@ -38,9 +38,6 @@ struct AlbumsView: View {
         .toolbar {
             ToolbarItem {
                 if library.scanning { ProgressView().controlSize(.small) }
-            }
-            ToolbarItem {
-                Button("Add Folder…", systemImage: "folder.badge.plus", action: chooseFolder)
             }
         }
         .alert("Something went wrong", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
@@ -73,16 +70,6 @@ struct AlbumsView: View {
         } else {
             ScrollView { AlbumGrid(albums: library.albums, width: width).padding(.bottom, 24) }
         }
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = "Add"
-        panel.message = "Choose a folder with your music"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await library.addFolder(url) }
     }
 }
 
