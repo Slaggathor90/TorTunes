@@ -4,6 +4,21 @@ struct AlbumsView: View {
     @Environment(LibraryModel.self) private var library
     /// Inside Artists/Genres: the chosen name as the title, the albums as cards, no cover-size controls.
     var embeddedTitle: String?
+    @AppStorage("sort.artists_year") private var newestFirst = false
+
+    /// On the Artists page each artist's albums go by release year (the arrow button in the header); albums without a year come last by title.
+    private var shown: [Album] {
+        guard library.page == "artists", embeddedTitle != nil else { return library.albums }
+        var out: [Album] = [], run: [Album] = []
+        func flush() {
+            let known = run.filter { $0.year > 0 }.sorted { $0.year != $1.year ? (newestFirst ? $0.year > $1.year : $0.year < $1.year) : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            out += known + run.filter { $0.year <= 0 }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            run = []
+        }
+        for a in library.albums { if let l = run.last, l.artist != a.artist { flush() }; run.append(a) }
+        flush()
+        return out
+    }
     private let margin: CGFloat = 24
 
     var body: some View {
@@ -52,7 +67,7 @@ struct AlbumsView: View {
 
     @ViewBuilder private func content(width: CGFloat) -> some View {
         if embeddedTitle != nil || library.albumsView == "list" {
-            ScrollView { LazyVStack(spacing: 16) { ForEach(library.albums) { AlbumCard(album: $0) } }.padding(.bottom, 24) }
+            ScrollView { LazyVStack(spacing: 16) { ForEach(shown) { AlbumCard(album: $0) } }.padding(.bottom, 24) }
         } else if library.albumsView == "gallery" {
             AlbumGallery()
         } else {
@@ -140,8 +155,11 @@ private struct ArtistActions: View {
     @Environment(LibraryModel.self) private var library
     let name: String
     let favorite: Bool
+    @AppStorage("sort.artists_year") private var newestFirst = false
     var body: some View {
         HStack(spacing: 8) {
+            Button { newestFirst.toggle() } label: { Image(systemName: newestFirst ? "arrow.up" : "arrow.down").frame(width: 24, height: 24) }
+                .help(newestFirst ? "Newest albums first. Click for oldest first." : "Oldest albums first. Click for newest first.")
             Button { Task { library.playIds(await library.artistSongIds(name), row: 0) } } label: { Label("Play", systemImage: "play.fill").padding(.horizontal, 12).padding(.vertical, 6) }
                 .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill))
             Button { Task { library.playIds(await library.artistSongIds(name).shuffled(), row: 0) } } label: { Label("Shuffle", systemImage: "shuffle") }
