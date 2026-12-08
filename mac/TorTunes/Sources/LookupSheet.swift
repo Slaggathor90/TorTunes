@@ -194,7 +194,7 @@ struct LookupSheet: View {
              "composer": $0.composer, "recordingId": $0.recordingId, "artistId": $0.artistId, "discTotalTracks": $0.discTotalTracks]
         }
         let params: [String: any Sendable] = ["rows": sendRows, "fields": f, "releaseId": release.id, "groupId": release.groupId, "artistId": release.artistId, "cover": cover, "folderCover": folderCover]
-        do { _ = try await library.host.call("lookup.apply", params, as: SavedResult.self); dismiss() }
+        do { _ = try await library.host.call("lookup.apply", params, as: SavedResult.self); library.coversChanged(); dismiss() }
         catch { status = error.localizedDescription }
     }
 }

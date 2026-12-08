@@ -131,7 +131,7 @@ private struct AlbumTile: View {
         .contentShape(Rectangle())
         // One click opens the card, a double-click plays; the click waits just long enough to tell them apart.
         .gesture(TapGesture(count: 2).onEnded { library.playAlbum(album) }.exclusively(before: TapGesture().onEnded { onOpen() }))
-        .task(id: album.key) { cover = await library.cover(for: album) } // only tiles on screen ask; scrolling away cancels
+        .task(id: "\(album.key)|\(library.coverVersion)") { cover = await library.cover(for: album) } // only tiles on screen ask; scrolling away cancels
     }
 }
 

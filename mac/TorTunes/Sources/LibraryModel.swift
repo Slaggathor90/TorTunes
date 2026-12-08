@@ -143,6 +143,7 @@ final class LibraryModel {
     var sortDescending: [String: Bool] = [:]
     /// Counts up whenever hearts change, so open album cards fetch their songs again.
     var favoritesVersion = 0
+    var coverVersion = 0 // bumped when the library changes, so covers on screen are asked for again
     var snapshotFolder = ""
     var pageSongs: [Song] = []
     var pagePlays: [Int] = []
@@ -218,7 +219,7 @@ final class LibraryModel {
         case "library.changed", "library.status":
             statusText = event.data["status"] as? String ?? statusText
             scanning = event.data["scanning"] as? Bool ?? scanning
-            if event.name == "library.changed" { Task { await reload() } }
+            if event.name == "library.changed" { covers.removeAllObjects(); coverVersion += 1; Task { await reload() } }
         case "playlists.changed": Task { await loadPlaylists() }
         case "devices.changed": Task { await loadDevices() }; deviceVersion += 1
         case "queue.changed": Task { await loadQueue() }
@@ -506,6 +507,9 @@ final class LibraryModel {
         print("search karn: albums \(albums.count), songs \(songTotal)")
         exit(albums.isEmpty || problem != nil ? 1 : 0)
     }
+
+    /// Pictures were rewritten: forget the small copies and let every cover on screen ask again.
+    func coversChanged() { covers.removeAllObjects(); coverVersion += 1 }
 
     func cover(for album: Album, size: Int = 300) async -> NSImage? { await cover(forAlbumKey: album.key, size: size) }
 

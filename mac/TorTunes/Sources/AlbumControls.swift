@@ -107,6 +107,6 @@ private struct StripCover: View {
         .contentShape(Rectangle())
         .gesture(TapGesture(count: 2).onEnded { library.playAlbum(album) }.exclusively(before: TapGesture().onEnded { pick() }))
         .help("\(album.title), \(album.artist)")
-        .task(id: album.key) { cover = await library.cover(for: album, size: 104) }
+        .task(id: "\(album.key)|\(library.coverVersion)") { cover = await library.cover(for: album, size: 104) }
     }
 }

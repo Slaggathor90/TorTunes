@@ -23,6 +23,7 @@ extension LibraryModel {
             guard let detail = await albumDetail(key) else { return }
             let folder = (try? await host.call("settings.get", as: SettingsInfo.self))?.folderCover ?? false
             _ = try? await host.call("tags.apply", ["ids": detail.songs.map(\.id), "changes": [String: String](), "coverPath": url.path, "folderCover": folder], as: SavedResult.self)
+            coversChanged()
         }
         return true
     }
@@ -109,7 +110,7 @@ struct CoverSearchSheet: View {
         applying = true; defer { applying = false }
         var params: [String: any Sendable] = ["ids": request.ids, "releaseId": c.releaseId, "folderCover": folderCover]
         if let g = c.releaseGroupId { params["groupId"] = g }
-        do { _ = try await library.host.call("cover.apply", params, as: SavedResult.self); dismiss() }
+        do { _ = try await library.host.call("cover.apply", params, as: SavedResult.self); library.coversChanged(); dismiss() }
         catch { status = error.localizedDescription }
     }
 }

@@ -177,7 +177,7 @@ struct SidebarList: View {
     @Binding var deleting: PlaylistRow?
 
     private func heading(_ title: String, @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
-        HStack(spacing: 6) { Text(title); Spacer(); trailing() }
+        HStack(spacing: 6) { Text(title); Spacer(); trailing().padding(.trailing, 10) }
     }
     private func plus(_ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: "plus") }.buttonStyle(.plain).help(help)

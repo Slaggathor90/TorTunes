@@ -25,7 +25,7 @@ struct AlbumCard: View {
         .padding(24)
         .background(RoundedRectangle(cornerRadius: 8).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(line, lineWidth: 1))
-        .task(id: "\(album.key)|\(library.favoritesVersion)") {
+        .task(id: "\(album.key)|\(library.favoritesVersion)|\(library.coverVersion)") {
             detail = await library.albumDetail(album.key)
             cover = await library.cover(for: album, size: 440)
         }
