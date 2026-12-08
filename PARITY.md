@@ -160,3 +160,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-07 Mac: media keys + Now Playing card via MPRemoteCommandCenter, Songs columns in Windows order (Title, Time, Artist, Album, Genre, Year, Format).
 - 2026-12-07 Mac: "Playing from" opens the exact page (artist, genre, playlist, Songs, Favorites…); host TrackDto gained FromPage/FromParam. Toolbar items given explicit sizes (SwiftUI warned the search field and stats text could measure zero).
 - 2026-12-07 Mac: after each sync the helper removes macOS "._name" sidecars next to real files inside the preset folder (never lone ones).
+- 2026-12-08 Mac: Look Up Online rebuilt to match the Windows dialog (results table, cover preview, Tracks filter, Disc/Composer/Publisher fields, Apply cover only, file/track table with red mismatch and Move file arrows, feat toggle remembered).

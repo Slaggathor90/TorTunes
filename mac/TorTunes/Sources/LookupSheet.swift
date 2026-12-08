@@ -200,7 +200,7 @@ struct LookupSheet: View {
             ForEach(Array(cols.enumerated()), id: \.offset) { _, c in
                 Text(c.0).frame(width: c.1, alignment: .leading).frame(maxWidth: c.1 == nil ? .infinity : nil, alignment: .leading)
             }
-        }.font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 20).frame(height: 26)
+        }.font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10).frame(height: 26)
     }
 
     private var resultsCard: some View {
@@ -324,7 +324,7 @@ struct LookupSheet: View {
                     ForEach(Array(trackCols.dropFirst().enumerated()), id: \.offset) { _, c in
                         Text(c.0).frame(width: c.1, alignment: .leading).frame(maxWidth: c.1 == nil ? .infinity : nil, alignment: .leading)
                     }
-                }.font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 12).frame(height: 28)
+                }.font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10).frame(height: 28)
                 Divider()
                 List(selection: $selectedRow) {
                     ForEach($rows) { $row in
