@@ -5,6 +5,7 @@ struct AlbumCard: View {
     @Environment(LibraryModel.self) private var library
     @Environment(\.colorScheme) private var scheme
     let album: Album
+    var coverSize: CGFloat = 220 // the gallery shows it big
     @State private var detail: AlbumDetail?
     @State private var cover: NSImage?
 
@@ -27,7 +28,7 @@ struct AlbumCard: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(line, lineWidth: 1))
         .task(id: "\(album.key)|\(library.favoritesVersion)|\(library.coverVersion)") {
             detail = await library.albumDetail(album.key)
-            cover = await library.cover(for: album, size: 440)
+            cover = await library.cover(for: album, size: coverSize * 2)
         }
     }
 
@@ -37,7 +38,7 @@ struct AlbumCard: View {
             if let cover { Image(nsImage: cover).resizable().scaledToFill() }
             else { Image(systemName: "music.note").font(.system(size: 40)).foregroundStyle(.tertiary) }
         }
-        .frame(width: 220, height: 220)
+        .frame(width: coverSize, height: coverSize)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .draggable(DragItem.album(album.key))
         .dropDestination(for: URL.self) { urls, _ in library.dropCover(urls, onAlbum: album.key) }

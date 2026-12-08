@@ -77,7 +77,7 @@ struct AlbumGallery: View {
     var body: some View {
         let selected = library.albums.first { $0.key == library.openAlbumKey } ?? library.albums.first
         VStack(spacing: 12) {
-            ScrollView { if let selected { AlbumCard(album: selected).id(selected.key).padding(.trailing, 24) } }
+            ScrollView { if let selected { AlbumCard(album: selected, coverSize: 400).id(selected.key).padding(.trailing, 24) } }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 4) {
