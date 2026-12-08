@@ -151,6 +151,7 @@ struct LookupSheet: View {
             searchRow
             resultsCard.frame(height: 136)
             if release != nil { detailPanel; legend; tracksCard } else { Spacer(minLength: 0) }
+            bottomBar
         }
         .padding(20)
         .frame(minWidth: 940, idealWidth: 1100, maxWidth: .infinity, minHeight: 520, idealHeight: 800, maxHeight: .infinity)
@@ -180,7 +181,6 @@ struct LookupSheet: View {
             Button { Task { await identify() } } label: { Label("Identify by sound", systemImage: "waveform") }
                 .controlSize(.large).disabled(busy || !hasKey)
                 .help(hasKey ? "Identify the songs by how they sound (AcoustID). Works even when the files have no tags." : "Identify by sound needs a free AcoustID key: add it in Settings.")
-            Button("Cancel", role: .cancel) { dismiss() }.controlSize(.large).keyboardShortcut(.cancelAction)
         }
     }
 
@@ -260,24 +260,26 @@ struct LookupSheet: View {
                     Toggle("Genre", isOn: Binding(get: { on["genre"] ?? false }, set: { on["genre"] = $0 })).toggleStyle(.checkbox).frame(width: 130, alignment: .leading)
                     HStack(spacing: 6) {
                         TextField("Type or pick a genre", text: Binding(get: { fields["genre"] ?? "" }, set: { fields["genre"] = $0; on["genre"] = true })).fieldBox()
-                        if let genres = release?.genres, !genres.isEmpty {
-                            Menu { ForEach(genres, id: \.self) { g in Button(g) { fields["genre"] = g; on["genre"] = true } } } label: { Image(systemName: "chevron.down") }
-                                .menuStyle(.borderlessButton).fixedSize().help("Genres suggested by MusicBrainz")
-                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 10) {
-                Button("Apply") { Task { await apply() } }.buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
-                    .keyboardShortcut(.defaultAction).disabled(writable.isEmpty || busy)
-                Button("Apply cover only") { Task { await applyCoverOnly() } }.controlSize(.large).frame(maxWidth: .infinity)
-                    .disabled(coverImage == nil || busy).help("Write just this artwork to all the songs and leave every other tag as it is")
-                Toggle("Also save cover.jpg in the album folder", isOn: $folderCover).toggleStyle(.checkbox).font(.callout)
-                Text(applyInfo).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !problem.isEmpty { Text(problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            if release != nil {
+                Toggle("Also save cover.jpg in the album folder", isOn: $folderCover).toggleStyle(.checkbox)
+                Text(applyInfo).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if !problem.isEmpty { Text(problem).font(.caption).foregroundStyle(.red).lineLimit(2) }
             }
-            .frame(width: 220)
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }.controlSize(.large).keyboardShortcut(.cancelAction)
+            Button("Apply cover only") { Task { await applyCoverOnly() } }.controlSize(.large)
+                .disabled(release == nil || coverImage == nil || busy).help("Write just this artwork to all the songs and leave every other tag as it is")
+            Button("Apply") { Task { await apply() } }.buttonStyle(.borderedProminent).controlSize(.large)
+                .keyboardShortcut(.defaultAction).disabled(writable.isEmpty || busy)
         }
     }
 
