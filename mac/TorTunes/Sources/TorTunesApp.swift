@@ -17,6 +17,21 @@ struct TorTunesApp: App {
                     }
                 }
         }
-        .commands { CommandGroup(replacing: .newItem) {} } // one library window: no "New Window" (a second window would share the same engine anyway)
+        .commands {
+            CommandGroup(replacing: .newItem) {} // one library window: no "New Window"
+            CommandMenu("Playback") {
+                Button(library.player.playing ? "Pause" : "Play") { library.playPause() }.keyboardShortcut(.space, modifiers: [])
+                Button("Next") { library.next() }.keyboardShortcut(.rightArrow, modifiers: .command)
+                Button("Previous") { library.previous() }.keyboardShortcut(.leftArrow, modifiers: .command)
+                Divider()
+                Button("Shuffle") { library.toggleShuffle() }.keyboardShortcut("s", modifiers: [.command, .option])
+                Button("Repeat") { library.cycleRepeat() }.keyboardShortcut("r", modifiers: [.command, .option])
+                Divider()
+                Button("Volume Up") { library.setVolume(min(1, library.player.volume + 0.1)) }.keyboardShortcut(.upArrow, modifiers: .command)
+                Button("Volume Down") { library.setVolume(max(0, library.player.volume - 0.1)) }.keyboardShortcut(.downArrow, modifiers: .command)
+                Divider()
+                Button("Show What Is Playing") { library.showNowPlaying.toggle() }.keyboardShortcut("l", modifiers: .command).disabled(library.player.track == nil)
+            }
+        } // one library window: no "New Window" (a second window would share the same engine anyway)
     }
 }
