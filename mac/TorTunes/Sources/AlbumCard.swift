@@ -120,10 +120,10 @@ struct AlbumCard: View {
 }
 
 extension Color {
-    /// Amber for text and icons (DESIGN.md): #E8A838 in dark, #7A4F00 in light (the fill amber is too pale to read on white).
+    /// Amber for text and icons (DESIGN.md): #E8A838 in dark, #9A5F00 in light (the fill amber is too pale to read on white).
     static let amberText = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(red: 0xE8 / 255, green: 0xA8 / 255, blue: 0x38 / 255, alpha: 1)
-            : NSColor(red: 0x7A / 255, green: 0x4F / 255, blue: 0x00 / 255, alpha: 1)
+            : NSColor(red: 0x9A / 255, green: 0x5F / 255, blue: 0x00 / 255, alpha: 1)
     })
 }

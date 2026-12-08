@@ -1,11 +1,11 @@
 import SwiftUI
 
 extension Color {
-    /// The accent amber (DESIGN.md): fills #E8A838 in dark, #C07F10 in light.
+    /// The accent amber (DESIGN.md): fills #E8A838 in dark, #F5A400 in light (was #C07F10, which looked muddy).
     static let amberFill = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(red: 0xE8 / 255, green: 0xA8 / 255, blue: 0x38 / 255, alpha: 1)
-            : NSColor(red: 0xC0 / 255, green: 0x7F / 255, blue: 0x10 / 255, alpha: 1)
+            : NSColor(red: 0xF5 / 255, green: 0xA4 / 255, blue: 0x00 / 255, alpha: 1)
     })
     /// Text and icons on an amber fill: always near-black, never white.
     static let onAmber = Color(red: 0x1A / 255, green: 0x1A / 255, blue: 0x1A / 255)

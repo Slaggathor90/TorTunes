@@ -15,37 +15,29 @@ struct ContentView: View {
         @Bindable var library = library
         @Bindable var importer = library.importer
         @Bindable var tagEditor = library.tagEditor
-        // One window, no floating panels: the sidebar is part of it (and folds away), the player bar spans the bottom.
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                if library.showSidebar {
-                    VStack(spacing: 0) {
-                        SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
-                        ImportCard()
-                    }
-                    .frame(width: 220)
-                    Divider()
+        // The standard Mac layout, as in Music and Xcode: the system sidebar on the left (it folds with the toolbar button), the page on the right.
+        NavigationSplitView {
+            SidebarList(renaming: $renaming, renameText: $renameText, deleting: $deleting)
+                .safeAreaInset(edge: .bottom, spacing: 0) { ImportCard() }
+                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+        } detail: {
+            Group {
+                switch library.page {
+                case "albums": AlbumsView()
+                case "songs": SongsView()
+                case "artists", "genres": GroupsView()
+                case "settings": SettingsView()
+                case _ where library.currentDevice != nil: DeviceView(device: library.currentDevice!)
+                case "favorites": FavoritesPage()
+                case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
+                case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
+                case "recent": RecentView()
+                default:
+                    if let p = library.currentPlaylist { PlaylistView(playlist: p) } else { PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "") }
                 }
-                Group {
-                    switch library.page {
-                    case "albums": AlbumsView()
-                    case "songs": SongsView()
-                    case "artists", "genres": GroupsView()
-                    case "settings": SettingsView()
-                    case _ where library.currentDevice != nil: DeviceView(device: library.currentDevice!)
-                    case "favorites": FavoritesPage()
-                    case "played": SongListPage(title: "Recently Played", empty: "Songs you play show up here.")
-                    case "mostplayed": SongListPage(title: "Most Played", empty: "Songs you play often show up here.")
-                    case "recent": RecentView()
-                    default:
-                        if let p = library.currentPlaylist { PlaylistView(playlist: p) } else { PageSoon(title: library.sidebar.first { $0.tag == library.page }?.title ?? "") }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxHeight: .infinity)
-            Divider()
-            PlayerBar()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { Divider(); PlayerBar() } }
         }
         .background {
             ZStack {
@@ -93,10 +85,6 @@ struct ContentView: View {
             Button("Skip", role: .cancel) { library.duplicateQuestion = nil }
         } message: { Text(library.duplicateQuestion?.message ?? "") }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button("Sidebar", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.2)) { library.showSidebar.toggle() } }
-                    .keyboardShortcut("s", modifiers: [.command, .control]).help("Show or hide the sidebar")
-            }
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 6) {
                     TextField("Search (⌘F)", text: $library.searchText).textFieldStyle(.plain).focused($searching)
@@ -223,7 +211,6 @@ struct SidebarList: View {
             Section { Label("Settings", systemImage: "gearshape").tag("settings") }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
         .scrollDisabled(true)
     }
 }
