@@ -79,7 +79,7 @@ struct SongRows: View {
                         HeartButton(on: song.favorite) { library.setFavorite([song.id], !song.favorite) }
                         HStack(spacing: 6) {
                             if song.id == library.player.track?.id { PlayingBars(animating: library.player.playing) }
-                            Text(song.title).fontWeight(.semibold)
+                            Text(song.title).fontWeight(.medium)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text(song.artist).frame(maxWidth: .infinity, alignment: .leading)

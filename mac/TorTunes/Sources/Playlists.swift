@@ -131,7 +131,7 @@ struct PlaylistView: View {
                         HStack(spacing: 12) {
                             HStack(spacing: 6) {
                                 if song.id == library.player.track?.id { PlayingBars(animating: library.player.playing) }
-                                Text(song.title).fontWeight(.semibold)
+                                Text(song.title).fontWeight(.medium)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             Text(song.artist).frame(maxWidth: .infinity, alignment: .leading)

@@ -83,7 +83,7 @@ struct AlbumCard: View {
                 HStack(spacing: 10) {
                     PlayingBars(animating: library.player.playing).opacity(playing ? 1 : 0).frame(width: 16)
                     Text(song.trackNo > 0 ? String(song.trackNo) : "").font(.caption).foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-                    Text(song.title).lineLimit(1).fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
+                    Text(song.title).lineLimit(1).fontWeight(.medium).foregroundStyle(playing ? Color.amberText : Color.primary)
                     Spacer(minLength: 8)
                     Text(Self.time(song.durationMs)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     HeartButton(on: song.favorite) { library.setFavorite([song.id], !song.favorite) }.frame(width: 20)

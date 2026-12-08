@@ -104,7 +104,7 @@ struct SongsView: View {
                 if let song { HeartButton(on: song.favorite, toggle: toggleHeart).frame(width: 18) } else { Color.clear.frame(width: 18) }
                 HStack(spacing: 6) {
                     if playing { PlayingBars(animating: animating) }
-                    Text(song?.title ?? "").fontWeight(.semibold).foregroundStyle(playing ? Color.amberText : Color.primary)
+                    Text(song?.title ?? "").fontWeight(.medium).foregroundStyle(playing ? Color.amberText : Color.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(song.map { Self.time($0.durationMs) } ?? "").frame(width: SongsView.time, alignment: .trailing)
