@@ -45,6 +45,7 @@ Keep `Core`, `Sync` and `Playback` free of UI code so they can be tested.
 2a. **Favorites are the one thing that comes back from the card.** The destination still never changes masters, tags or anything else in the library. Favorites live only in the database, never in tags.
 3. **Atomic writes** on the destination: write to a temp file, then rename. Update the manifest after each completed file. One exception, approved by Tor: **tag-only updates edit the copy in place** for speed, but only after its manifest entry is marked as being edited (`ManifestEntry.EditingSize`), so an interrupted edit is re-created on the next sync. A rename during a tag update records both names first, so no file is ever left unowned.
 4. **Never upsample, never raise bit depth, never transcode lossy sources.** Follow SPEC §7.3 exactly.
+   One addition to rule 2, approved by Tor: on the Mac, sync also removes the `._name` sidecar files macOS makes next to those same files (manifest entries and the app's own `.tortunes` files), never any other.
 5. **Tag-only changes never trigger re-conversion.** Change detection uses the audio hash (SPEC §7.4).
 6. **No duplicate library rows.** Identity is the normalized absolute path; nested library roots are rejected.
 7. UI must refresh immediately after tag edits and scans; never show stale data.

@@ -244,7 +244,7 @@ public static class SyncMethods
 
         sync.SyncFinished += (_, s) =>
         {
-            try { if (sync.Store.GetPreset(s.PresetId) is { } p && VolumeInfo.Resolve(p.Destination) is { } root) RemoveAppleDouble(SyncPlanner.TargetDir(root, p)); }
+            try { if (sync.Store.GetPreset(s.PresetId) is { } p && VolumeInfo.Resolve(p.Destination) is { } root) RemoveAppleDouble(SyncPlanner.TargetDir(root, p), sync.Store.GetManifest(p.Id).Select(m => m.DestPath)); }
             catch (Exception ex) { ErrorLog.Log(ex); }
         };
         sync.SyncFinished += (_, s) => { lock (state.Snapshots) state.Snapshots.Clear(); bridge.Emit("sync.progress", Progress(s)); bridge.Emit("devices.changed", new { }); };
@@ -252,16 +252,20 @@ public static class SyncMethods
 
     /// <summary>
     /// macOS leaves "._name" sidecar files next to files it copies onto FAT/exFAT cards; a player can show them as broken tracks.
-    /// Removes those, and only where the real file "name" sits right next to it, inside the folder the preset owns.
+    /// Removes only the sidecars of files sync wrote: the preset's manifest entries (<paramref name="owned"/>) and the app's own
+    /// .tortunes files, and only while the real file is there. The folder is never searched, so other files are left alone.
     /// </summary>
-    public static int RemoveAppleDouble(string folder)
+    public static int RemoveAppleDouble(string target, IEnumerable<string> owned)
     {
-        if (!Directory.Exists(folder)) return 0;
+        if (!Directory.Exists(target)) return 0;
+        var appFiles = new[] { ManifestFile.ManifestName, ManifestFile.JournalName, PlayerFiles.LibraryName, PlayerFiles.FavoritesName }
+            .Select(f => ManifestFile.FolderName + "/" + f);
         var n = 0;
-        foreach (var f in Directory.EnumerateFiles(folder, "._*", SearchOption.AllDirectories))
+        foreach (var rel in owned.Concat(appFiles))
         {
-            var name = Path.GetFileName(f);
-            if (File.Exists(Path.Combine(Path.GetDirectoryName(f)!, name[2..]))) { File.Delete(f); n++; }
+            var file = SyncEngine.SafeFull(target, rel);
+            var sidecar = Path.Combine(Path.GetDirectoryName(file)!, "._" + Path.GetFileName(file));
+            if (File.Exists(file) && File.Exists(sidecar)) { File.Delete(sidecar); n++; }
         }
         return n;
     }

@@ -12,8 +12,8 @@ namespace TorTunes.Sync;
 public static class ManifestFile
 {
     public const string FolderName = ".tortunes";
-    private const string ManifestName = "manifest.json";
-    private const string JournalName = "journal.jsonl";
+    public const string ManifestName = "manifest.json";
+    public const string JournalName = "journal.jsonl";
 
     private sealed record JournalLine(string Op, ManifestEntry? Entry, string? DestPath);
 
