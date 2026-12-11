@@ -32,3 +32,6 @@ Claude outputs/
 xcuserdata/
 *.xcuserstate
 mac/snapshots/
+
+# macOS folder settings
+.DS_Store
