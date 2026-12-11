@@ -128,6 +128,7 @@ final class LibraryModel {
     var playlists: [PlaylistRow] = []
     /// The album whose card is open under its row (Albums, Artists, Genres, Recently Added).
     var openAlbumKey: String?
+    @ObservationIgnored var gridColumns = 1 // set by the album grid, read by its arrow keys
     var favoritesView = "songs"
     var favoriteAlbums: [Album] = []
     var favoriteArtists: [GroupRow] = []

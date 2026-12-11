@@ -139,7 +139,17 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         });
     }
 
-    public async Task RescanAsync(bool force = false)
+    public Task RescanAsync(bool force = false)
+    {
+        // Always on the interface thread, so progress and "finished" arrive in order (the Mac helper calls from other threads).
+        if (_ui.HasThreadAccess) return ScanNowAsync(force);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_ui.TryEnqueue(async () => { try { await ScanNowAsync(force); done.SetResult(); } catch (Exception ex) { done.SetException(ex); } }))
+            done.SetResult(); // shutting down
+        return done.Task;
+    }
+
+    private async Task ScanNowAsync(bool force)
     {
         _scanCts?.Cancel();
         var cts = _scanCts = new CancellationTokenSource();

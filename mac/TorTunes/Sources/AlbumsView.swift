@@ -68,7 +68,7 @@ struct AlbumsView: View {
         } else if library.albumsView == "gallery" {
             AlbumGallery()
         } else {
-            ScrollView { AlbumGrid(albums: library.albums, width: width).padding(.bottom, 24) }
+            AlbumGridScroll(sections: { [library.albums] }) { AlbumGrid(albums: library.albums, width: width).padding(.bottom, 24) }
         }
     }
 }
@@ -87,20 +87,80 @@ struct AlbumGrid: View {
         let size = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
         let chunks = stride(from: 0, to: albums.count, by: columns).map { Array(albums[$0..<min($0 + columns, albums.count)]) }
         LazyVStack(alignment: .leading, spacing: 24) {
-            ForEach(chunks, id: \.first?.key) { row in
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(row) { album in
-                        AlbumTile(album: album, selected: album.key == openKey) {
-                            withAnimation(.snappy(duration: 0.2)) { library.openAlbumKey = openKey == album.key ? nil : album.key }
+            ForEach(chunks, id: \.[0].key) { row in // a row's id is its first album: what the arrow keys scroll to
+                VStack(alignment: .leading, spacing: 24) { // one view per row, so scrolling to a row lands on its top
+                    HStack(alignment: .top, spacing: spacing) {
+                        ForEach(row) { album in
+                            AlbumTile(album: album, selected: album.key == openKey) {
+                                withAnimation(.snappy(duration: 0.2)) { library.openAlbumKey = openKey == album.key ? nil : album.key }
+                            }
+                            .frame(width: size)
                         }
-                        .frame(width: size)
                     }
-                }
-                if let open = row.first(where: { $0.key == openKey }) {
-                    AlbumCard(album: open).id(open.key).transition(.opacity)
+                    if let open = row.first(where: { $0.key == openKey }) {
+                        AlbumCard(album: open).id("card:" + open.key).transition(.opacity)
+                    }
                 }
             }
         }
+        .onChange(of: columns, initial: true) { library.gridColumns = columns }
+    }
+}
+
+/// The scroll view around one or more album grids, with keyboard navigation: arrows move the open album (up and down by
+/// row, across the headings too), Home and End jump, Return plays it, Escape closes it.
+struct AlbumGridScroll<Content: View>: View {
+    @Environment(LibraryModel.self) private var library
+    /// Read at the moment a key is pressed, so it is never an old copy.
+    let sections: () -> [[Album]]
+    @ViewBuilder let content: Content
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView { content }
+                .focusable().focusEffectDisabled().focused($focused)
+                .task { try? await Task.sleep(for: .milliseconds(300)); focused = true } // sooner and the window ignores it
+                .onChange(of: library.openAlbumKey) { focused = true } // a click on a tile brings the keys back here
+                .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end]) { press in
+                    // Command-arrows belong to the Playback menu (previous/next, volume).
+                    guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
+                    return move(press.key, proxy)
+                }
+                .onKeyPress(.return) {
+                    guard let album = sections().joined().first(where: { $0.key == library.openAlbumKey }) else { return .ignored }
+                    library.playAlbum(album)
+                    return .handled
+                }
+                .onExitCommand { library.openAlbumKey = nil } // Escape
+        }
+    }
+
+    private func move(_ key: KeyEquivalent, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+        let sections = sections()
+        let all = Array(sections.joined())
+        guard !all.isEmpty else { return .ignored }
+        let columns = library.gridColumns // what the grid is showing right now
+        let rows = sections.flatMap { s in stride(from: 0, to: s.count, by: columns).map { Array(s[$0..<min($0 + columns, s.count)]) } }
+        var next = all[0]
+        if let open = library.openAlbumKey, let i = all.firstIndex(where: { $0.key == open }),
+           let row = rows.firstIndex(where: { $0.contains { $0.key == open } }), let column = rows[row].firstIndex(where: { $0.key == open }) {
+            switch key {
+            case .leftArrow: next = all[max(i - 1, 0)]
+            case .rightArrow: next = all[min(i + 1, all.count - 1)]
+            case .upArrow: next = row > 0 ? rows[row - 1][min(column, rows[row - 1].count - 1)] : all[i]
+            case .downArrow: next = row < rows.count - 1 ? rows[row + 1][min(column, rows[row + 1].count - 1)] : all[i]
+            case .home: next = all[0]
+            default: next = all[all.count - 1]
+            }
+        } else if key == .end {
+            next = all[all.count - 1]
+        }
+        library.openAlbumKey = next.key
+        // Scroll to its row, not the tile: the list only knows rows that are not on screen yet. After the card has moved.
+        let rowId = rows.first { $0.contains { $0.key == next.key } }?.first?.key
+        Task { @MainActor in if let rowId { withAnimation { proxy.scrollTo(rowId, anchor: .top) } } }
+        return .handled
     }
 }
 
@@ -113,15 +173,16 @@ private struct AlbumTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(.quaternary)
+            // The square decides the size and the picture sits on top, so art that is not square is cropped, not spilled over.
+            RoundedRectangle(cornerRadius: 4).fill(.quaternary)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
                 if let cover {
                     Image(nsImage: cover).resizable().scaledToFill()
                 } else {
                     Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.tertiary)
                 }
             }
-            .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 4)) // covers and artwork: corner 4 (DESIGN.md)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.amberFill, lineWidth: selected ? 3 : 0))
             .draggable(DragItem.album(album.key))

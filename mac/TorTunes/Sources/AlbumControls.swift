@@ -93,7 +93,7 @@ struct AlbumGallery: View {
         }
         // Left and right arrows step through the albums (Home and End jump to the ends).
         .focusable().focusEffectDisabled().focused($focused)
-        .onAppear { focused = true }
+        .task { try? await Task.sleep(for: .milliseconds(300)); focused = true } // sooner and the window ignores it
         .onKeyPress(.leftArrow) { step(-1) }
         .onKeyPress(.rightArrow) { step(1) }
         .onKeyPress(.home) { step(.min) }

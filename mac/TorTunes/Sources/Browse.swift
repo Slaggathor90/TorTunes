@@ -170,7 +170,7 @@ struct RecentView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView {
+            AlbumGridScroll(sections: { library.recentSections.map(\.albums) }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Recently Added").font(.system(size: 40, weight: .bold)).tracking(-0.8).lineLimit(1)
                     if library.recentSections.isEmpty {

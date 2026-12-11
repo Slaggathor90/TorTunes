@@ -6,7 +6,9 @@ Everything below builds and passed the automatic checks (`mac/check-*.sh`, `dotn
 - [ ] Toolbar: search box, one glass panel with library numbers + Import; panel resizes when the numbers change; the icon sits on the text's line.
 - [ ] Song titles in Medium weight look close to Windows.
 - [ ] Shuffle button background matches the "…" button (album card and artist header). No marker beside the playing song.
-- [ ] Album Gallery: left/right arrows (and Home/End) step through albums; the cover is big.
+- [x] (tested on screen 2026-12-11) Albums grid and Recently Added: arrows, Home/End, Return plays, the page scrolls along. Gallery: arrows, big cover.
+- [ ] Escape closes the open album card in the grid (could not be tested: the screen-control tool keeps Escape for itself).
+- [ ] No spinner or "Scanning…" left in the toolbar after startup (checked in the helper, not yet seen in the window).
 - [ ] Drag songs out of Most Played / Recently Played / Favorites / Recently Added onto a playlist (single and several selected).
 - [ ] Look Up Online / Find Cover Art: Apply closes the window at once, "Saving…" shows, then covers refresh in the album list and card; the "Saved" message fades after 10 s.
 - [ ] Edit Album Tags… (artist "…" menu): album list, per-album edits (dot on edited albums), Save writes all in one undo. Not built: Look Up Online inside this editor.

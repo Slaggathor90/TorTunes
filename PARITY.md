@@ -167,3 +167,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - Mac song titles use Medium weight, not SemiBold: SF SemiBold looks heavier than Windows' Segoe UI SemiBold (Tor compared screenshots).
 - Mac: Look Up Online / Find Cover Art close on Apply and write files in the background; the 'Saved' message fades after 10 s (Windows: check it does the same).
 - 2026-12-09 Mac: Edit Album Tags (artist menu, album-by-album, one undoable batch; Look Up inside it not yet), song menu 'In N sync presets', Settings 'Data' section (open data folder / sync logs). Windows already has all three.
+- 2026-12-11 Mac: arrow keys / Home / End / Return / Escape in the album grid and Recently Added; art that isn't square is cropped in tiles. Shared: LibraryService.RescanAsync now always runs on the interface thread (fixes a stuck 'Scanning…' on the Mac; no change on Windows, which already called it there).
