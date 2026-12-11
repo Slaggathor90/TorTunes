@@ -35,3 +35,6 @@ mac/snapshots/
 
 # macOS folder settings
 .DS_Store
+
+# Screenshots of the real library: local only
+Windows screens/

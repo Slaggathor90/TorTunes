@@ -29,7 +29,7 @@ git log --oneline <commit>..HEAD -- src/TorTunes.Core src/TorTunes.Sync src/TorT
 
 | Side | Last caught up to | Date |
 |---|---|---|
-| Windows (has seen the Mac side up to) | — (no Mac app yet) | |
+| Windows (has seen the Mac side up to) | `7da473f` | 2026-12-11 |
 | Mac (has seen the Windows side up to) | — (Mac app not started) | |
 
 ## Open items
@@ -169,5 +169,5 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-09 Mac: Edit Album Tags (artist menu, album-by-album, one undoable batch; Look Up inside it not yet), song menu 'In N sync presets', Settings 'Data' section (open data folder / sync logs). Windows already has all three.
 - 2026-12-11 Mac: arrow keys / Home / End / Return / Escape in the album grid and Recently Added; art that isn't square is cropped in tiles. Shared: LibraryService.RescanAsync now always runs on the interface thread (fixes a stuck 'Scanning…' on the Mac; no change on Windows, which already called it there).
 - 2026-12-11 Windows: **the `._name` cleanup was too wide** (any sidecar in the target folder, which broke CLAUDE.md rule 2). It now removes only sidecars of the preset's manifest entries and the app's own `.tortunes` files; Tor approved. Test updated.
-- 2026-12-11 Windows: `.DS_Store` files and `Windows screens/` (screenshots of Tor's library, public repo) are no longer in the repo; don't commit screenshots of the real library. **Mac, before the next pull:** if git refuses because of local `.DS_Store` changes, run `git checkout -- .DS_Store mac/.DS_Store "Windows screens/.DS_Store"` first.
+- 2026-12-11 Windows: `.DS_Store` files and `Windows screens/` (screenshots of Tor's library, public repo) are no longer in the repo; don't commit screenshots of the real library. **Mac, before the next pull:** if git refuses because of local `.DS_Store` changes, run `git checkout -- .DS_Store mac/.DS_Store "Windows screens/.DS_Store"` first. The pull also deletes the screenshots from the Mac; to keep a local copy for comparing looks, run `git restore --source=7da473f -- "Windows screens"` (the folder is now ignored).
 - 2026-12-11 Windows, answer on Look Up Online: Windows also saves in the background and "Saved" (with Undo) stays 10 s. One difference: Windows downloads the cover before the dialog closes, so a failed download can be shown in it. No change planned.
