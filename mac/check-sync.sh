@@ -78,8 +78,8 @@ if not logs: fail("no log")
 text = call(11, "device.log", {"path": logs[0]["path"]})["text"]
 if "Song 1" not in text and "01" not in text: print("note: log text:", text[:200])
 c = call(12, "device.contents", {"id": pid, "fresh": True})
-print("after:", c["summary"])
-if c["summary"] != "Up to date": fail("expected Up to date, got " + c["summary"])
+print("after:", c["next"])
+if c["next"] != "Up to date": fail("expected Up to date, got " + c["next"])
 
 # Untick Aurora: the next sync removes only what the engine itself wrote
 rows = call(13, "device.tree", {"id": pid})["rows"]

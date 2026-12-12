@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TorTunes.Core.Models;
+using TorTunes.Core.Tests;
 using TorTunes.Sync.Models;
 
 namespace TorTunes.Sync.Tests;
@@ -152,12 +153,13 @@ public class RuleDecisionTests
 
     [Fact]
     public void Summary_says_what_gets_converted()
+    => TestCulture.Invariant(() =>
     {
         Assert.Equal("Converts to FLAC 16-bit / 44.1 kHz", new ConversionProfile { MaxBitDepth = 16, MaxSampleRate = 44100 }.Summary());
         Assert.Equal("Converts to AAC 192 kbps", P(To(RuleSource.AnyLossless, OutputFormat.Aac, outKbps: 192)).Summary());
         Assert.Equal("Everything copied as it is", P(Copy(RuleSource.AnyLossless)).Summary());
         Assert.Equal("FLAC or ALAC up to 16-bit / 44.1 kHz → copy as it is", Copy(RuleSource.FlacOrAlac, RuleWhen.UpTo).Describe());
-    }
+    });
 }
 
 public class RuleFormatSetTests
