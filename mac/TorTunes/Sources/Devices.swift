@@ -483,7 +483,7 @@ struct PresetSettingsSheet: View {
                     }
                     field("Folder on the device") { TextField("Music", text: $subfolder).textFieldStyle(.roundedBorder) }
                     Divider()
-                    Text("Player").font(.subheadline.weight(.semibold))
+                    Text("File settings").font(.subheadline.weight(.semibold))
                     Text("What happens to each song on its way to the player. Read top to bottom: the first rule that fits a song is used. A song no rule fits is copied as it is. Nothing is ever upsampled.")
                         .font(.caption).foregroundStyle(.secondary)
                     RulesSection(rules: $rules, choices: info.ruleChoices)

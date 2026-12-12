@@ -73,7 +73,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
 
         // What happens to each song: the preset's conversion rules.
         var rulesPanel = new StackPanel { Spacing = 6 };
-        rulesPanel.Children.Add(new TextBlock { Text = "Player", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        rulesPanel.Children.Add(new TextBlock { Text = "File settings", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         rulesPanel.Children.Add(new TextBlock { Text = "What happens to each song on its way to the player.", FontSize = 12, Opacity = 0.75 });
         rulesPanel.Children.Add(_rules);
         panel.Children.Add(rulesPanel);
