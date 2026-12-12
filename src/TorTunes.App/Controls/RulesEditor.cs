@@ -71,9 +71,12 @@ public sealed class RulesEditor : StackPanel
         var input = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         input.Children.Add(Param(r.FormatsText(), FormatsFlyout(r)));
         input.Children.Add(Param(ConversionRule.WhenText(r.When), WhenFlyout(r)));
-        if (r.When != RuleWhen.Any)
-            input.Children.Add(Param(r.LimitText, r.SourceIsLossy ? BitrateFlyout("Up to / above this bit rate", r.MaxBitrate, k => r.MaxBitrate = k)
-                : QualityFlyout(r.MaxBitDepth, r.MaxSampleRate, (b, s) => (r.MaxBitDepth, r.MaxSampleRate) = (b, s))));
+        // The limit stays visible with "any" (dimmed, since it isn't used); choosing a value there makes the rule "up to" it.
+        void SetLimit(Action set) { set(); if (r.When == RuleWhen.Any) r.When = RuleWhen.UpTo; }
+        var limit = Param(r.LimitText, r.SourceIsLossy ? BitrateFlyout("Up to / above this bit rate", r.MaxBitrate, k => SetLimit(() => r.MaxBitrate = k))
+            : QualityFlyout(r.MaxBitDepth, r.MaxSampleRate, (b, s) => SetLimit(() => (r.MaxBitDepth, r.MaxSampleRate) = (b, s))));
+        if (r.When == RuleWhen.Any) { limit.Opacity = 0.45; ToolTipService.SetToolTip(limit, "Not used while the rule says \"any\". Pick a value to make it \"up to\" that."); }
+        input.Children.Add(limit);
 
         // Output (right): what happens to them.
         var output = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };

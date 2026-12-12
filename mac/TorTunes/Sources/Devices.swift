@@ -614,14 +614,22 @@ struct RulesSection: View {
                 Text("Songs that are").font(.caption).foregroundStyle(.secondary)
                 HStack { ForEach(choices.whens, id: \.value) { c in ChipToggle(label: c.text, on: r.wrappedValue.when == c.value) { r.wrappedValue.when = c.value } } }
             }
-            if r.wrappedValue.when != "Any" {
+            // The limit stays visible with "any" (dimmed, since it isn't used); choosing a value there makes the rule "up to" it.
+            Group {
                 if r.wrappedValue.sourceIsLossy {
-                    ParamLink(label: "\(r.wrappedValue.maxBitrate) kbps") { bitrates("Up to / above this bit rate", r.maxBitrate) }
+                    ParamLink(label: "\(r.wrappedValue.maxBitrate) kbps") { bitrates("Up to / above this bit rate", limitBinding(r, \.maxBitrate)) }
                 } else {
-                    ParamLink(label: quality(r.wrappedValue.maxBitDepth, r.wrappedValue.maxSampleRate)) { qualityPanel(r.maxBitDepth, r.maxSampleRate) }
+                    ParamLink(label: quality(r.wrappedValue.maxBitDepth, r.wrappedValue.maxSampleRate)) { qualityPanel(limitBinding(r, \.maxBitDepth), limitBinding(r, \.maxSampleRate)) }
                 }
             }
+            .opacity(r.wrappedValue.when == "Any" ? 0.45 : 1)
+            .help(r.wrappedValue.when == "Any" ? "Not used while the rule says \"any\". Pick a value to make it \"up to\" that." : "")
         }
+    }
+
+    /// Setting a limit on a rule that says "any" makes it "up to" that limit.
+    private func limitBinding(_ r: Binding<RuleDto>, _ key: WritableKeyPath<RuleDto, Int>) -> Binding<Int> {
+        Binding(get: { r.wrappedValue[keyPath: key] }, set: { r.wrappedValue[keyPath: key] = $0; if r.wrappedValue.when == "Any" { r.wrappedValue.when = "UpTo" } })
     }
 
     private func group(_ title: String, _ list: [RuleChoice], _ r: Binding<RuleDto>) -> some View {
