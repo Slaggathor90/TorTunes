@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using TorTunes.App.Services;
@@ -56,6 +57,7 @@ public sealed partial class MainWindow : Window, IAppNotices
         AddShortcut(VirtualKey.Z, VirtualKeyModifiers.Control, () => _ = TagActions.UndoAsync(), skipWhenTyping: true);
         AddShortcut(VirtualKey.I, VirtualKeyModifiers.Control, EditSelection, skipWhenTyping: false);
         AddShortcut(VirtualKey.L, VirtualKeyModifiers.Control, LookUpSelection, skipWhenTyping: false);
+        SearchBox.Loaded += (_, _) => HideBuiltInSearchClear();
         AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control, () => SearchBox.Focus(FocusState.Keyboard), skipWhenTyping: false);
         AddShortcut(VirtualKey.Right, VirtualKeyModifiers.Control, () => App.Player.NextCommand.Execute(null), skipWhenTyping: true);
         AddShortcut(VirtualKey.Left, VirtualKeyModifiers.Control, () => App.Player.PreviousCommand.Execute(null), skipWhenTyping: true);
@@ -577,9 +579,32 @@ public sealed partial class MainWindow : Window, IAppNotices
 
     private DispatcherTimer? _searchTimer;
 
+    /// <summary>Hides the box's own clear button (it only shows with focus) so ours is the only X.</summary>
+    private void HideBuiltInSearchClear()
+    {
+        SearchBox.ApplyTemplate();
+        void Walk(DependencyObject d)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var c = VisualTreeHelper.GetChild(d, i);
+                if (c is Button { Name: "DeleteButton" } b) { b.Opacity = 0; b.IsHitTestVisible = false; b.Width = 0; }
+                else Walk(c);
+            }
+        }
+        Walk(SearchBox);
+    }
+
+    private void SearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = "";
+        SearchBox.Focus(FocusState.Programmatic);
+    }
+
     /// <summary>Filters after a short pause in typing so big libraries stay smooth.</summary>
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
+        SearchClearButton.Visibility = string.IsNullOrEmpty(sender.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (_searchTimer == null)
         {
             _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };

@@ -32,8 +32,18 @@
                 <Image Source="Assets/icon256.png" Width="16" Height="16" />
                 <TextBlock Text="TorTunes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
             </StackPanel>
-            <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" Width="360" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Grid Grid.Column="1" Width="360" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <AutoSuggestBox x:Name="SearchBox"
                             PlaceholderText="Search (Ctrl+F)" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
+            <!-- Always-visible clear button (the built-in one only shows while the box has focus). -->
+            <Button x:Name="SearchClearButton" Visibility="Collapsed" Click="SearchClear_Click"
+                    Width="26" Height="24" Padding="0" Margin="0,0,40,0"
+                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Background="Transparent" BorderThickness="0"
+                    AutomationProperties.Name="Clear search" ToolTipService.ToolTip="Clear search">
+                <FontIcon Glyph="&#xE711;" FontSize="10" />
+            </Button>
+            </Grid>
             <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
