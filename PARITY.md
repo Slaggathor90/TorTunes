@@ -134,7 +134,7 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 **Tags**
 - [ ] *(Mac, checked 2026-12-12: songs, albums, Edit Artist Tags and Move Featured Artist done; Look Up inside Edit Album Tags done 2026-12-12)* Tag editor (songs), Edit Artist Tags, Edit Album Tags (`TagOperations`: save, Undo, featured artists to title)
 - [ ] Look Up Online, Find Cover Art, cover resize settings
-- [x] Import to Library (copy/move with tags, optionally move originals to the trash)  *(Mac, 2026-12-07; per-song tags and Look Up Online not in the sheet yet)*
+- [x] Import to Library (copy/move with tags, optionally move originals to the trash)  *(Mac, 2026-12-07; Look Up Online per album in the Tags step 2026-12-12; no per-song tag table yet)*
 
 **Sync**
 - [ ] Presets (what to include, conversion limits), preview dialog, progress, stop
@@ -173,4 +173,5 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-11 Windows, answer on Look Up Online: Windows also saves in the background and "Saved" (with Undo) stays 10 s. One difference: Windows downloads the cover before the dialog closes, so a failed download can be shown in it. No change planned.
 - 2026-12-11 Mac: seen the Windows notes up to `29c2cbc` (narrower `._` cleanup, screenshots out of the repo, Look Up Online answer). No objections; all test projects that build on the Mac pass and `mac/check-sync.sh` is OK.
 - 2026-12-12 Mac: checked the feature list against the code and ticked what was already built (all pages, playlists incl. reorder, remove library folder, hearts on albums/artists, Edit Artist Tags, Customize sidebar). Output-device picker is skipped by Tor's decision (the Mac follows the system sound menu). Still open on the Mac: Look Up Online inside Edit Album Tags and per-song tags in the Import sheet.
-- 2026-12-12 Mac: Edit Album Tags has a Look Up Online button for the album shown; the found tags are collected (nothing written) and saved with the other edits in the one undoable batch. Difference from Windows: the form does not show the found values (only a dot on the album and a count); fields typed in the form win over found tags. Import sheet still has no Look Up.
+- 2026-12-12 Mac: Edit Album Tags has a Look Up Online button for the album shown; the found tags are collected (nothing written) and saved with the other edits in the one undoable batch. Difference from Windows: the form does not show the found values (only a dot on the album and a count); fields typed in the form win over found tags. Import sheet got it too the same day (below).
+- 2026-12-12 Mac: Import to Library > Tags step has Look Up Online per album. The found tags (titles, numbers, album fields, cover, MusicBrainz ids) go into the copies only; the Tags step shows the new titles/numbers and fills the album fields; fields typed there win. Not on the Mac: Windows' per-song tag table in that step. No Windows change needed.

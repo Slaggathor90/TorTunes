@@ -59,6 +59,7 @@ if (player != null) SongMenuMethods.Register(bridge, library, tagOps, new Delete
 SyncMethods.Register(bridge, sync, library, ui, new AppSettings(library.Db), notices);
 var imports = new ImportSession(bridge, library, new ImportOperations(library, tagOps, new MacTrash()));
 ImportMethods.Register(bridge, imports);
+LookupMethods.ImportSources = imports.Sources;
 
 _ = library.StartAsync(); // scan in the background; the app hears about it through events
 await bridge.RunAsync();  // ends when the app closes our input

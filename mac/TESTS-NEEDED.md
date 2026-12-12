@@ -19,3 +19,4 @@ Everything below builds and passed the automatic checks (`mac/check-*.sh`, `dotn
 - [ ] Output device: does sound follow the macOS sound menu? (picker skipped by decision.)
 - [ ] `Update TorTunes.command` installs into Applications (not yet run).
 - [ ] Edit Album Tags > Look Up Online…: the lookup window opens on top of the editor, Apply returns to the editor (dot on the album, note about N songs), Save writes everything and Undo reverts it all; Cancel in the editor writes nothing.
+- [ ] Import > Tags step > open an album > Look Up Online…: the lookup window opens on top of Import (with the import still behind it), Apply returns to the Tags step with new titles/numbers and the album fields filled; the Options step example name and the imported copies use the found tags; the original files are unchanged.

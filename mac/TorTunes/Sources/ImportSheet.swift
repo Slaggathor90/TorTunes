@@ -77,6 +77,7 @@ private struct SourceStep: View {
 
 private struct TagsStep: View {
     @Environment(LibraryModel.self) private var library
+    @State private var lookingUp: LookupRequest?
 
     var body: some View {
         @Bindable var model = library.importer
@@ -84,15 +85,30 @@ private struct TagsStep: View {
             Text("\(model.includedCount) of \(model.scanned?.songs ?? 0) songs will be imported. Leave a field empty to keep what the files say.")
                 .foregroundStyle(.secondary)
             List(model.scanned?.albums ?? []) { album in
-                AlbumRow(album: album)
+                AlbumRow(album: album) { lookUp(album) }
             }
         }
+        .sheet(item: $lookingUp) { LookupSheet(request: $0) }
+    }
+}
+
+extension TagsStep {
+    /// Looks the album's ticked songs up. The sheet sits on this step (not on the window) because Import is itself a sheet.
+    fileprivate func lookUp(_ album: ImportAlbum) {
+        let model = library.importer
+        let refs = album.songs.map(\.ref).filter { !model.excluded.contains($0) }
+        guard !refs.isEmpty else { return }
+        var request = LookupRequest(ids: refs)
+        request.inImport = true
+        request.collect = { token, _, _ in model.useLookup(token: token) }
+        lookingUp = request
     }
 }
 
 private struct AlbumRow: View {
     @Environment(LibraryModel.self) private var library
     let album: ImportAlbum
+    let lookUp: () -> Void
     @State private var open = false
 
     var body: some View {
@@ -106,9 +122,12 @@ private struct AlbumRow: View {
                 GridRow { Text("Genre"); TextField(album.genre, text: edit.genre) }
             }
             .textFieldStyle(.roundedBorder)
+            Button("Look Up Online…", action: lookUp).help("Find this album on MusicBrainz. Its tags go into the copies, never the originals.")
             ForEach(album.songs) { song in
+                let shown = model.found[song.ref]
+                let trackNo = shown?.trackNo ?? song.trackNo
                 Toggle(isOn: Binding(get: { !model.excluded.contains(song.ref) }, set: { _ in model.toggle(song: song) })) {
-                    Text("\(song.trackNo > 0 ? String(format: "%02d ", song.trackNo) : "")\(song.title)").foregroundStyle(.secondary)
+                    Text("\(trackNo > 0 ? String(format: "%02d ", trackNo) : "")\(shown?.title ?? song.title)").foregroundStyle(.secondary)
                     Text(song.format).font(.caption).foregroundStyle(.tertiary)
                 }
             }

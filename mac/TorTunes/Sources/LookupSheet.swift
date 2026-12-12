@@ -99,6 +99,8 @@ private struct CoverReply: Decodable, Sendable { let path: String? }
 /// collect: set when Look Up runs inside Edit Album Tags; Apply then hands back what it found (token, songs, cover.jpg tick) instead of writing.
 struct LookupRequest: Identifiable {
     let id = UUID(); let ids: [Int]
+    /// The ids are positions in the Import scan, not library songs.
+    var inImport = false
     var collect: (@MainActor (_ token: String, _ count: Int, _ folderCover: Bool) -> Void)?
 }
 private struct CollectReply: Decodable, Sendable { let token: String; let count: Int; let folderCover: Bool }
@@ -147,6 +149,10 @@ struct LookupSheet: View {
     @State private var discOf = ""
     @State private var discOn = false
 
+    private func args(_ d: [String: any Sendable]) -> [String: any Sendable] {
+        var d = d; if request.inImport { d["import"] = true }; return d
+    }
+
     private var multiDisc: Bool { (release?.discCount ?? 1) > 1 }
     private var writable: [LookupRow] { rows.filter { $0.include && $0.fileId != nil } }
 
@@ -161,7 +167,7 @@ struct LookupSheet: View {
         .padding(20)
         .frame(minWidth: 940, idealWidth: 1100, maxWidth: .infinity, minHeight: 520, idealHeight: 800, maxHeight: .infinity)
         .task {
-            if let info = try? await library.host.call("tags.get", ["ids": request.ids], as: TagInfo.self) {
+            if let info = try? await library.host.call("tags.get", args(["ids": request.ids]), as: TagInfo.self) {
                 artist = info.fields["albumArtist"]?.value.flatMap { $0.isEmpty ? nil : $0 } ?? info.fields["artist"]?.value ?? ""
                 album = info.fields["album"]?.value ?? ""
             }
@@ -390,7 +396,7 @@ struct LookupSheet: View {
     private func find() async {
         busy = true; status = "Searching MusicBrainz…"; problem = ""; defer { busy = false }
         do {
-            let r = try await library.host.call("lookup.search", ["ids": request.ids, "artist": artist, "album": album, "tracks": Int(trackFilter) ?? 0], as: SearchReply.self)
+            let r = try await library.host.call("lookup.search", args(["ids": request.ids, "artist": artist, "album": album, "tracks": Int(trackFilter) ?? 0]), as: SearchReply.self)
             results = r.results; hasKey = r.hasKey ?? hasKey
             status = results.isEmpty ? "MusicBrainz found nothing. Try a shorter album name\(hasKey ? ", or Identify by sound" : "")." : ""
             if let first = results.first { picked = first.id; await load(first) }
@@ -400,7 +406,7 @@ struct LookupSheet: View {
     private func identify() async {
         busy = true; status = "Listening to your songs…"; results = []; problem = ""; defer { busy = false }
         do {
-            let r = try await library.host.call("lookup.identify", ["ids": request.ids], as: SearchReply.self)
+            let r = try await library.host.call("lookup.identify", args(["ids": request.ids]), as: SearchReply.self)
             results = r.results
             status = results.isEmpty ? "AcoustID didn't recognise these songs. Try searching by album name instead." : ""
             if let first = results.first { picked = first.id; await load(first) }
@@ -410,7 +416,7 @@ struct LookupSheet: View {
     private func load(_ r: LookupResult) async {
         problem = ""
         do {
-            let d = try await library.host.call("lookup.release", ["ids": request.ids, "releaseId": r.id], as: ReleaseInfo.self)
+            let d = try await library.host.call("lookup.release", args(["ids": request.ids, "releaseId": r.id]), as: ReleaseInfo.self)
             release = d; feat = d.feat
             rows = d.rows.map { var x = $0; x.prepare(); return x }
             selectedRow = nil
@@ -444,7 +450,7 @@ struct LookupSheet: View {
                                               "cover": cover && coverImage != nil, "folderCover": folderCover]
         if let collect = request.collect {
             busy = true; defer { busy = false }
-            var p = params; p["collect"] = true
+            var p = args(params); p["collect"] = true
             do {
                 let r = try await library.host.call("lookup.apply", p, as: CollectReply.self)
                 collect(r.token, r.count, r.folderCover); dismiss()

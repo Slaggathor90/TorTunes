@@ -26,6 +26,8 @@ public sealed class ImportSession(Bridge bridge, LibraryService library, ImportO
     private CancellationTokenSource? _scan;
     private List<Track> _sources = [];
     private List<string> _picked = [];
+    private readonly Dictionary<string, TagChanges> _found = []; // what Look Up Online found, by PathUtil.Key; nothing is written to the originals
+    private bool _foundFolderCover;
     private int _hashed;
     private Task _hashing = Task.CompletedTask;
     private Action? _stopRun;
@@ -38,6 +40,30 @@ public sealed class ImportSession(Bridge bridge, LibraryService library, ImportO
         _picked = paths.ToList();
         _sources = [];
         _ = Task.Run(() => ScanAsync(paths, cts.Token));
+    }
+
+    public IReadOnlyList<Track> Sources() => _sources;
+
+    /// <summary>Takes over what Look Up Online collected. Returns the songs' new titles and numbers and each album's found fields, for the Tags step to show.</summary>
+    public object UseLookup(string token)
+    {
+        (List<(Track Track, TagChanges Changes)> Edits, bool? FolderCover) got;
+        lock (LookupMethods.Collected) if (!LookupMethods.Collected.Remove(token, out got)) throw new ArgumentException("That lookup is no longer available.");
+        var songs = new List<object>();
+        var albums = new Dictionary<string, object>();
+        foreach (var (t, c) in got.Edits)
+        {
+            var key = PathUtil.Key(t.Path);
+            _found[key] = _found.TryGetValue(key, out var old) ? old.MergedWith(c) : c;
+            var shown = _found[key].ApplyTo(t);
+            songs.Add(new { @ref = (int)t.Id, title = shown.DisplayTitle, trackNo = shown.TrackNo });
+            albums.TryAdd(Grouping.AlbumKey(t), new
+            {
+                key = Grouping.AlbumKey(t), artist = c.AlbumArtist ?? "", album = c.Album ?? "", year = c.Year > 0 ? c.Year : null, genre = c.Genre ?? "",
+            });
+        }
+        _foundFolderCover |= got.FolderCover == true;
+        return new { count = got.Edits.Count, songs, albums = albums.Values };
     }
 
     public void Cancel() { _scan?.Cancel(); _stopRun?.Invoke(); }
@@ -57,7 +83,9 @@ public sealed class ImportSession(Bridge bridge, LibraryService library, ImportO
                 try { list.Add(TagReader.Read(files[i], hashAudio: false)); } // hashed afterwards, in the background
                 catch (Exception) { bad++; }
             }
+            for (int i = 0; i < list.Count; i++) list[i].Id = i; // the number the app and Look Up Online use for a song
             _sources = list;
+            _found.Clear(); _foundFolderCover = false;
             _hashed = 0;
             var albums = Grouping.Albums(list).Select(a => new AlbumDto(a.Key, a.Title, a.Artist, a.Year, a.Genre,
                 a.Tracks.Select(t => new SongDto(list.IndexOf(t), t.DisplayTitle, t.TrackNo, t.FormatLabel)).ToList())).ToList();
@@ -102,14 +130,16 @@ public sealed class ImportSession(Bridge bridge, LibraryService library, ImportO
         var byAlbum = o.Edits.ToDictionary(e => e.Key);
         foreach (var t in chosen)
         {
-            if (!byAlbum.TryGetValue(Grouping.AlbumKey(t), out var e)) continue;
-            var c = new TagChanges { AlbumArtist = e.Artist, Album = e.Album, Year = e.Year, Genre = e.Genre };
-            if (!c.IsEmpty) edits[PathUtil.Key(t.Path)] = c;
+            var key = PathUtil.Key(t.Path);
+            var c = new TagChanges();
+            if (byAlbum.TryGetValue(Grouping.AlbumKey(t), out var e)) c = new TagChanges { AlbumArtist = e.Artist, Album = e.Album, Year = e.Year, Genre = e.Genre };
+            if (_found.TryGetValue(key, out var f)) c = f.MergedWith(c); // typed album fields on top of the found tags
+            if (!c.IsEmpty) edits[key] = c;
         }
         var roots = library.Roots.GetAll().Select(r => r.Path).ToList();
         return ImportPlanner.Plan(chosen, o.LibraryRoot, o.Mode == "convert" ? ImportMode.Convert : ImportMode.Copy,
             o.Quality switch { "max24x96" => ImportQuality.Max24x96, "max16x44" => ImportQuality.Max16x44, _ => ImportQuality.Original },
-            library.AllTracks, roots, edits: edits, writeFolderCover: o.WriteFolderCover, skipConvertGroups: o.SkipConvert.ToHashSet());
+            library.AllTracks, roots, edits: edits, writeFolderCover: o.WriteFolderCover || _foundFolderCover, skipConvertGroups: o.SkipConvert.ToHashSet());
     }
 
     public object Plan(Options o)

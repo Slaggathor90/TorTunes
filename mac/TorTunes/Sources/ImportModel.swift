@@ -19,6 +19,15 @@ struct ImportAlbum: Decodable, Identifiable, Sendable, Hashable {
     var id: String { key }
 }
 
+/// What Look Up Online changed for the Tags step to show: new titles and numbers, and each album's found fields.
+struct LookupUse: Decodable, Sendable {
+    struct Song: Decodable, Sendable { let ref: Int; let title: String; let trackNo: Int }
+    struct Album: Decodable, Sendable { let key: String; let artist: String; let album: String; let year: Int?; let genre: String }
+    let count: Int
+    let songs: [Song]
+    let albums: [Album]
+}
+
 struct QualityGroup: Decodable, Sendable, Hashable { let name: String; let count: Int }
 
 struct Scanned: Decodable, Sendable {
@@ -70,6 +79,8 @@ final class ImportModel {
     private(set) var hashing: HashingState?
     var excluded: Set<Int> = []
     var edits: [String: AlbumEditText] = [:]
+    /// Songs Look Up Online found tags for (their new title and number), kept in the helper until the import runs.
+    private(set) var found: [Int: LookupUse.Song] = [:]
     var convert = false
     var quality = "original"
     var skipConvert: Set<String> = []
@@ -92,7 +103,7 @@ final class ImportModel {
     init(host: HostConnection) { self.host = host }
 
     func begin() {
-        step = .source; picked = []; scanned = nil; scanText = ""; excluded = []; edits = [:]; plan = nil
+        step = .source; picked = []; scanned = nil; scanText = ""; excluded = []; edits = [:]; found = [:]; plan = nil
         convert = false; quality = "original"; skipConvert = []; recycleOriginals = false; hashing = nil
         showing = true
         Task { await loadFolders() }
@@ -167,6 +178,24 @@ final class ImportModel {
     }
 
     func isIncluded(_ album: ImportAlbum) -> Bool { album.songs.contains { !excluded.contains($0.ref) } }
+
+    /// Look Up Online finished for an album: the helper keeps the found tags, the Tags step shows them. Fields you typed are kept.
+    func useLookup(token: String) {
+        Task {
+            do {
+                let use = try await host.call("import.useLookup", ["token": token], as: LookupUse.self)
+                for s in use.songs { found[s.ref] = s }
+                for a in use.albums {
+                    var e = edits[a.key] ?? AlbumEditText()
+                    if e.artist.isEmpty { e.artist = a.artist }
+                    if e.album.isEmpty { e.album = a.album }
+                    if e.year.isEmpty, let y = a.year { e.year = String(y) }
+                    if e.genre.isEmpty { e.genre = a.genre }
+                    edits[a.key] = e
+                }
+            } catch { problem = error.localizedDescription }
+        }
+    }
 
     // MARK: Options
 
@@ -249,6 +278,7 @@ final class ImportModel {
             scanned = result
             excluded = []
             edits = [:]
+            found = [:]
             if let error = result.error { problem = error }
             if result.songs == 0 {
                 scanText = result.unreadable > 0 ? "None of the \(result.unreadable) music files could be read." : "No music files found."

@@ -43,7 +43,7 @@ public static class TagMethods
     private static List<Track> Chosen(LibraryService library, JsonElement args)
     {
         var ids = args.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToHashSet();
-        return library.AllTracks.Where(t => ids.Contains(t.Id)).ToList();
+        return LookupMethods.Pool(library, args).Where(t => ids.Contains(t.Id)).ToList();
     }
 
     public static void Register(Bridge bridge, LibraryService library, TagOperations tags, MacNotices notices)

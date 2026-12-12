@@ -35,10 +35,17 @@ public static class LookupMethods
         return got;
     }
 
+    /// <summary>The songs of the import in progress, when Look Up Online runs inside Import to Library (their ids are their positions in the scan).</summary>
+    public static Func<IReadOnlyList<Track>>? ImportSources;
+
+    /// <summary>The songs a request can name: the library's, or with <c>import: true</c> the ones waiting to be imported.</summary>
+    public static IEnumerable<Track> Pool(LibraryService library, JsonElement args) =>
+        Bool(args, "import") ? ImportSources?.Invoke() ?? [] : library.AllTracks;
+
     private static List<Track> Files(LibraryService library, JsonElement args)
     {
         var ids = args.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToHashSet();
-        return library.AllTracks.Where(t => ids.Contains(t.Id))
+        return Pool(library, args).Where(t => ids.Contains(t.Id))
             .OrderBy(t => Math.Max(1, t.DiscNo)).ThenBy(t => t.TrackNo > 0 ? t.TrackNo : int.MaxValue).ThenBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -163,7 +170,7 @@ public static class LookupMethods
         // Writes what the person left ticked. fields: only the album fields to write (absent = leave alone). Undoable like any tag edit.
         bridge.Add("lookup.apply", async args =>
         {
-            var byId = library.AllTracks.ToDictionary(t => t.Id);
+            var byId = Pool(library, args).ToDictionary(t => t.Id);
             var f = args.GetProperty("fields");
             string? S(string n) => f.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : null;
             int? I(string n) => S(n) is { } t ? (int.TryParse(t, out var x) ? x : 0) : null;
