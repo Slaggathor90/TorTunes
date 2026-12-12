@@ -53,17 +53,20 @@
                 <Button Click="Edit_Click" ToolTipService.ToolTip="Preset settings">
                     <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE713;" FontSize="14" /><TextBlock Text="Settings" /></StackPanel>
                 </Button>
-                <Button x:Name="SyncButton" Style="{StaticResource AccentButtonStyle}" Click="Sync_Click" MinWidth="110">
-                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE895;" FontSize="14" /><TextBlock Text="Sync" /></StackPanel>
-                </Button>
+                <!-- The tooltip sits on the wrapper: a greyed-out button shows none, and this is where it says why. -->
+                <Border x:Name="SyncWrap" Background="Transparent">
+                    <Button x:Name="SyncButton" Style="{StaticResource AccentButtonStyle}" Click="Sync_Click" MinWidth="110">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE895;" FontSize="14" /><TextBlock Text="Sync" /></StackPanel>
+                    </Button>
+                </Border>
             </StackPanel>
         </Grid>
 
-        <!-- Storage -->
-        <Grid Grid.Row="1">
+        <!-- Next sync, then storage -->
+        <StackPanel Grid.Row="1" Spacing="8">
+            <TextBlock x:Name="NextSyncText" Style="{StaticResource BodyStrongTextBlockStyle}" />
             <controls:StorageBar x:Name="Storage" />
-            <TextBlock x:Name="StorageMessage" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-        </Grid>
+        </StackPanel>
 
         <!-- Selection | contents -->
         <Grid Grid.Row="2" ColumnSpacing="16">
@@ -80,7 +83,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Grid>
-                    <TextBlock Text="Sync these" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="Library" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock x:Name="SelectionSummary" HorizontalAlignment="Right" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
                 <TextBox x:Name="TreeFilter" Grid.Row="1" PlaceholderText="Find artist, album or song" TextChanged="TreeFilter_TextChanged" />
@@ -125,15 +128,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <TextBlock Text="On this device" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="On the device" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <ProgressRing x:Name="PlanBusy" Width="14" Height="14" IsActive="False" />
                         <TextBlock x:Name="ContentsSummary" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <ComboBox x:Name="StatusFilter" Grid.Column="1" SelectedIndex="0" MinWidth="170" SelectionChanged="StatusFilter_SelectionChanged">
                         <ComboBoxItem Content="Everything" />
-                        <ComboBoxItem Content="Pending" />
-                        <ComboBoxItem Content="Out of date" />
-                        <ComboBoxItem Content="Will be removed" />
+                        <ComboBoxItem Content="New" />
+                        <ComboBoxItem Content="Edits" />
+                        <ComboBoxItem Content="Removals" />
                         <ComboBoxItem Content="Converted" />
                     </ComboBox>
                 </Grid>

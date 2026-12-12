@@ -77,7 +77,7 @@ struct ContentItem: Decodable, Identifiable, Sendable {
     let trackId: Int?
     var id: String { subtitle + "|" + title + "|" + badge }
 }
-struct ContentsReply: Decodable, Sendable { let connected: Bool; let summary: String; let storage: StorageInfo?; let rows: [ContentItem] }
+struct ContentsReply: Decodable, Sendable { let connected: Bool; let summary: String; let next: String; let nextDetail: String; let storage: StorageInfo?; let rows: [ContentItem] }
 struct SyncProgress: Decodable, Sendable {
     struct Row: Decodable, Identifiable, Sendable { let path: String, activity: String, state: String; let error: String?; var id: String { path } }
     let presetId: String, title: String, status: String, timeLeft: String
@@ -149,7 +149,7 @@ struct DeviceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            if let info, !info.message.isEmpty { Text(info.message).font(.callout).foregroundStyle(.secondary) }
+            if let next = contents?.next, !next.isEmpty { Text(next).font(.headline).help(contents?.nextDetail ?? "") }
             if let s = contents?.storage { StorageBar(info: s).frame(maxWidth: 560) }
             HSplitView {
                 selection.frame(minWidth: 280, idealWidth: 380, maxWidth: 520)
@@ -168,7 +168,7 @@ struct DeviceView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 10) {
                     Text(device.name).font(.system(size: 34, weight: .bold)).tracking(-0.7).lineLimit(1)
-                    Text(device.connected ? "Connected" : device.chosen ? "Not connected" : "Choose where to sync")
+                    Text(device.connected ? "Connected" : device.chosen ? "Not connected" : "No destination")
                         .font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Capsule().fill(device.connected ? Color.green.opacity(0.22) : Color.secondary.opacity(0.18)))
                 }
@@ -188,6 +188,8 @@ struct DeviceView: View {
             }
             .buttonStyle(.plain).foregroundStyle(Color.onAmber).background(Capsule().fill(Color.amberFill.opacity(canSync ? 1 : 0.35)))
             .disabled(!canSync)
+            // Why it is greyed out; nothing when it can be used. (A disabled button still shows its help text on a Mac.)
+            .help(canSync ? "" : (info?.message ?? ""))
         }
     }
 
@@ -197,7 +199,7 @@ struct DeviceView: View {
 
     private var selection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Sync these").font(.headline); Spacer(); Text(tree?.summary ?? "").font(.caption).foregroundStyle(.secondary) }
+            HStack { Text("Library").font(.headline); Spacer(); Text(tree?.summary ?? "").font(.caption).foregroundStyle(.secondary) }
             TextField("Find artist, album or song", text: $filter).textFieldStyle(.roundedBorder)
                 .onChange(of: filter) { _, _ in Task { await loadTree() } }
             List {
@@ -227,20 +229,20 @@ struct DeviceView: View {
     private var contentsList: some View {
         let rows = (contents?.rows ?? []).filter {
             switch statusFilter {
-            case "Pending": $0.status == "Pending"
-            case "Out of date": $0.status == "OutOfDate"
-            case "Will be removed": $0.status == "WillBeRemoved"
+            case "New": $0.status == "Pending"
+            case "Edits": $0.status == "OutOfDate"
+            case "Removals": $0.status == "WillBeRemoved"
             case "Converted": $0.status == "Converted"
             default: true
             }
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("On this device").font(.headline)
+                Text("On the device").font(.headline)
                 Text(contents?.summary ?? "").font(.caption).foregroundStyle(.secondary)
                 if loading { ProgressView().controlSize(.small) }
                 Spacer()
-                Picker("", selection: $statusFilter) { ForEach(["Everything", "Pending", "Out of date", "Will be removed", "Converted"], id: \.self) { Text($0) } }.labelsHidden().fixedSize()
+                Picker("", selection: $statusFilter) { ForEach(["Everything", "New", "Edits", "Removals", "Converted"], id: \.self) { Text($0) } }.labelsHidden().fixedSize()
             }
             if rows.isEmpty {
                 Text((contents?.rows.isEmpty ?? true) ? (info?.selectionEmpty == true ? "Tick artists, albums, songs or playlists on the left to choose what goes on this device." : "Nothing here yet.") : "Nothing matches this filter.")

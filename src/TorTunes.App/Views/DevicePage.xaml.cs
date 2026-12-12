@@ -23,6 +23,8 @@ public sealed partial class DevicePage : Page
     private int _planVersion;
     private SyncSession? _session; // the sync shown in the progress panel (owned by App.Sync)
 
+    private string _nextLine = "", _nextDetail = "";
+
     private bool SyncRunningHere => _session is { IsRunning: true };
 
     public DevicePage()
@@ -92,14 +94,19 @@ public sealed partial class DevicePage : Page
     {
         NameText.Text = _preset.Name;
         var connected = Connected;
-        ConnectedText.Text = connected ? "Connected" : _preset.Destination.IsChosen ? "Not connected" : Destination.ChooseText;
+        ConnectedText.Text = connected ? "Connected" : _preset.Destination.IsChosen ? "Not connected" : "No destination";
         ConnectedBadge.Background = (Brush)Application.Current.Resources[connected ? "SystemFillColorSuccessBackgroundBrush" : "SystemFillColorNeutralBackgroundBrush"];
         var root = VolumeInfo.Resolve(_preset.Destination);
-        var where = root != null ? SyncPlanner.TargetDir(root, _preset) : _preset.Destination.IsChosen ? _preset.Destination.DisplayName : Destination.ChooseText;
+        var where = root != null ? SyncPlanner.TargetDir(root, _preset) : _preset.Destination.IsChosen ? _preset.Destination.DisplayName : "No destination yet";
         var p = _preset.Profile;
         DestText.Text = $"{where}  ·  FLAC, max {p.MaxBitDepth}-bit / {p.MaxSampleRate / 1000.0:0.#} kHz" +
                         (_preset.CoverMode == CoverMode.Resize ? $"  ·  covers ≤ {_preset.CoverMaxPx} px" : "");
-        SyncButton.IsEnabled = connected && App.Sync.SyncingPresetId == null;
+        var busy = App.Sync.SyncingPresetId != null;
+        SyncButton.IsEnabled = connected && !busy;
+        // Only says why when it's greyed out (the tooltip is on the wrapper; a disabled button shows none).
+        ToolTipService.SetToolTip(SyncWrap, SyncSummary.SyncDisabledReason(_preset, connected, busy));
+        NextSyncText.Text = _nextLine;
+        ToolTipService.SetToolTip(NextSyncText, string.IsNullOrEmpty(_nextDetail) ? null : _nextDetail);
     }
 
     // ---------------- selection tree ----------------
@@ -180,12 +187,6 @@ public sealed partial class DevicePage : Page
             {
                 _plan = null;
                 Storage.Visibility = Visibility.Collapsed;
-                StorageMessage.Visibility = Visibility.Visible;
-                StorageMessage.Text = !_preset.Destination.IsChosen
-                    ? "This preset came from your library disk. Press Settings above and choose the card or folder to sync to on this computer."
-                    : _preset.Destination.Kind == DestinationKind.Volume
-                    ? $"Insert \"{_preset.Destination.DisplayName}\" to see its storage and sync."
-                    : $"The folder {_preset.Destination.FolderPath} isn't available.";
                 ShowOfflineContents();
                 return;
             }
@@ -195,18 +196,18 @@ public sealed partial class DevicePage : Page
             _plan = plan;
             if (plan == null) return;
             Storage.Visibility = Visibility.Visible;
-            StorageMessage.Visibility = Visibility.Collapsed;
             Storage.Update(plan);
             var masters = App.Library.AllTracks.GroupBy(t => Core.PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
             _contents = plan.Items.Select(i => ContentRow.From(i, masters)).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
             ApplyContentsFilter();
-            var pending = plan.Items.Count(i => i.Action != PlanAction.Unchanged);
-            ContentsSummary.Text = pending == 0 ? "Up to date" : $"{pending:N0} changes to sync";
+            ContentsSummary.Text = "";
+            _nextLine = SyncSummary.NextLine(plan);
+            _nextDetail = SyncSummary.NextDetail(plan);
         }
         catch (Exception ex)
         {
             App.LogError(ex);
-            ContentsSummary.Text = "Couldn't read the destination: " + ex.Message;
+            _nextLine = "Couldn't read the destination: " + ex.Message; _nextDetail = "";
         }
         finally
         {
@@ -228,7 +229,8 @@ public sealed partial class DevicePage : Page
             return ContentRow.From(item);
         }).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
         ApplyContentsFilter();
-        ContentsSummary.Text = manifest.Count == 0 ? "" : $"{manifest.Count:N0} songs at last sync";
+        ContentsSummary.Text = SyncSummary.OfflineSongsText(manifest);
+        _nextLine = "Connect to see what will change"; _nextDetail = "";
     }
 
     private void StatusFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyContentsFilter();

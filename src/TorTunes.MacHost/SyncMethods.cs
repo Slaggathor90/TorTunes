@@ -111,7 +111,7 @@ public static class SyncMethods
             var p = Find(args);
             var root = VolumeInfo.Resolve(p.Destination);
             var connected = sync.IsConnected(p) || root != null;
-            var where = root != null ? SyncPlanner.TargetDir(root, p) : p.Destination.IsChosen ? p.Destination.DisplayName : Destination.ChooseText;
+            var where = root != null ? SyncPlanner.TargetDir(root, p) : p.Destination.IsChosen ? p.Destination.DisplayName : "No destination yet";
             var pr = p.Profile;
             return Task.FromResult<object?>(new
             {
@@ -122,8 +122,8 @@ public static class SyncMethods
                 coverMode = p.CoverMode == CoverMode.Resize ? "resize" : "keep", coverMaxPx = p.CoverMaxPx, pattern = p.NamingPattern,
                 exportPlaylists = p.ExportPlaylists, writePlayerFiles = p.WritePlayerFiles, selectionEmpty = p.Selection.IsEmpty,
                 syncing = sync.SyncingPresetId == p.Id, busy = sync.SyncingPresetId != null,
-                message = connected ? "" : !p.Destination.IsChosen ? "This preset came from your library disk. Press Settings above and choose the card or folder to sync to on this computer."
-                    : p.Destination.Kind == DestinationKind.Volume ? $"Insert \"{p.Destination.DisplayName}\" to see its storage and sync." : $"The folder {p.Destination.FolderPath} isn't available.",
+                // Why Sync is greyed out: shown only when hovering the button. Empty when it can be used.
+                message = SyncSummary.SyncDisabledReason(p, connected, sync.SyncingPresetId != null && sync.SyncingPresetId != p.Id) ?? "",
                 allowedBitDepths = ConversionProfile.AllowedBitDepths, allowedSampleRates = ConversionProfile.AllowedSampleRates,
             });
         });
@@ -190,18 +190,17 @@ public static class SyncMethods
                     return ContentRow.From(new PlanItem { Action = PlanAction.Unchanged, Track = t, Existing = m, DestPath = m.DestPath, ExistingSize = m.OutSize,
                         Decision = new FileDecision(m.Action == "converted" ? FileAction.Convert : FileAction.Copy, AudioCodec.Flac, m.OutBitDepth, m.OutSampleRate, "", "") });
                 }).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
-                return new { connected = false, summary = manifest.Count == 0 ? "" : $"{manifest.Count:N0} songs at last sync", storage = (object?)null, rows = rows0.Select(Dto).ToList() };
+                return new { connected = false, summary = SyncSummary.OfflineSongsText(manifest), next = "Connect to see what will change", nextDetail = "", storage = (object?)null, rows = rows0.Select(Dto).ToList() };
             }
             DestinationSnapshot? snap;
             lock (state.Snapshots) state.Snapshots.TryGetValue(p.Id, out snap);
             if (snap == null || Bool(args, "fresh")) { snap = await sync.SnapshotAsync(p); lock (state.Snapshots) state.Snapshots[p.Id] = snap; }
             var plan = await sync.PlanAsync(p, snap);
-            if (plan == null) return new { connected = false, summary = "", storage = (object?)null, rows = new List<object>() };
+            if (plan == null) return new { connected = false, summary = "", next = "", nextDetail = "", storage = (object?)null, rows = new List<object>() };
             var rows = plan.Items.Select(i => ContentRow.From(i, masters)).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
-            var pending = plan.Items.Count(i => i.Action != PlanAction.Unchanged);
             return new
             {
-                connected = true, summary = pending == 0 ? "Up to date" : $"{pending:N0} changes to sync",
+                connected = true, summary = "", next = SyncSummary.NextLine(plan), nextDetail = SyncSummary.NextDetail(plan),
                 storage = (object?)new { total = plan.TotalBytes, free = plan.FreeBytes, other = plan.OtherBytes, kept = plan.KeptBytes, toAdd = plan.ToAddBytes, toRemove = plan.ToRemoveBytes, projectedFree = plan.ProjectedFree, fits = plan.Fits },
                 rows = rows.Select(Dto).ToList(),
             };
