@@ -30,7 +30,7 @@ git log --oneline <commit>..HEAD -- src/TorTunes.Core src/TorTunes.Sync src/TorT
 | Side | Last caught up to | Date |
 |---|---|---|
 | Windows (has seen the Mac side up to) | `7da473f` | 2026-12-11 |
-| Mac (has seen the Windows side up to) | `29c2cbc` | 2026-12-11 |
+| Mac (has seen the Windows side up to) | `6eee1dc` | 2026-12-12 |
 
 ## Open items
 
@@ -187,3 +187,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-12 Mac: checked the feature list against the code and ticked what was already built (all pages, playlists incl. reorder, remove library folder, hearts on albums/artists, Edit Artist Tags, Customize sidebar). Output-device picker is skipped by Tor's decision (the Mac follows the system sound menu). Still open on the Mac: Look Up Online inside Edit Album Tags and per-song tags in the Import sheet.
 - 2026-12-12 Mac: Edit Album Tags has a Look Up Online button for the album shown; the found tags are collected (nothing written) and saved with the other edits in the one undoable batch. Difference from Windows: the form does not show the found values (only a dot on the album and a count); fields typed in the form win over found tags. Import sheet got it too the same day (below).
 - 2026-12-12 Mac: Import to Library > Tags step has Look Up Online per album. The found tags (titles, numbers, album fields, cover, MusicBrainz ids) go into the copies only; the Tags step shows the new titles/numbers and fills the album fields; fields typed there win. Not on the Mac: Windows' per-song tag table in that step. No Windows change needed.
+- 2026-12-12 Mac, START HERE checklist: steps 1, 2 and 4 done, step 3 only partly. (1) The Mac Swift from Windows compiled as it was; MacHost builds; all test projects pass (Shared 77, MacHost 12, Playback 18, Core 226, Sync 205). One Sync test (`Summary_says_what_gets_converted`) failed on a Norwegian Mac because of "44,1": it now runs in `TestCulture.Invariant` (the rule above). (2) `check-devices.sh`, `check-host.sh` pass; `check-sync.sh` had to read the new `next` line instead of `summary` (fixed). (4) New `mac/check-rules.sh`: a preset with "any lossless -> convert" to AAC, MP3 and ALAC on throwaway folders gives `.m4a` / `.mp3` / `.m4a` with the right codec, tags and cover, and a second sync says "Up to date"; the Mac ffmpeg has `aac`, `alac`, `libmp3lame`. (3) The device page and the rules list were only looked at in the snapshot pictures (header, Next sync line, labels, filter, underlined rule settings, dimmed limit all as described); the by-hand clicking (panels opening, add/move/remove rule, Save and reopen) is still for Tor, see `mac/TESTS-NEEDED.md`. Item left open for that reason.
