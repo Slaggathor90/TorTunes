@@ -18,12 +18,12 @@ public static class SyncMethods
     /// <summary>The menus of the rule editor: what each part of a rule can be, with the words to show.</summary>
     private static readonly object RuleChoices = new
     {
-        sources = new[] { RuleSource.FlacOrAlac, RuleSource.Flac, RuleSource.Alac, RuleSource.WavOrAiff, RuleSource.Wav, RuleSource.Aiff, RuleSource.AnyLossless, RuleSource.Lossy }
-            .Select(s => new { value = s.ToString(), text = ConversionRule.SourceText(s) }).ToList(),
+        lossless = ConversionRule.LosslessFormats.Select(c => new { value = c.ToString(), text = ConversionRule.FormatName(c) }).ToList(),
+        lossy = ConversionRule.LossyFormats.Select(c => new { value = c.ToString(), text = ConversionRule.FormatName(c) }).ToList(),
         whens = new[] { RuleWhen.UpTo, RuleWhen.Above, RuleWhen.Any }.Select(w => new { value = w.ToString(), text = ConversionRule.WhenText(w) }).ToList(),
-        formats = new[] { OutputFormat.Flac, OutputFormat.Alac, OutputFormat.Mp3, OutputFormat.Aac }
-            .Select(f => new { value = f.ToString(), text = f.Label() }).ToList(),
-        qualities = ConversionRule.QualityChoices.Select(q => new { bits = q.Bits, rate = q.Rate, text = ConversionRule.QualityText(q.Bits, q.Rate) }).ToList(),
+        outFormats = new[] { OutputFormat.Flac, OutputFormat.Alac, OutputFormat.Mp3, OutputFormat.Aac }.Select(f => new { value = f.ToString(), text = f.Label() }).ToList(),
+        bitDepths = ConversionRule.BitDepthChoices.ToList(),
+        sampleRates = ConversionRule.SampleRateChoices.ToList(),
         bitrates = ConversionRule.BitrateChoices.ToList(),
         covers = ConversionRule.CoverChoices.Select(c => new { value = c, text = ConversionRule.CoverText(c) }).ToList(),
     };
@@ -83,6 +83,14 @@ public static class SyncMethods
         state = n.State.ToString(), size = n.Size > 0 ? Format.Bytes(n.Size) : "",
     };
 
+    /// <summary>With every rule removed, everything is copied as it is.</summary>
+    private static ConversionRule LossyCopyRule()
+    {
+        var r = new ConversionRule { When = RuleWhen.Any, Action = RuleAction.Copy };
+        r.SetFormats(ConversionRule.LossyFormats);
+        return r;
+    }
+
     public static void Register(Bridge bridge, SyncService sync, LibraryService library, HostDispatcher ui, AppSettings settings, MacNotices notices)
     {
         var state = new SyncMethodsState();
@@ -138,7 +146,7 @@ public static class SyncMethods
                 // Why Sync is greyed out: shown only when hovering the button. Empty when it can be used.
                 message = SyncSummary.SyncDisabledReason(p, connected, sync.SyncingPresetId != null && sync.SyncingPresetId != p.Id) ?? "",
                 allowedBitDepths = ConversionProfile.AllowedBitDepths, allowedSampleRates = ConversionProfile.AllowedSampleRates,
-                rules = pr.EffectiveRules(), ruleChoices = RuleChoices,
+                rules = pr.EffectiveRules().Select(r => { var c = r.Clone(); c.SetFormats(c.FormatList()); return c; }).ToList(), ruleChoices = RuleChoices,
             });
         });
 
@@ -161,7 +169,7 @@ public static class SyncMethods
             {
                 // The rules decide from now on. With none left, everything is copied as it is.
                 var parsed = JsonSerializer.Deserialize<List<ConversionRule>>(rl.GetRawText(), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
-                p.Profile.Rules = parsed.Count > 0 ? parsed : [new ConversionRule { Source = RuleSource.Lossy, When = RuleWhen.Any, Action = RuleAction.Copy }];
+                p.Profile.Rules = parsed.Count > 0 ? parsed : [LossyCopyRule()];
             }
             if (args.TryGetProperty("coverMode", out var cm)) p.CoverMode = cm.GetString() == "resize" ? CoverMode.Resize : CoverMode.KeepAsIs;
             if (args.TryGetProperty("coverMaxPx", out var cp)) p.CoverMaxPx = Math.Clamp(cp.GetInt32(), 100, 3000);

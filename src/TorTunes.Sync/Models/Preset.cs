@@ -109,21 +109,19 @@ public sealed class ConversionProfile
     private List<ConversionRule> FromLimits()
     {
         var rules = new List<ConversionRule>();
-        void CopyRule(RuleSource s) => rules.Add(new ConversionRule
+        var keep = ConversionRule.LosslessFormats.Where(PassThrough.Contains).ToList();
+        if (keep.Count > 0)
         {
-            Source = s, When = RuleWhen.UpTo, MaxBitDepth = MaxBitDepth, MaxSampleRate = MaxSampleRate, Action = RuleAction.Copy,
-        });
-        bool Has(AudioCodec c) => PassThrough.Contains(c);
-        if (Has(AudioCodec.Flac) && Has(AudioCodec.Alac)) CopyRule(RuleSource.FlacOrAlac);
-        else { if (Has(AudioCodec.Flac)) CopyRule(RuleSource.Flac); if (Has(AudioCodec.Alac)) CopyRule(RuleSource.Alac); }
-        if (Has(AudioCodec.Wav) && Has(AudioCodec.Aiff)) CopyRule(RuleSource.WavOrAiff);
-        else { if (Has(AudioCodec.Wav)) CopyRule(RuleSource.Wav); if (Has(AudioCodec.Aiff)) CopyRule(RuleSource.Aiff); }
-        rules.Add(new ConversionRule
-        {
-            Source = RuleSource.AnyLossless, When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Flac,
-            OutBitDepth = MaxBitDepth, OutSampleRate = MaxSampleRate,
-        });
-        rules.Add(new ConversionRule { Source = RuleSource.Lossy, When = RuleWhen.Any, Action = RuleAction.Copy });
+            var copy = new ConversionRule { When = RuleWhen.UpTo, MaxBitDepth = MaxBitDepth, MaxSampleRate = MaxSampleRate, Action = RuleAction.Copy };
+            copy.SetFormats(keep);
+            rules.Add(copy);
+        }
+        var convert = new ConversionRule { When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Flac, OutBitDepth = MaxBitDepth, OutSampleRate = MaxSampleRate };
+        convert.SetFormats(ConversionRule.LosslessFormats);
+        rules.Add(convert);
+        var lossy = new ConversionRule { When = RuleWhen.Any, Action = RuleAction.Copy };
+        lossy.SetFormats(ConversionRule.LossyFormats);
+        rules.Add(lossy);
         return rules;
     }
 

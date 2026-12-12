@@ -159,3 +159,69 @@ public class RuleDecisionTests
         Assert.Equal("FLAC or ALAC up to 16-bit / 44.1 kHz → copy as it is", Copy(RuleSource.FlacOrAlac, RuleWhen.UpTo).Describe());
     }
 }
+
+public class RuleFormatSetTests
+{
+    private static Track T(AudioCodec codec, int bits, int rate, int kbps = 0) =>
+        new() { Path = "/m/a." + codec.ToString().ToLowerInvariant(), Codec = codec, BitDepth = bits, SampleRate = rate, Bitrate = kbps };
+
+    private static ConversionRule Rule(RuleWhen when, params AudioCodec[] formats)
+    {
+        var r = new ConversionRule { When = when, MaxBitDepth = 16, MaxSampleRate = 44100, MaxBitrate = 256, Action = RuleAction.Copy };
+        r.SetFormats(formats);
+        return r;
+    }
+
+    [Fact]
+    public void A_rule_applies_to_the_formats_that_are_switched_on()
+    {
+        var r = Rule(RuleWhen.Any, AudioCodec.Flac, AudioCodec.Wav);
+        Assert.True(r.Matches(T(AudioCodec.Flac, 16, 44100)));
+        Assert.True(r.Matches(T(AudioCodec.Wav, 24, 96000)));
+        Assert.False(r.Matches(T(AudioCodec.Alac, 16, 44100)));
+        Assert.False(r.Matches(T(AudioCodec.Mp3, 0, 44100, 320)));
+        Assert.False(Rule(RuleWhen.Any).Matches(T(AudioCodec.Flac, 16, 44100))); // nothing switched on: applies to nothing
+    }
+
+    [Fact]
+    public void Limits_follow_the_kind_of_song()
+    {
+        Assert.True(Rule(RuleWhen.UpTo, AudioCodec.Flac).Matches(T(AudioCodec.Flac, 16, 44100)));
+        Assert.False(Rule(RuleWhen.UpTo, AudioCodec.Flac).Matches(T(AudioCodec.Flac, 24, 44100)));
+        Assert.True(Rule(RuleWhen.Above, AudioCodec.Mp3, AudioCodec.Aac).Matches(T(AudioCodec.Mp3, 0, 44100, 320)));
+        Assert.False(Rule(RuleWhen.Above, AudioCodec.Mp3, AudioCodec.Aac).Matches(T(AudioCodec.Aac, 0, 44100, 192)));
+    }
+
+    [Fact]
+    public void Formats_read_as_words()
+    {
+        Assert.Equal("FLAC", ConversionRule.FormatsText([AudioCodec.Flac]));
+        Assert.Equal("FLAC or ALAC", ConversionRule.FormatsText([AudioCodec.Alac, AudioCodec.Flac]));
+        Assert.Equal("FLAC, ALAC or WAV", ConversionRule.FormatsText([AudioCodec.Wav, AudioCodec.Flac, AudioCodec.Alac]));
+        Assert.Equal("Any lossless", ConversionRule.FormatsText(ConversionRule.LosslessFormats));
+        Assert.Equal("Any lossy", ConversionRule.FormatsText(ConversionRule.LossyFormats));
+        Assert.Equal("MP3, Ogg or Opus", ConversionRule.FormatsText([AudioCodec.Mp3, AudioCodec.Vorbis, AudioCodec.Opus]));
+        Assert.Equal("no format", ConversionRule.FormatsText([]));
+    }
+
+    [Fact]
+    public void Rules_saved_by_the_first_version_still_work_and_are_rewritten_as_formats_when_edited()
+    {
+        var json = "{\"Source\":\"FlacOrAlac\",\"When\":\"UpTo\",\"Action\":\"Copy\"}";
+        var r = System.Text.Json.JsonSerializer.Deserialize<ConversionRule>(json, SyncStore.Json)!;
+        Assert.Equal([AudioCodec.Flac, AudioCodec.Alac], r.FormatList());
+        Assert.Equal("FLAC or ALAC", r.FormatsText());
+        r.SetFormats([AudioCodec.Wav]);
+        Assert.Null(r.Source);
+        Assert.Equal([AudioCodec.Wav], r.FormatList());
+        Assert.DoesNotContain("Source", System.Text.Json.JsonSerializer.Serialize(r, SyncStore.Json));
+    }
+
+    [Fact]
+    public void Formats_survive_saving()
+    {
+        var r = Rule(RuleWhen.UpTo, AudioCodec.Flac, AudioCodec.Alac);
+        var back = System.Text.Json.JsonSerializer.Deserialize<ConversionRule>(System.Text.Json.JsonSerializer.Serialize(r, SyncStore.Json), SyncStore.Json)!;
+        Assert.Equal([AudioCodec.Flac, AudioCodec.Alac], back.FormatList());
+    }
+}

@@ -71,30 +71,44 @@ struct DeviceInfo: Decodable, Sendable {
 /// One conversion rule, as the helper sends and receives it (ConversionRule in the engine).
 struct RuleDto: Codable, Identifiable, Sendable, Equatable {
     var id = UUID()
-    var source: String, when: String
+    var formats: [String], when: String
     var maxBitDepth: Int, maxSampleRate: Int, maxBitrate: Int
     var action: String, format: String
     var outBitDepth: Int, outSampleRate: Int, outBitrate: Int, coverMaxPx: Int
-    enum CodingKeys: String, CodingKey { case source, when, maxBitDepth, maxSampleRate, maxBitrate, action, format, outBitDepth, outSampleRate, outBitrate, coverMaxPx }
+    enum CodingKeys: String, CodingKey { case formats, when, maxBitDepth, maxSampleRate, maxBitrate, action, format, outBitDepth, outSampleRate, outBitrate, coverMaxPx }
+
+    static let losslessNames = ["Flac", "Alac", "Wav", "Aiff"]
+    static let lossyNames = ["Mp3", "Aac", "Vorbis", "Opus"]
 
     /// A new rule at the top of the list: any lossless song becomes AAC 256 kbps.
     static var fresh: RuleDto {
-        RuleDto(source: "AnyLossless", when: "Any", maxBitDepth: 16, maxSampleRate: 44100, maxBitrate: 256, action: "Convert", format: "Aac",
+        RuleDto(formats: losslessNames, when: "Any", maxBitDepth: 16, maxSampleRate: 44100, maxBitrate: 256, action: "Convert", format: "Aac",
                 outBitDepth: 16, outSampleRate: 44100, outBitrate: 256, coverMaxPx: -1)
     }
-    var sourceIsLossy: Bool { source == "Lossy" }
+    /// The rule is about lossy songs, so its limit is a bit rate.
+    var sourceIsLossy: Bool { !formats.isEmpty && formats.allSatisfy { Self.lossyNames.contains($0) } }
     var outIsLossy: Bool { format == "Mp3" || format == "Aac" }
     var dict: [String: any Sendable] {
-        ["source": source, "when": when, "maxBitDepth": maxBitDepth, "maxSampleRate": maxSampleRate, "maxBitrate": maxBitrate, "action": action, "format": format,
+        ["formats": formats, "when": when, "maxBitDepth": maxBitDepth, "maxSampleRate": maxSampleRate, "maxBitrate": maxBitrate, "action": action, "format": format,
          "outBitDepth": outBitDepth, "outSampleRate": outSampleRate, "outBitrate": outBitrate, "coverMaxPx": coverMaxPx]
+    }
+
+    // Words (the same as ConversionRule.FormatsText / QualityText in the engine).
+    static func name(_ c: String) -> String { c == "Vorbis" ? "Ogg" : c == "Opus" ? "Opus" : c.uppercased() }
+    var formatsText: String {
+        let set = Set(formats)
+        if set.isEmpty { return "no format" }
+        if set == Set(Self.losslessNames) { return "Any lossless" }
+        if set == Set(Self.lossyNames) { return "Any lossy" }
+        let names = (Self.losslessNames + Self.lossyNames).filter(set.contains).map(Self.name)
+        return names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " or " + names[names.count - 1]
     }
 }
 struct RuleChoice: Decodable, Sendable { let value: String, text: String }
-struct RuleQuality: Decodable, Sendable { let bits: Int, rate: Int, text: String }
 struct RuleCover: Decodable, Sendable { let value: Int, text: String }
 struct RuleChoices: Decodable, Sendable {
-    let sources: [RuleChoice], whens: [RuleChoice], formats: [RuleChoice]
-    let qualities: [RuleQuality], bitrates: [Int], covers: [RuleCover]
+    let lossless: [RuleChoice], lossy: [RuleChoice], whens: [RuleChoice], outFormats: [RuleChoice]
+    let bitDepths: [Int], sampleRates: [Int], bitrates: [Int], covers: [RuleCover]
 }
 struct TreeRow: Decodable, Identifiable, Sendable {
     let index: Int, kind: String, key: String, name: String, detail: String, depth: Int
@@ -535,7 +549,33 @@ struct PresetSettingsSheet: View {
 
 // MARK: conversion rules (Windows: RulesEditor)
 
-/// The preset's conversion rules: each part of a rule is a menu. Read top to bottom; the first rule that fits a song is used.
+/// A setting in a rule: plain underlined text that opens a panel of buttons you switch on and off.
+struct ParamLink<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: () -> Content
+    @State private var open = false
+    var body: some View {
+        Button { open = true } label: { Text(label).underline() }
+            .buttonStyle(.plain)
+            .popover(isPresented: $open, arrowEdge: .bottom) { VStack(alignment: .leading, spacing: 10) { content() }.padding(14) }
+    }
+}
+
+/// A button that is on or off.
+struct ChipToggle: View {
+    let label: String
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(label).padding(.horizontal, 10).padding(.vertical, 5).frame(minWidth: 54)
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.amberFill : Color.secondary.opacity(0.2)))
+                .foregroundStyle(on ? Color.onAmber : Color.primary)
+        }.buttonStyle(.plain)
+    }
+}
+
+/// The preset's conversion rules. Input on the left, output on the right, arrows in one column. Read top to bottom; the first rule that fits a song is used.
 struct RulesSection: View {
     @Binding var rules: [RuleDto]
     let choices: RuleChoices
@@ -543,82 +583,119 @@ struct RulesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach($rules) { $r in
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            pick(text(choices.sources, r.source)) { ForEach(choices.sources, id: \.value) { c in item(c.text, r.source == c.value) { r.source = c.value } } }
-                            pick(text(choices.whens, r.when)) { ForEach(choices.whens, id: \.value) { c in item(c.text, r.when == c.value) { r.when = c.value } } }
-                            if r.when != "Any" { limitMenu($r) }
-                            Text("→").foregroundStyle(.secondary).padding(.horizontal, 4)
-                            pick(r.action == "Copy" ? "Copy as it is" : "Convert to") {
-                                item("Copy as it is", r.action == "Copy") { r.action = "Copy" }
-                                item("Convert to", r.action == "Convert") { r.action = "Convert" }
-                            }
-                            if r.action == "Convert" {
-                                pick(text(choices.formats, r.format)) { ForEach(choices.formats, id: \.value) { c in item(c.text, r.format == c.value) { r.format = c.value } } }
-                                outQualityMenu($r)
-                            }
-                        }
-                        if r.action == "Convert" && r.outIsLossy {
-                            HStack(spacing: 6) {
-                                Text("Only for \(text(choices.formats, r.format)):").font(.caption).foregroundStyle(.secondary)
-                                pick("Cover art: " + (choices.covers.first { $0.value == r.coverMaxPx }?.text ?? "like the preset")) {
-                                    ForEach(choices.covers, id: \.value) { c in item(c.text, r.coverMaxPx == c.value) { r.coverMaxPx = c.value } }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    Button { move(r.id, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.borderless).help("Move this rule up")
-                    Button { move(r.id, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.borderless).help("Move this rule down")
-                    Button { rules.removeAll { $0.id == r.id } } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Remove this rule")
+                HStack(alignment: .top, spacing: 0) {
+                    input($r).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("→").foregroundStyle(.secondary).frame(width: 64)
+                    output($r).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 2) {
+                        Button { move(r.id, -1) } label: { Image(systemName: "chevron.up") }.help("Move this rule up")
+                        Button { move(r.id, 1) } label: { Image(systemName: "chevron.down") }.help("Move this rule down")
+                        Button { rules.removeAll { $0.id == r.id } } label: { Image(systemName: "xmark") }.help("Remove this rule")
+                    }.buttonStyle(.borderless)
                 }
-                .padding(10)
+                .padding(.vertical, 8).padding(.leading, 14).padding(.trailing, 6)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
             }
-            Button { rules.insert(.fresh, at: 0) } label: { Label("Add a rule", systemImage: "plus") }
+            Button { rules.insert(.fresh, at: 0) } label: { Text("+ Add a rule").underline() }.buttonStyle(.plain)
                 .help("Adds a rule at the top. The first rule that fits a song is the one used.")
         }
     }
 
-    private func limitMenu(_ r: Binding<RuleDto>) -> some View {
-        Group {
-            if r.wrappedValue.sourceIsLossy {
-                pick("\(r.wrappedValue.maxBitrate) kbps") {
-                    ForEach(choices.bitrates, id: \.self) { k in item("\(k) kbps", r.wrappedValue.maxBitrate == k) { r.wrappedValue.maxBitrate = k } }
+    // MARK: input: which songs
+
+    private func input(_ r: Binding<RuleDto>) -> some View {
+        HStack(spacing: 10) {
+            ParamLink(label: r.wrappedValue.formatsText) {
+                group("Lossless", choices.lossless, r)
+                group("Lossy", choices.lossy, r)
+                Text("Switch formats on and off. This rule applies to the ones that are on.").font(.caption).foregroundStyle(.secondary).frame(maxWidth: 320, alignment: .leading)
+            }
+            ParamLink(label: text(choices.whens, r.wrappedValue.when)) {
+                Text("Songs that are").font(.caption).foregroundStyle(.secondary)
+                HStack { ForEach(choices.whens, id: \.value) { c in ChipToggle(label: c.text, on: r.wrappedValue.when == c.value) { r.wrappedValue.when = c.value } } }
+            }
+            if r.wrappedValue.when != "Any" {
+                if r.wrappedValue.sourceIsLossy {
+                    ParamLink(label: "\(r.wrappedValue.maxBitrate) kbps") { bitrates("Up to / above this bit rate", r.maxBitrate) }
+                } else {
+                    ParamLink(label: quality(r.wrappedValue.maxBitDepth, r.wrappedValue.maxSampleRate)) { qualityPanel(r.maxBitDepth, r.maxSampleRate) }
                 }
-            } else {
-                pick(quality(r.wrappedValue.maxBitDepth, r.wrappedValue.maxSampleRate)) {
-                    ForEach(choices.qualities, id: \.text) { q in
-                        item(q.text, r.wrappedValue.maxBitDepth == q.bits && r.wrappedValue.maxSampleRate == q.rate) { r.wrappedValue.maxBitDepth = q.bits; r.wrappedValue.maxSampleRate = q.rate }
+            }
+        }
+    }
+
+    private func group(_ title: String, _ list: [RuleChoice], _ r: Binding<RuleDto>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                ForEach(list, id: \.value) { c in
+                    ChipToggle(label: c.text, on: r.wrappedValue.formats.contains(c.value)) {
+                        var set = r.wrappedValue.formats
+                        if let i = set.firstIndex(of: c.value) { set.remove(at: i) } else {
+                            set.append(c.value)
+                            // A rule is about lossless songs or lossy songs, not both: switch the other group off.
+                            let other = RuleDto.losslessNames.contains(c.value) ? RuleDto.lossyNames : RuleDto.losslessNames
+                            set.removeAll { other.contains($0) }
+                        }
+                        r.wrappedValue.formats = set
                     }
                 }
             }
         }
     }
 
-    private func outQualityMenu(_ r: Binding<RuleDto>) -> some View {
-        Group {
-            if r.wrappedValue.outIsLossy {
-                pick("\(r.wrappedValue.outBitrate) kbps") {
-                    ForEach(choices.bitrates, id: \.self) { k in item("\(k) kbps", r.wrappedValue.outBitrate == k) { r.wrappedValue.outBitrate = k } }
+    // MARK: output: what happens to them
+
+    private func output(_ r: Binding<RuleDto>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                ParamLink(label: r.wrappedValue.action == "Copy" ? "Copy as it is" : "Convert to") {
+                    HStack {
+                        ChipToggle(label: "Copy as it is", on: r.wrappedValue.action == "Copy") { r.wrappedValue.action = "Copy" }
+                        ChipToggle(label: "Convert to", on: r.wrappedValue.action == "Convert") { r.wrappedValue.action = "Convert" }
+                    }
                 }
-            } else {
-                pick(quality(r.wrappedValue.outBitDepth, r.wrappedValue.outSampleRate)) {
-                    ForEach(choices.qualities, id: \.text) { q in
-                        item(q.text, r.wrappedValue.outBitDepth == q.bits && r.wrappedValue.outSampleRate == q.rate) { r.wrappedValue.outBitDepth = q.bits; r.wrappedValue.outSampleRate = q.rate }
+                if r.wrappedValue.action == "Convert" {
+                    ParamLink(label: text(choices.outFormats, r.wrappedValue.format)) {
+                        Text("Convert to").font(.caption).foregroundStyle(.secondary)
+                        HStack { ForEach(choices.outFormats, id: \.value) { c in ChipToggle(label: c.text, on: r.wrappedValue.format == c.value) { r.wrappedValue.format = c.value } } }
+                        Text("FLAC and ALAC are lossless. MP3 and AAC are smaller, but lossy.").font(.caption).foregroundStyle(.secondary).frame(maxWidth: 320, alignment: .leading)
+                    }
+                    if r.wrappedValue.outIsLossy {
+                        ParamLink(label: "\(r.wrappedValue.outBitrate) kbps") { bitrates("Bit rate", r.outBitrate) }
+                    } else {
+                        ParamLink(label: quality(r.wrappedValue.outBitDepth, r.wrappedValue.outSampleRate)) { qualityPanel(r.outBitDepth, r.outSampleRate) }
+                    }
+                }
+            }
+            if r.wrappedValue.action == "Convert" && r.wrappedValue.outIsLossy {
+                HStack(spacing: 8) {
+                    Text("Only for \(text(choices.outFormats, r.wrappedValue.format)):").font(.caption).foregroundStyle(.secondary)
+                    ParamLink(label: "Cover art: " + (choices.covers.first { $0.value == r.wrappedValue.coverMaxPx }?.text ?? "like the preset")) {
+                        Text("Cover art in these copies").font(.caption).foregroundStyle(.secondary)
+                        HStack { ForEach(choices.covers, id: \.value) { c in ChipToggle(label: c.text, on: r.wrappedValue.coverMaxPx == c.value) { r.wrappedValue.coverMaxPx = c.value } } }
                     }
                 }
             }
         }
     }
 
-    private func pick<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        Menu { content() } label: { Text(label) }.menuStyle(.button).fixedSize()
+    // MARK: panels
+
+    private func bitrates(_ title: String, _ value: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack { ForEach(choices.bitrates, id: \.self) { k in ChipToggle(label: "\(k) kbps", on: value.wrappedValue == k) { value.wrappedValue = k } } }
+        }
     }
 
-    private func item(_ title: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { if selected { Label(title, systemImage: "checkmark") } else { Text(title) } }
+    private func qualityPanel(_ bits: Binding<Int>, _ rate: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Bit depth").font(.caption).foregroundStyle(.secondary)
+            HStack { ForEach(choices.bitDepths, id: \.self) { b in ChipToggle(label: "\(b)-bit", on: bits.wrappedValue == b) { bits.wrappedValue = b } } }
+            Text("Sample rate").font(.caption).foregroundStyle(.secondary)
+            HStack { ForEach(choices.sampleRates, id: \.self) { s in ChipToggle(label: String(format: "%g kHz", Double(s) / 1000), on: rate.wrappedValue == s) { rate.wrappedValue = s } } }
+        }
     }
 
     private func text(_ list: [RuleChoice], _ value: String) -> String { list.first { $0.value == value }?.text ?? value }
