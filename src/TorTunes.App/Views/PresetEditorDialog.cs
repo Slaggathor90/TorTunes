@@ -14,9 +14,9 @@ public sealed partial class PresetEditorDialog : ContentDialog
     private readonly TextBlock _destText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _destHint = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
     private readonly TextBox _subfolder = new() { Header = "Folder on the device", PlaceholderText = "Music" };
-    private readonly ComboBox _bits = new() { Header = "Max bit depth", MinWidth = 140 };
-    private readonly ComboBox _rate = new() { Header = "Max sample rate", MinWidth = 160 };
-    private readonly Dictionary<AudioCodec, CheckBox> _pass = [];
+    private readonly TorTunes.App.Controls.RulesEditor _rules;
+    private readonly StackPanel _panel = new() { Spacing = 14 };
+    private readonly ScrollViewer _scroll = new();
     private readonly ComboBox _cover = new() { Header = "Cover art in copies", MinWidth = 200 };
     private readonly NumberBox _coverPx = new() { Header = "Max size (px)", Minimum = 100, Maximum = 3000, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 140 };
     private readonly TextBox _pattern = new() { Header = "File naming" };
@@ -33,15 +33,14 @@ public sealed partial class PresetEditorDialog : ContentDialog
         CloseButtonText = "Cancel";
         DefaultButton = ContentDialogButton.Primary;
         TorTunes.App.Services.ClickAway.Attach(this);
-        Resources["ContentDialogMaxWidth"] = 760.0;
+        // The dialog grows and shrinks with the window (see FitToWindow); these are only the ceilings.
+        Resources["ContentDialogMaxWidth"] = 1200.0;
+        Resources["ContentDialogMaxHeight"] = 1600.0;
         _destination = p.Destination;
+        _rules = new TorTunes.App.Controls.RulesEditor(p.Profile.EffectiveRules());
 
         _name.Text = p.Name;
         _subfolder.Text = p.TargetSubfolder;
-        foreach (var b in ConversionProfile.AllowedBitDepths) _bits.Items.Add(new ComboBoxItem { Content = $"{b}-bit", Tag = b });
-        foreach (var r in ConversionProfile.AllowedSampleRates) _rate.Items.Add(new ComboBoxItem { Content = $"{r / 1000.0:0.#} kHz", Tag = r });
-        _bits.SelectedIndex = Array.IndexOf(ConversionProfile.AllowedBitDepths, p.Profile.MaxBitDepth) is var bi and >= 0 ? bi : 1;
-        _rate.SelectedIndex = Array.IndexOf(ConversionProfile.AllowedSampleRates, p.Profile.MaxSampleRate) is var ri and >= 0 ? ri : 3;
         _cover.Items.Add(new ComboBoxItem { Content = "Keep as-is" });
         _cover.Items.Add(new ComboBoxItem { Content = "Resize" });
         _cover.SelectedIndex = p.CoverMode == CoverMode.Resize ? 1 : 0;
@@ -52,7 +51,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
         _playlists.IsChecked = p.ExportPlaylists;
         _playerFiles.IsChecked = p.WritePlayerFiles;
 
-        var panel = new StackPanel { Spacing = 14, Width = 640 };
+        var panel = _panel;
         panel.Children.Add(_name);
 
         // Destination
@@ -72,28 +71,12 @@ public sealed partial class PresetEditorDialog : ContentDialog
         panel.Children.Add(_subfolder);
         UpdateDestText();
 
-        // Conversion
-        panel.Children.Add(new TextBlock { Text = "Conversion (to FLAC, only when the source is higher quality)", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-        var limits = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        limits.Children.Add(_bits);
-        limits.Children.Add(_rate);
-        panel.Children.Add(limits);
-        var passRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        foreach (var c in new[] { AudioCodec.Flac, AudioCodec.Alac, AudioCodec.Wav, AudioCodec.Aiff })
-        {
-            var cb = new CheckBox { Content = c.ToString().ToUpperInvariant(), IsChecked = p.Profile.PassThrough.Contains(c), MinWidth = 90 };
-            _pass[c] = cb;
-            passRow.Children.Add(cb);
-        }
-        var passPanel = new StackPanel { Spacing = 2 };
-        passPanel.Children.Add(new TextBlock { Text = "Copy these lossless formats untouched when within the limits:", FontSize = 13 });
-        passPanel.Children.Add(passRow);
-        passPanel.Children.Add(new TextBlock
-        {
-            Text = "MP3, AAC, Ogg and Opus are always copied as they are, never re-encoded. Nothing is ever upsampled.",
-            FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap,
-        });
-        panel.Children.Add(passPanel);
+        // What happens to each song: the preset's conversion rules.
+        var rulesPanel = new StackPanel { Spacing = 6 };
+        rulesPanel.Children.Add(new TextBlock { Text = "Player", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        rulesPanel.Children.Add(new TextBlock { Text = "What happens to each song on its way to the player.", FontSize = 12, Opacity = 0.75 });
+        rulesPanel.Children.Add(_rules);
+        panel.Children.Add(rulesPanel);
 
         var coverRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         coverRow.Children.Add(_cover);
@@ -127,12 +110,27 @@ public sealed partial class PresetEditorDialog : ContentDialog
             panel.Children.Add(delete);
         }
 
-        Content = new ScrollViewer { Content = panel, MaxHeight = 620 };
+        _scroll.Content = panel;
+        Content = _scroll;
+        FitToWindow();
+        Opened += (_, _) => { if (XamlRoot != null) XamlRoot.Changed += XamlRoot_Changed; FitToWindow(); };
+        Closed += (_, _) => { if (XamlRoot != null) XamlRoot.Changed -= XamlRoot_Changed; };
         PrimaryButtonClick += (_, args) =>
         {
             if (string.IsNullOrWhiteSpace(_name.Text)) { args.Cancel = true; _name.Focus(FocusState.Programmatic); return; }
             if (_destination.Kind == DestinationKind.Folder && string.IsNullOrWhiteSpace(_destination.FolderPath)) { args.Cancel = true; _destHint.Text = "Choose where to sync to."; }
         };
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => FitToWindow();
+
+    /// <summary>The dialog follows the window: about 70% of its width and most of its height, so a big window gets a big dialog.</summary>
+    private void FitToWindow()
+    {
+        var size = XamlRoot?.Size ?? new Windows.Foundation.Size(1200, 800);
+        double width = Math.Min(Math.Clamp(size.Width * 0.7, 820, 1100), Math.Max(480, size.Width - 120));
+        _panel.Width = width;
+        _scroll.MaxHeight = Math.Max(280, size.Height - 230); // leaves room for the title and the buttons
     }
 
     private void UpdateDestText()
@@ -168,12 +166,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
         p.Name = _name.Text.Trim();
         p.Destination = _destination;
         p.TargetSubfolder = _subfolder.Text.Trim().Trim('\\', '/');
-        p.Profile.MaxBitDepth = (int)((ComboBoxItem)_bits.SelectedItem).Tag;
-        p.Profile.MaxSampleRate = (int)((ComboBoxItem)_rate.SelectedItem).Tag;
-        var pass = _pass.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
-        // Lossy pass-through entries don't matter (lossy is always copied) but keep them for clarity.
-        pass.AddRange(new[] { AudioCodec.Mp3, AudioCodec.Aac });
-        p.Profile.PassThrough = pass.Distinct().ToList();
+        p.Profile.Rules = _rules.Rules; // from now on the rules decide (the old limits stay in the file, unused)
         p.CoverMode = _cover.SelectedIndex == 1 ? CoverMode.Resize : CoverMode.KeepAsIs;
         p.CoverMaxPx = double.IsNaN(_coverPx.Value) ? 500 : (int)_coverPx.Value;
         p.NamingPattern = string.IsNullOrWhiteSpace(_pattern.Text) ? PathNaming.DefaultPattern : _pattern.Text.Trim();

@@ -64,6 +64,37 @@ struct DeviceInfo: Decodable, Sendable {
     let syncing: Bool, busy: Bool
     let message: String
     let allowedBitDepths: [Int], allowedSampleRates: [Int]
+    let rules: [RuleDto]
+    let ruleChoices: RuleChoices
+}
+
+/// One conversion rule, as the helper sends and receives it (ConversionRule in the engine).
+struct RuleDto: Codable, Identifiable, Sendable, Equatable {
+    var id = UUID()
+    var source: String, when: String
+    var maxBitDepth: Int, maxSampleRate: Int, maxBitrate: Int
+    var action: String, format: String
+    var outBitDepth: Int, outSampleRate: Int, outBitrate: Int, coverMaxPx: Int
+    enum CodingKeys: String, CodingKey { case source, when, maxBitDepth, maxSampleRate, maxBitrate, action, format, outBitDepth, outSampleRate, outBitrate, coverMaxPx }
+
+    /// A new rule at the top of the list: any lossless song becomes AAC 256 kbps.
+    static var fresh: RuleDto {
+        RuleDto(source: "AnyLossless", when: "Any", maxBitDepth: 16, maxSampleRate: 44100, maxBitrate: 256, action: "Convert", format: "Aac",
+                outBitDepth: 16, outSampleRate: 44100, outBitrate: 256, coverMaxPx: -1)
+    }
+    var sourceIsLossy: Bool { source == "Lossy" }
+    var outIsLossy: Bool { format == "Mp3" || format == "Aac" }
+    var dict: [String: any Sendable] {
+        ["source": source, "when": when, "maxBitDepth": maxBitDepth, "maxSampleRate": maxSampleRate, "maxBitrate": maxBitrate, "action": action, "format": format,
+         "outBitDepth": outBitDepth, "outSampleRate": outSampleRate, "outBitrate": outBitrate, "coverMaxPx": coverMaxPx]
+    }
+}
+struct RuleChoice: Decodable, Sendable { let value: String, text: String }
+struct RuleQuality: Decodable, Sendable { let bits: Int, rate: Int, text: String }
+struct RuleCover: Decodable, Sendable { let value: Int, text: String }
+struct RuleChoices: Decodable, Sendable {
+    let sources: [RuleChoice], whens: [RuleChoice], formats: [RuleChoice]
+    let qualities: [RuleQuality], bitrates: [Int], covers: [RuleCover]
 }
 struct TreeRow: Decodable, Identifiable, Sendable {
     let index: Int, kind: String, key: String, name: String, detail: String, depth: Int
@@ -413,9 +444,7 @@ struct PresetSettingsSheet: View {
     @State private var name = ""
     @State private var folder: String?
     @State private var subfolder = ""
-    @State private var bits = 24
-    @State private var rate = 96000
-    @State private var pass: Set<String> = []
+    @State private var rules: [RuleDto] = []
     @State private var resize = false
     @State private var px = 500
     @State private var pattern = ""
@@ -440,18 +469,10 @@ struct PresetSettingsSheet: View {
                     }
                     field("Folder on the device") { TextField("Music", text: $subfolder).textFieldStyle(.roundedBorder) }
                     Divider()
-                    Text("Conversion (to FLAC, only when the source is higher quality)").font(.subheadline.weight(.semibold))
-                    HStack(spacing: 16) {
-                        Picker("Max bit depth", selection: $bits) { ForEach(info.allowedBitDepths, id: \.self) { Text("\($0)-bit").tag($0) } }.fixedSize()
-                        Picker("Max sample rate", selection: $rate) { ForEach(info.allowedSampleRates, id: \.self) { Text(String(format: "%g kHz", Double($0) / 1000)).tag($0) } }.fixedSize()
-                    }
-                    Text("Copy these lossless formats untouched when within the limits:").font(.callout)
-                    HStack(spacing: 14) {
-                        ForEach(["Flac", "Alac", "Wav", "Aiff"], id: \.self) { c in
-                            Toggle(c.uppercased(), isOn: Binding(get: { pass.contains(c) }, set: { if $0 { pass.insert(c) } else { pass.remove(c) } })).toggleStyle(.checkbox)
-                        }
-                    }
-                    Text("MP3, AAC, Ogg and Opus are always copied as they are, never re-encoded. Nothing is ever upsampled.").font(.caption).foregroundStyle(.secondary)
+                    Text("Player").font(.subheadline.weight(.semibold))
+                    Text("What happens to each song on its way to the player. Read top to bottom: the first rule that fits a song is used. A song no rule fits is copied as it is. Nothing is ever upsampled.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    RulesSection(rules: $rules, choices: info.ruleChoices)
                     HStack(spacing: 16) {
                         Picker("Cover art in copies", selection: $resize) { Text("Keep as-is").tag(false); Text("Resize").tag(true) }.fixedSize()
                         Stepper("Max size \(px) px", value: $px, in: 100...3000, step: 50).disabled(!resize)
@@ -474,10 +495,10 @@ struct PresetSettingsSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 600, height: 640)
+        .frame(minWidth: 760, idealWidth: 860, minHeight: 600, idealHeight: 760)
         .onAppear {
-            name = info.name; subfolder = info.subfolder; bits = info.maxBitDepth; rate = info.maxSampleRate
-            pass = Set(info.passThrough); resize = info.coverMode == "resize"; px = info.coverMaxPx
+            name = info.name; subfolder = info.subfolder; rules = info.rules
+            resize = info.coverMode == "resize"; px = info.coverMaxPx
             pattern = info.pattern; playlists = info.exportPlaylists; playerFiles = info.writePlayerFiles
         }
         .alert("Delete \"\(info.name)\"?", isPresented: $confirmDelete) {
@@ -498,8 +519,8 @@ struct PresetSettingsSheet: View {
     }
 
     private func save() async {
-        var p: [String: any Sendable] = ["id": info.id, "name": name, "subfolder": subfolder, "maxBitDepth": bits, "maxSampleRate": rate,
-                                         "passThrough": Array(pass), "coverMode": resize ? "resize" : "keep", "coverMaxPx": px, "pattern": pattern,
+        var p: [String: any Sendable] = ["id": info.id, "name": name, "subfolder": subfolder, "rules": rules.map(\.dict),
+                                         "coverMode": resize ? "resize" : "keep", "coverMaxPx": px, "pattern": pattern,
                                          "exportPlaylists": playlists, "writePlayerFiles": playerFiles]
         if let folder { p["folder"] = folder }
         _ = try? await library.host.call("device.update", p, as: Ignored.self)
@@ -509,5 +530,102 @@ struct PresetSettingsSheet: View {
     private func delete() async {
         _ = try? await library.host.call("devices.delete", ["id": info.id], as: Ignored.self)
         await library.loadDevices(); library.page = "albums"; dismiss()
+    }
+}
+
+// MARK: conversion rules (Windows: RulesEditor)
+
+/// The preset's conversion rules: each part of a rule is a menu. Read top to bottom; the first rule that fits a song is used.
+struct RulesSection: View {
+    @Binding var rules: [RuleDto]
+    let choices: RuleChoices
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach($rules) { $r in
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            pick(text(choices.sources, r.source)) { ForEach(choices.sources, id: \.value) { c in item(c.text, r.source == c.value) { r.source = c.value } } }
+                            pick(text(choices.whens, r.when)) { ForEach(choices.whens, id: \.value) { c in item(c.text, r.when == c.value) { r.when = c.value } } }
+                            if r.when != "Any" { limitMenu($r) }
+                            Text("→").foregroundStyle(.secondary).padding(.horizontal, 4)
+                            pick(r.action == "Copy" ? "Copy as it is" : "Convert to") {
+                                item("Copy as it is", r.action == "Copy") { r.action = "Copy" }
+                                item("Convert to", r.action == "Convert") { r.action = "Convert" }
+                            }
+                            if r.action == "Convert" {
+                                pick(text(choices.formats, r.format)) { ForEach(choices.formats, id: \.value) { c in item(c.text, r.format == c.value) { r.format = c.value } } }
+                                outQualityMenu($r)
+                            }
+                        }
+                        if r.action == "Convert" && r.outIsLossy {
+                            HStack(spacing: 6) {
+                                Text("Only for \(text(choices.formats, r.format)):").font(.caption).foregroundStyle(.secondary)
+                                pick("Cover art: " + (choices.covers.first { $0.value == r.coverMaxPx }?.text ?? "like the preset")) {
+                                    ForEach(choices.covers, id: \.value) { c in item(c.text, r.coverMaxPx == c.value) { r.coverMaxPx = c.value } }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Button { move(r.id, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.borderless).help("Move this rule up")
+                    Button { move(r.id, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.borderless).help("Move this rule down")
+                    Button { rules.removeAll { $0.id == r.id } } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Remove this rule")
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
+            }
+            Button { rules.insert(.fresh, at: 0) } label: { Label("Add a rule", systemImage: "plus") }
+                .help("Adds a rule at the top. The first rule that fits a song is the one used.")
+        }
+    }
+
+    private func limitMenu(_ r: Binding<RuleDto>) -> some View {
+        Group {
+            if r.wrappedValue.sourceIsLossy {
+                pick("\(r.wrappedValue.maxBitrate) kbps") {
+                    ForEach(choices.bitrates, id: \.self) { k in item("\(k) kbps", r.wrappedValue.maxBitrate == k) { r.wrappedValue.maxBitrate = k } }
+                }
+            } else {
+                pick(quality(r.wrappedValue.maxBitDepth, r.wrappedValue.maxSampleRate)) {
+                    ForEach(choices.qualities, id: \.text) { q in
+                        item(q.text, r.wrappedValue.maxBitDepth == q.bits && r.wrappedValue.maxSampleRate == q.rate) { r.wrappedValue.maxBitDepth = q.bits; r.wrappedValue.maxSampleRate = q.rate }
+                    }
+                }
+            }
+        }
+    }
+
+    private func outQualityMenu(_ r: Binding<RuleDto>) -> some View {
+        Group {
+            if r.wrappedValue.outIsLossy {
+                pick("\(r.wrappedValue.outBitrate) kbps") {
+                    ForEach(choices.bitrates, id: \.self) { k in item("\(k) kbps", r.wrappedValue.outBitrate == k) { r.wrappedValue.outBitrate = k } }
+                }
+            } else {
+                pick(quality(r.wrappedValue.outBitDepth, r.wrappedValue.outSampleRate)) {
+                    ForEach(choices.qualities, id: \.text) { q in
+                        item(q.text, r.wrappedValue.outBitDepth == q.bits && r.wrappedValue.outSampleRate == q.rate) { r.wrappedValue.outBitDepth = q.bits; r.wrappedValue.outSampleRate = q.rate }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pick<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
+        Menu { content() } label: { Text(label) }.menuStyle(.button).fixedSize()
+    }
+
+    private func item(_ title: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { if selected { Label(title, systemImage: "checkmark") } else { Text(title) } }
+    }
+
+    private func text(_ list: [RuleChoice], _ value: String) -> String { list.first { $0.value == value }?.text ?? value }
+    private func quality(_ bits: Int, _ rate: Int) -> String { "\(bits)-bit / \(String(format: "%g", Double(rate) / 1000)) kHz" }
+
+    private func move(_ id: UUID, _ by: Int) {
+        guard let i = rules.firstIndex(where: { $0.id == id }), rules.indices.contains(i + by) else { return }
+        rules.swapAt(i, i + by)
     }
 }

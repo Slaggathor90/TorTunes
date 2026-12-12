@@ -95,6 +95,12 @@ Several presets can exist; each has its own manifest.
 - Bit depth reduction uses **triangular dither**. Resampling uses the high-quality soxr resampler.
 - Tags and cover art are written onto converted files **after** conversion by the app (TagLib), not left to ffmpeg, so copies always match the master.
 
+**Conversion rules (added 2026-12-12, asked for by Tor).** A preset can instead hold an ordered list of rules (`ConversionProfile.Rules`). Each rule is "songs like *source* (FLAC or ALAC, WAV or AIFF, any lossless, lossy …), *up to / above / any* a limit (bit depth and sample rate for lossless, kbps for lossy) → copy as it is, or convert to FLAC, ALAC, MP3 or AAC". The first rule that fits a song is used; a song no rule fits is copied as it is. A preset with no rules behaves exactly as described above. The default rules (shown for older presets) are the rules above written out, so lossy songs are still copied as they are. Only the user can add a rule that converts lossy songs, and what stays absolute is **no upsampling**:
+- lossless → lossless: never more bits or a higher rate than the song, and never above the rule's own limit;
+- lossy → lossy: never a higher bit rate than the song has;
+- lossless → MP3/AAC: sample rate is the song's own, in its rate family, up to 48 kHz; bit rate is the rule's. MP3 files get ID3v2.3 tags.
+Cover size can be set per rule for MP3 and AAC copies. Details of the file names and output types: `FileDecision` in `ConversionRules.cs`.
+
 ### 7.4 Sync engine
 
 - **True mirror of the selection:** after a sync, the preset's destination folder contains exactly the selected tracks, no more, no less.

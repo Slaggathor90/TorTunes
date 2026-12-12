@@ -169,7 +169,7 @@ public static class CliApp
                 {
                     var root = VolumeInfo.Resolve(p.Destination);
                     Console.WriteLine($"{p.Name}  →  {p.Destination.DisplayName}{(root == null ? " (not connected)" : $" ({root})")}  " +
-                                      $"[max {p.Profile.MaxBitDepth}/{p.Profile.MaxSampleRate / 1000.0:0.#}]");
+                                      $"[{p.Profile.Summary()}]");
                 }
                 return 0;
             case "add":

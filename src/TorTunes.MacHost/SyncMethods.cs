@@ -15,6 +15,19 @@ namespace TorTunes.MacHost;
 /// </summary>
 public static class SyncMethods
 {
+    /// <summary>The menus of the rule editor: what each part of a rule can be, with the words to show.</summary>
+    private static readonly object RuleChoices = new
+    {
+        sources = new[] { RuleSource.FlacOrAlac, RuleSource.Flac, RuleSource.Alac, RuleSource.WavOrAiff, RuleSource.Wav, RuleSource.Aiff, RuleSource.AnyLossless, RuleSource.Lossy }
+            .Select(s => new { value = s.ToString(), text = ConversionRule.SourceText(s) }).ToList(),
+        whens = new[] { RuleWhen.UpTo, RuleWhen.Above, RuleWhen.Any }.Select(w => new { value = w.ToString(), text = ConversionRule.WhenText(w) }).ToList(),
+        formats = new[] { OutputFormat.Flac, OutputFormat.Alac, OutputFormat.Mp3, OutputFormat.Aac }
+            .Select(f => new { value = f.ToString(), text = f.Label() }).ToList(),
+        qualities = ConversionRule.QualityChoices.Select(q => new { bits = q.Bits, rate = q.Rate, text = ConversionRule.QualityText(q.Bits, q.Rate) }).ToList(),
+        bitrates = ConversionRule.BitrateChoices.ToList(),
+        covers = ConversionRule.CoverChoices.Select(c => new { value = c, text = ConversionRule.CoverText(c) }).ToList(),
+    };
+
     private sealed class Dialogs(Bridge bridge, SyncMethodsState state) : ISyncDialogs
     {
         public Task ShowNotEnoughSpaceAsync(string need)
@@ -125,6 +138,7 @@ public static class SyncMethods
                 // Why Sync is greyed out: shown only when hovering the button. Empty when it can be used.
                 message = SyncSummary.SyncDisabledReason(p, connected, sync.SyncingPresetId != null && sync.SyncingPresetId != p.Id) ?? "",
                 allowedBitDepths = ConversionProfile.AllowedBitDepths, allowedSampleRates = ConversionProfile.AllowedSampleRates,
+                rules = pr.EffectiveRules(), ruleChoices = RuleChoices,
             });
         });
 
@@ -142,6 +156,12 @@ public static class SyncMethods
                 var pass = pt.EnumerateArray().Select(x => Enum.TryParse<AudioCodec>(x.GetString(), out var c) ? c : (AudioCodec?)null).OfType<AudioCodec>().ToList();
                 pass.AddRange([AudioCodec.Mp3, AudioCodec.Aac]);
                 p.Profile.PassThrough = pass.Distinct().ToList();
+            }
+            if (args.TryGetProperty("rules", out var rl) && rl.ValueKind == JsonValueKind.Array)
+            {
+                // The rules decide from now on. With none left, everything is copied as it is.
+                var parsed = JsonSerializer.Deserialize<List<ConversionRule>>(rl.GetRawText(), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+                p.Profile.Rules = parsed.Count > 0 ? parsed : [new ConversionRule { Source = RuleSource.Lossy, When = RuleWhen.Any, Action = RuleAction.Copy }];
             }
             if (args.TryGetProperty("coverMode", out var cm)) p.CoverMode = cm.GetString() == "resize" ? CoverMode.Resize : CoverMode.KeepAsIs;
             if (args.TryGetProperty("coverMaxPx", out var cp)) p.CoverMaxPx = Math.Clamp(cp.GetInt32(), 100, 3000);

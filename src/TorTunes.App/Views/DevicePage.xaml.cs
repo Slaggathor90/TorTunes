@@ -99,7 +99,7 @@ public sealed partial class DevicePage : Page
         var root = VolumeInfo.Resolve(_preset.Destination);
         var where = root != null ? SyncPlanner.TargetDir(root, _preset) : _preset.Destination.IsChosen ? _preset.Destination.DisplayName : "No destination yet";
         var p = _preset.Profile;
-        DestText.Text = $"{where}  ·  FLAC, max {p.MaxBitDepth}-bit / {p.MaxSampleRate / 1000.0:0.#} kHz" +
+        DestText.Text = $"{where}  ·  {p.Summary()}" +
                         (_preset.CoverMode == CoverMode.Resize ? $"  ·  covers ≤ {_preset.CoverMaxPx} px" : "");
         var busy = App.Sync.SyncingPresetId != null;
         SyncButton.IsEnabled = connected && !busy;
