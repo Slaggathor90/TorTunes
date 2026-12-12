@@ -73,4 +73,13 @@ public class SyncSummaryTests
         Assert.Equal("Another sync is running.", SyncSummary.SyncDisabledReason(card, true, true));
         Assert.Null(SyncSummary.SyncDisabledReason(card, true, false));
     }
+
+    [Fact]
+    public void Without_the_card_the_hover_says_the_numbers_come_from_the_last_sync()
+    {
+        var plan = Plan(Item(PlanAction.Add));
+        Assert.DoesNotContain("last sync", SyncSummary.NextDetail(plan));
+        Assert.EndsWith("Anything changed on the card since then isn't counted.", SyncSummary.NextDetail(plan, offline: true));
+        Assert.Contains("Nothing to do.", SyncSummary.NextDetail(Plan(), offline: true));
+    }
 }

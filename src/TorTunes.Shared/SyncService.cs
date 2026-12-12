@@ -97,6 +97,29 @@ public sealed partial class SyncService : ObservableObject, IDisposable
             playlistUid: id => uids.GetValueOrDefault(id));
     });
 
+    /// <summary>
+    /// What the next sync would do, worked out without the card: it assumes the card still holds what the manifest says
+    /// it held at the last sync. Reads nothing from the destination.
+    /// </summary>
+    public Task<SyncPlan> PlanOfflineAsync(Preset preset) => Task.Run(() =>
+    {
+        var library = _library.AllTracks;
+        var byId = library.ToDictionary(t => t.Id);
+        var manifest = Store.GetManifest(preset.Id);
+        var all = Playlists.GetAll();
+        var names = all.ToDictionary(p => p.Id, p => p.Name);
+        var uids = all.ToDictionary(p => p.Id, p => p.Uid);
+        // The root is only used to build paths and is never touched.
+        return SyncPlanner.Plan(preset, Path.Combine(Path.GetTempPath(), "tortunes-offline-plan"), library, id => PlaylistTracks(id, byId), manifest,
+            storage: new NoStorage(), snapshot: DestinationSnapshot.FromManifest(manifest), playlistName: id => names.GetValueOrDefault(id),
+            playlistUid: id => uids.GetValueOrDefault(id), offline: true);
+    });
+
+    private sealed class NoStorage : IStorageInfo
+    {
+        public (long Free, long Total) Get(string path) => (0, 0);
+    }
+
     public Task<DestinationSnapshot?> SnapshotAsync(Preset preset) => Task.Run(() =>
     {
         var root = VolumeInfo.Resolve(preset.Destination);

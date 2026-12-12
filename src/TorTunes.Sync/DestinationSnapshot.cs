@@ -1,3 +1,4 @@
+using TorTunes.Sync.Models;
 namespace TorTunes.Sync;
 
 /// <summary>
@@ -22,6 +23,14 @@ public sealed class DestinationSnapshot
             var rel = Path.GetRelativePath(target, fi.FullName);
             map[SyncStore.DestKey(rel)] = fi.Length;
         }
+        return new DestinationSnapshot(map);
+    }
+
+    /// <summary>What the card held at the last sync, from the manifest: for planning while the card isn't connected.</summary>
+    public static DestinationSnapshot FromManifest(IEnumerable<ManifestEntry> manifest)
+    {
+        var map = new Dictionary<string, long>();
+        foreach (var e in manifest) map[SyncStore.DestKey(e.DestPath)] = e.OutSize;
         return new DestinationSnapshot(map);
     }
 

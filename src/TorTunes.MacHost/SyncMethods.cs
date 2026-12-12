@@ -211,14 +211,11 @@ public static class SyncMethods
             var masters = library.AllTracks.GroupBy(t => PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
             if (VolumeInfo.Resolve(p.Destination) == null)
             {
-                var manifest = sync.Store.GetManifest(p.Id);
-                var rows0 = manifest.Where(m => m.Kind == EntryKind.Track).Select(m =>
-                {
-                    masters.TryGetValue(m.MasterKey, out var t);
-                    return ContentRow.From(new PlanItem { Action = PlanAction.Unchanged, Track = t, Existing = m, DestPath = m.DestPath, ExistingSize = m.OutSize,
-                        Decision = new FileDecision(m.Action == "converted" ? FileAction.Convert : FileAction.Copy, AudioCodec.Flac, m.OutBitDepth, m.OutSampleRate, "", "") });
-                }).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
-                return new { connected = false, summary = SyncSummary.OfflineSongsText(manifest), next = "Connect to see what will change", nextDetail = "", storage = (object?)null, rows = rows0.Select(Dto).ToList() };
+                // No card: plan against what the last sync left on it, so the next-sync line still works.
+                var offline = await sync.PlanOfflineAsync(p);
+                var rows0 = offline.Items.Select(i => ContentRow.From(i, masters)).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
+                return new { connected = false, summary = SyncSummary.OfflineSongsText(sync.Store.GetManifest(p.Id)), next = SyncSummary.NextLine(offline),
+                             nextDetail = SyncSummary.NextDetail(offline, offline: true), storage = (object?)null, rows = rows0.Select(Dto).ToList() };
             }
             DestinationSnapshot? snap;
             lock (state.Snapshots) state.Snapshots.TryGetValue(p.Id, out snap);

@@ -185,9 +185,17 @@ public sealed partial class DevicePage : Page
         {
             if (!Connected)
             {
+                // No card: plan against what the last sync left on it (the manifest), so the next-sync line still works.
                 _plan = null;
                 Storage.Visibility = Visibility.Collapsed;
-                ShowOfflineContents();
+                var offline = await App.Sync.PlanOfflineAsync(_preset);
+                if (version != _planVersion) return;
+                var allMasters = App.Library.AllTracks.GroupBy(t => Core.PathUtil.Key(t.Path)).ToDictionary(g => g.Key, g => g.First());
+                _contents = offline.Items.Select(i => ContentRow.From(i, allMasters)).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
+                ApplyContentsFilter();
+                ContentsSummary.Text = SyncSummary.OfflineSongsText(App.Sync.Store.GetManifest(_preset.Id));
+                _nextLine = SyncSummary.NextLine(offline);
+                _nextDetail = SyncSummary.NextDetail(offline, offline: true);
                 return;
             }
             if (newSnapshot || _snapshot == null) _snapshot = await App.Sync.SnapshotAsync(_preset);
@@ -214,23 +222,6 @@ public sealed partial class DevicePage : Page
             if (version == _planVersion) PlanBusy.IsActive = false;
             UpdateHeader();
         }
-    }
-
-    private void ShowOfflineContents()
-    {
-        // Show what the manifest says is on the device, as last synced.
-        var manifest = App.Sync.Store.GetManifest(_preset.Id);
-        var byKey = App.Library.AllTracks.ToDictionary(t => Core.PathUtil.Key(t.Path));
-        _contents = manifest.Where(m => m.Kind == EntryKind.Track).Select(m =>
-        {
-            byKey.TryGetValue(m.MasterKey, out var t);
-            var item = new PlanItem { Action = PlanAction.Unchanged, Track = t, Existing = m, DestPath = m.DestPath, ExistingSize = m.OutSize,
-                Decision = new FileDecision(m.Action == "converted" ? FileAction.Convert : FileAction.Copy, Core.Models.AudioCodec.Flac, m.OutBitDepth, m.OutSampleRate, "", "") };
-            return ContentRow.From(item);
-        }).OrderBy(r => r.Item.DestPath, StringComparer.CurrentCultureIgnoreCase).ToList();
-        ApplyContentsFilter();
-        ContentsSummary.Text = SyncSummary.OfflineSongsText(manifest);
-        _nextLine = "Connect to see what will change"; _nextDetail = "";
     }
 
     private void StatusFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyContentsFilter();

@@ -1165,4 +1165,29 @@ public class SyncEngineTests : IDisposable
         var hi = TagReader.Read(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.m4a"));
         Assert.Equal(AudioCodec.Alac, hi.Codec); // (TagLib misreads the rate of hi-res ALAC; ffmpeg writes 96 kHz / 24-bit correctly)
     }
+
+    // ---------------------------------------------------------------
+    // Planning without the card (the next-sync line while it's disconnected)
+
+    private SyncPlan OfflinePlan() => SyncPlanner.Plan(_preset, Path.Combine(_dir.Path, "nowhere"), _tracks.GetAll(), _ => [], _store.GetManifest(_preset.Id),
+        storage: new TinyDisk(), snapshot: DestinationSnapshot.FromManifest(_store.GetManifest(_preset.Id)), offline: true);
+
+    [Fact]
+    public async Task Planning_without_the_card_uses_what_the_last_sync_left_on_it()
+    {
+        await Sync();
+        Directory.Delete(Target, recursive: true); // the card is "out": nothing to read
+        var plan = OfflinePlan();
+        Assert.False(plan.HasChanges);
+
+        // The library changed since: one song is no longer selected, one new song arrives.
+        _preset.Selection = new Selection { Tracks = [PathUtil.Key(HiRes), PathUtil.Key(Cd), PathUtil.Key(Mp3)] };
+        var after = OfflinePlan();
+        Assert.Equal(1, after.Count(PlanAction.Delete));
+
+        // Rules changing is seen too: the hi-res song becomes an AAC.
+        _preset.Selection = new Selection { All = true };
+        _preset.Profile.Rules = [.. RulesToAac()];
+        Assert.True(OfflinePlan().Count(PlanAction.Replace) >= 1);
+    }
 }

@@ -34,7 +34,7 @@ public static class SyncSummary
     }
 
     /// <summary>The hover text: where the new and changed songs come from, and how much gets written.</summary>
-    public static string NextDetail(SyncPlan plan)
+    public static string NextDetail(SyncPlan plan, bool offline = false)
     {
         var lines = new List<string>();
         int convert = plan.Items.Count(i => i.NeedsConversion);
@@ -46,7 +46,9 @@ public static class SyncSummary
         if (moved > 0) lines.Add($"{moved:N0} renamed");
         if (removed > 0) lines.Add($"{removed:N0} removed");
         if (plan.ToAddBytes > 0) lines.Add($"About {Format.Bytes(plan.ToAddBytes)} to write");
-        return lines.Count == 0 ? "Nothing to do." : string.Join("\n", lines);
+        if (lines.Count == 0) lines.Add("Nothing to do.");
+        if (offline) lines.Add("Based on the last sync. Anything changed on the card since then isn't counted.");
+        return string.Join("\n", lines);
     }
 
     /// <summary>Why the Sync button is greyed out, or null when it isn't.</summary>

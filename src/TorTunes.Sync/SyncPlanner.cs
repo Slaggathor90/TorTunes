@@ -120,7 +120,7 @@ public static class SyncPlanner
     public static SyncPlan Plan(Preset preset, string destinationRoot, IReadOnlyList<Track> library,
         Func<long, IReadOnlyList<Track>> playlistTracks, List<ManifestEntry> manifest, IStorageInfo? storage = null,
         DestinationSnapshot? snapshot = null, Func<long, string?>? playlistName = null,
-        IReadOnlyList<Core.Data.FavoriteItem>? favorites = null, Func<long, string?>? playlistUid = null)
+        IReadOnlyList<Core.Data.FavoriteItem>? favorites = null, Func<long, string?>? playlistUid = null, bool offline = false)
     {
         var target = TargetDir(destinationRoot, preset);
         var snap = snapshot ?? DestinationSnapshot.Take(target);
@@ -213,8 +213,8 @@ public static class SyncPlanner
         // JM21 player files (SPEC §7.6), only when the preset writes them.
         var player = preset.WritePlayerFiles;
         var covers = player ? PlanCovers(items, manifest, snap) : [];
-        var favoritesNeedSync = player && favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
-        var libraryNeedsWrite = player && PlayerFiles.LibraryNeedsWrite(target, manifest);
+        var favoritesNeedSync = !offline && player && favorites != null && PlayerFiles.FavoritesNeedSync(PlayerFiles.ReadFavorites(target), favorites);
+        var libraryNeedsWrite = !offline && player && PlayerFiles.LibraryNeedsWrite(target, manifest);
 
         var (free, total) = (storage ?? new DriveStorageInfo()).Get(destinationRoot);
         return new SyncPlan { Preset = preset, TargetDir = target, Items = items, Playlists = playlists, Covers = covers, FavoritesNeedSync = favoritesNeedSync, LibraryNeedsWrite = libraryNeedsWrite, Manifest = manifest, FreeBytes = free, TotalBytes = total };
