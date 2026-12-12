@@ -82,10 +82,30 @@ public static class TagMethods
                     if (all.TryGetValue(id.GetInt64(), out var t)) edits.Add((t, changes));
             }
             bool? folderCover = args.TryGetProperty("folderCover", out var fc) && fc.ValueKind is JsonValueKind.True or JsonValueKind.False ? fc.ValueKind == JsonValueKind.True : null;
+            edits = MergeLookups(edits, args, ref folderCover);
             var saved = edits.Count > 0 && await tags.ApplyEachAsync(edits, tags.CoverOptionsFromSettings(folderCover));
             return new { saved, canUndo = library.Tags.CanUndo };
         });
         bridge.Add("tags.undo", async _ => { await tags.UndoAsync(); return new { canUndo = library.Tags.CanUndo }; });
+    }
+
+    /// <summary>
+    /// Folds what Look Up Online collected ("lookups": tokens) into the album edits: per song, the found tags first and the fields typed
+    /// in the editor on top, so what the person sees in the form is what is written. Used tokens are dropped.
+    /// </summary>
+    public static List<(Track Track, TagChanges Changes)> MergeLookups(List<(Track Track, TagChanges Changes)> edits, JsonElement args, ref bool? folderCover)
+    {
+        if (!args.TryGetProperty("lookups", out var tokens)) return edits;
+        var byId = new Dictionary<long, (Track Track, TagChanges Changes)>();
+        lock (LookupMethods.Collected)
+            foreach (var token in tokens.EnumerateArray().Select(t => t.GetString() ?? ""))
+            {
+                if (!LookupMethods.Collected.Remove(token, out var got)) continue;
+                foreach (var (t, c) in got.Edits) byId[t.Id] = byId.TryGetValue(t.Id, out var old) ? (t, old.Changes.MergedWith(c)) : (t, c);
+                if (got.FolderCover == true) folderCover = true;
+            }
+        foreach (var (t, c) in edits) byId[t.Id] = byId.TryGetValue(t.Id, out var old) ? (t, old.Changes.MergedWith(c)) : (t, c);
+        return byId.Values.ToList();
     }
 
     public static object Get(IReadOnlyList<Track> songs)

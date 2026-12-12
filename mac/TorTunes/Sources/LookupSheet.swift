@@ -96,7 +96,12 @@ private struct FeatReply: Decodable, Sendable {
 }
 private struct CoverReply: Decodable, Sendable { let path: String? }
 
-struct LookupRequest: Identifiable { let id = UUID(); let ids: [Int] }
+/// collect: set when Look Up runs inside Edit Album Tags; Apply then hands back what it found (token, songs, cover.jpg tick) instead of writing.
+struct LookupRequest: Identifiable {
+    let id = UUID(); let ids: [Int]
+    var collect: (@MainActor (_ token: String, _ count: Int, _ folderCover: Bool) -> Void)?
+}
+private struct CollectReply: Decodable, Sendable { let token: String; let count: Int; let folderCover: Bool }
 
 extension LibraryModel {
     func lookUp(_ ids: [Int]) { lookup = LookupRequest(ids: ids) }
@@ -276,8 +281,10 @@ struct LookupSheet: View {
             }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }.controlSize(.large).keyboardShortcut(.cancelAction)
-            Button("Apply cover only") { Task { await applyCoverOnly() } }.controlSize(.large)
-                .disabled(release == nil || coverImage == nil || busy).help("Write just this artwork to all the songs and leave every other tag as it is")
+            if request.collect == nil {
+                Button("Apply cover only") { Task { await applyCoverOnly() } }.controlSize(.large)
+                    .disabled(release == nil || coverImage == nil || busy).help("Write just this artwork to all the songs and leave every other tag as it is")
+            }
             Button("Apply") { Task { await apply() } }.buttonStyle(.borderedProminent).controlSize(.large)
                 .keyboardShortcut(.defaultAction).disabled(writable.isEmpty || busy)
         }
@@ -435,6 +442,15 @@ struct LookupSheet: View {
         }
         let params: [String: any Sendable] = ["rows": sendRows, "fields": f, "releaseId": release.id, "groupId": release.groupId, "artistId": release.artistId,
                                               "cover": cover && coverImage != nil, "folderCover": folderCover]
+        if let collect = request.collect {
+            busy = true; defer { busy = false }
+            var p = params; p["collect"] = true
+            do {
+                let r = try await library.host.call("lookup.apply", p, as: CollectReply.self)
+                collect(r.token, r.count, r.folderCover); dismiss()
+            } catch { problem = error.localizedDescription }
+            return
+        }
         library.inBackground("lookup.apply", params); dismiss()
     }
 

@@ -18,3 +18,4 @@ Everything below builds and passed the automatic checks (`mac/check-*.sh`, `dotn
 - [ ] Tag editor: saving a new cover refreshes the cover in the album list and card without clicking away.
 - [ ] Output device: does sound follow the macOS sound menu? (picker skipped by decision.)
 - [ ] `Update TorTunes.command` installs into Applications (not yet run).
+- [ ] Edit Album Tags > Look Up Online…: the lookup window opens on top of the editor, Apply returns to the editor (dot on the album, note about N songs), Save writes everything and Undo reverts it all; Cancel in the editor writes nothing.

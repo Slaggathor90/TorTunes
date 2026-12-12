@@ -23,6 +23,9 @@ public static class LookupMethods
     private static ResultDto Result(ReleaseCandidate c) => new(c.Id, c.DisplayTitle, c.ArtistCredit, c.Type, c.Country, c.Year > 0 ? c.Year.ToString() : "", c.Label,
         c.TrackCount, c.Source == LookupSource.AcoustId ? $"AcoustID ({c.FilesMatched})" : c.Source);
 
+    /// <summary>Edits Look Up Online built for Edit Album Tags, waiting for Save (or discarded on Cancel).</summary>
+    public static readonly Dictionary<string, (List<(Track Track, TagChanges Changes)> Edits, bool? FolderCover)> Collected = [];
+
     private static readonly Dictionary<string, ReleaseDetail> Details = [];
     private static async Task<ReleaseDetail> Detail(string id)
     {
@@ -197,9 +200,17 @@ public static class LookupMethods
                 edits.Add((file, c));
             }
             bool? folder = args.TryGetProperty("folderCover", out var fc) && fc.ValueKind is JsonValueKind.True or JsonValueKind.False ? fc.ValueKind == JsonValueKind.True : null;
+            // collect: keep the edits under a token for Edit Album Tags to fold into its own batch (nothing is written now)
+            if (Bool(args, "collect"))
+            {
+                var token = Guid.NewGuid().ToString("N");
+                lock (Collected) Collected[token] = (edits, folder);
+                return new { token, count = edits.Count, folderCover = folder == true };
+            }
             var saved = await tags.ApplyEachAsync(edits, tags.CoverOptionsFromSettings(folder));
             return new { saved };
         });
+        bridge.Add("lookup.discard", args => { lock (Collected) foreach (var t in args.GetProperty("tokens").EnumerateArray()) Collected.Remove(t.GetString() ?? ""); return Task.FromResult<object?>(null); });
 
         // Every edition's own cover (the same artwork once), or the album's cover when no edition has one. Thumbnails come back as base64.
         bridge.Add("cover.search", async args =>
