@@ -17,18 +17,37 @@ public sealed class Converter(string ffmpegPath)
     /// </summary>
     public static string BuildArgs(string input, string output, FileDecision d)
     {
-        var sampleFmt = d.OutBitDepth <= 16 ? "s16" : "s32";
         var sb = new StringBuilder();
         sb.Append("-hide_banner -nostdin -loglevel error -y ");
         sb.Append($"-i \"{input}\" ");
         sb.Append("-map 0:a:0 -vn -sn -dn -map_metadata -1 -map_chapters -1 ");
         sb.Append($"-af \"aresample=resampler=soxr:precision=28:dither_method=triangular:osr={d.OutSampleRate}\" ");
-        sb.Append($"-sample_fmt {sampleFmt} ");
-        if (d.OutBitDepth > 16) sb.Append($"-bits_per_raw_sample {d.OutBitDepth} ");
-        sb.Append("-c:a flac -compression_level 5 ");
+        var kbps = (d.OutBitrate > 0 ? d.OutBitrate : 256).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        switch (d.OutCodec)
+        {
+            case AudioCodec.Mp3:
+                sb.Append($"-c:a libmp3lame -b:a {kbps}k ");
+                break;
+            case AudioCodec.Aac:
+                sb.Append($"-c:a aac -b:a {kbps}k ");
+                break;
+            case AudioCodec.Alac:
+                sb.Append($"-sample_fmt {(d.OutBitDepth <= 16 ? "s16p" : "s32p")} ");
+                if (d.OutBitDepth > 16) sb.Append($"-bits_per_raw_sample {d.OutBitDepth} ");
+                sb.Append("-c:a alac ");
+                break;
+            default: // FLAC
+                sb.Append($"-sample_fmt {(d.OutBitDepth <= 16 ? "s16" : "s32")} ");
+                if (d.OutBitDepth > 16) sb.Append($"-bits_per_raw_sample {d.OutBitDepth} ");
+                sb.Append("-c:a flac -compression_level 5 ");
+                break;
+        }
         sb.Append($"\"{output}\"");
         return sb.ToString();
     }
+
+    // TagLib's ID3 version is a process-wide setting; MP3 files made by sync get ID3v2.3 (the version every player reads).
+    private static readonly object Id3Gate = new();
 
     public async Task ConvertAsync(string input, string output, FileDecision d, CancellationToken ct)
     {
@@ -62,6 +81,19 @@ public sealed class Converter(string ffmpegPath)
     /// resizing the cover if the preset says so.
     /// </summary>
     public static void WriteTagsFromMaster(string masterPath, string outPath, CoverMode cover, int coverMaxPx)
+    {
+        if (!outPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) { WriteTags(masterPath, outPath, cover, coverMaxPx); return; }
+        lock (Id3Gate)
+        {
+            var (version, force) = (TagLib.Id3v2.Tag.DefaultVersion, TagLib.Id3v2.Tag.ForceDefaultVersion);
+            TagLib.Id3v2.Tag.DefaultVersion = 3;
+            TagLib.Id3v2.Tag.ForceDefaultVersion = true;
+            try { WriteTags(masterPath, outPath, cover, coverMaxPx); }
+            finally { (TagLib.Id3v2.Tag.DefaultVersion, TagLib.Id3v2.Tag.ForceDefaultVersion) = (version, force); }
+        }
+    }
+
+    private static void WriteTags(string masterPath, string outPath, CoverMode cover, int coverMaxPx)
     {
         using var src = TagLib.File.Create(new TagReader.ReadOnlyFileAbstraction(masterPath), TagLib.ReadStyle.None);
         using var dst = TagLib.File.Create(outPath);

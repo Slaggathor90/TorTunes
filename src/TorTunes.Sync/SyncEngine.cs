@@ -578,17 +578,18 @@ public sealed class SyncEngine
         if (item.Action == PlanAction.UpdateTags)
             return new WriteJob { Item = item };
 
+        var coverPx = d.EffectiveCoverPx(preset.CoverMode, preset.CoverMaxPx); // 0 = keep the art as it is
         if (d.Action == FileAction.Copy)
         {
-            if (preset.CoverMode == CoverMode.KeepAsIs) return new WriteJob { Item = item, Source = t.Path };
+            if (coverPx == 0) return new WriteJob { Item = item, Source = t.Path };
             File.Copy(t.Path, tmp);
             File.SetAttributes(tmp, FileAttributes.Normal);
-            Converter.ResizeCover(tmp, preset.CoverMaxPx);
+            Converter.ResizeCover(tmp, coverPx);
             return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
         }
 
         await _converter.ConvertAsync(t.Path, tmp, d, ct);
-        Converter.WriteTagsFromMaster(t.Path, tmp, preset.CoverMode, preset.CoverMaxPx);
+        Converter.WriteTagsFromMaster(t.Path, tmp, coverPx == 0 ? CoverMode.KeepAsIs : CoverMode.Resize, coverPx);
         return new WriteJob { Item = item, Source = tmp, SourceIsTemp = true };
     }
 
@@ -622,7 +623,8 @@ public sealed class SyncEngine
 
         var attrs = File.GetAttributes(oldFull);
         if (attrs.HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(oldFull, attrs & ~FileAttributes.ReadOnly);
-        Converter.WriteTagsFromMaster(t.Path, oldFull, preset.CoverMode, preset.CoverMaxPx);
+        var coverPx = item.Decision!.EffectiveCoverPx(preset.CoverMode, preset.CoverMaxPx);
+        Converter.WriteTagsFromMaster(t.Path, oldFull, coverPx == 0 ? CoverMode.KeepAsIs : CoverMode.Resize, coverPx);
 
         // 2. Edit finished: record the real size and the new tag hash.
         var entry = old.Clone();

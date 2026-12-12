@@ -339,6 +339,7 @@ public static class SyncPlanner
     {
         if (d.Action == FileAction.Copy) return t.Size;
         double seconds = t.DurationMs / 1000.0;
+        if (d.OutBitrate > 0) return (long)(seconds * d.OutBitrate * 1000 / 8.0) + 64 * 1024; // MP3/AAC: bit rate × time, plus art/tags
         const double flacRatio = 0.62; // typical FLAC compression of music
         double bytes = seconds * d.OutSampleRate * d.OutBitDepth * 2 / 8.0 * flacRatio;
         return (long)Math.Min(bytes, Math.Max(t.Size, 1)) + 64 * 1024; // never more than the source, plus room for art/tags

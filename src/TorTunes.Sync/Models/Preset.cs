@@ -96,4 +96,42 @@ public sealed class ConversionProfile
 
     public static readonly int[] AllowedBitDepths = [16, 24];
     public static readonly int[] AllowedSampleRates = [44100, 48000, 88200, 96000];
+
+    /// <summary>
+    /// The preset's conversion rules, read top to bottom. Empty = an older preset that only has the limits above:
+    /// it behaves exactly as before, and <see cref="EffectiveRules"/> shows it as rules.
+    /// </summary>
+    public List<ConversionRule> Rules { get; set; } = [];
+
+    /// <summary>The rules in force: the preset's own, or the old limits written out as rules (same behaviour).</summary>
+    public List<ConversionRule> EffectiveRules() => Rules.Count > 0 ? Rules : FromLimits();
+
+    private List<ConversionRule> FromLimits()
+    {
+        var rules = new List<ConversionRule>();
+        void CopyRule(RuleSource s) => rules.Add(new ConversionRule
+        {
+            Source = s, When = RuleWhen.UpTo, MaxBitDepth = MaxBitDepth, MaxSampleRate = MaxSampleRate, Action = RuleAction.Copy,
+        });
+        bool Has(AudioCodec c) => PassThrough.Contains(c);
+        if (Has(AudioCodec.Flac) && Has(AudioCodec.Alac)) CopyRule(RuleSource.FlacOrAlac);
+        else { if (Has(AudioCodec.Flac)) CopyRule(RuleSource.Flac); if (Has(AudioCodec.Alac)) CopyRule(RuleSource.Alac); }
+        if (Has(AudioCodec.Wav) && Has(AudioCodec.Aiff)) CopyRule(RuleSource.WavOrAiff);
+        else { if (Has(AudioCodec.Wav)) CopyRule(RuleSource.Wav); if (Has(AudioCodec.Aiff)) CopyRule(RuleSource.Aiff); }
+        rules.Add(new ConversionRule
+        {
+            Source = RuleSource.AnyLossless, When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Flac,
+            OutBitDepth = MaxBitDepth, OutSampleRate = MaxSampleRate,
+        });
+        rules.Add(new ConversionRule { Source = RuleSource.Lossy, When = RuleWhen.Any, Action = RuleAction.Copy });
+        return rules;
+    }
+
+    /// <summary>One short line for the preset page: what gets converted, and to what.</summary>
+    public string Summary()
+    {
+        var targets = EffectiveRules().Where(r => r.Action == RuleAction.Convert)
+            .Select(r => $"{r.Format.Label()} {r.OutQualityText}").Distinct().ToList();
+        return targets.Count == 0 ? "Everything copied as it is" : "Converts to " + string.Join(", ", targets);
+    }
 }

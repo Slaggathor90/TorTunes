@@ -1090,4 +1090,79 @@ public class SyncEngineTests : IDisposable
         await Engine().RunAsync(Plan());
         Assert.True(File.Exists(CoverFile(_tracks.GetByPath(Cd)!.AlbumUid)));
     }
+
+    // ---------------------------------------------------------------
+    // Conversion rules: other formats (AAC, MP3, ALAC)
+
+    private static ConversionRule[] RulesToAac(int kbps = 192) =>
+    [
+        new() { Source = RuleSource.FlacOrAlac, When = RuleWhen.UpTo, MaxBitDepth = 16, MaxSampleRate = 48000, Action = RuleAction.Copy },
+        new() { Source = RuleSource.AnyLossless, When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Aac, OutBitrate = kbps, CoverMaxPx = 300 },
+        new() { Source = RuleSource.Lossy, When = RuleWhen.Any, Action = RuleAction.Copy },
+    ];
+
+    [Fact]
+    public async Task Rules_can_convert_to_AAC_and_only_the_files_a_rule_changes_are_redone()
+    {
+        _preset.Profile.Rules = [.. RulesToAac()];
+        var r = await Sync();
+        Assert.Equal(4, r.Added);
+
+        // Hi-res FLAC and the WAV became AAC in an .m4a with the tags and a small cover; the CD FLAC and MP3 were copied.
+        var hires = DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.m4a");
+        var aac = TagReader.Read(hires);
+        Assert.Equal(AudioCodec.Aac, aac.Codec);
+        Assert.Equal("Hi Res", aac.Title);
+        Assert.Equal("Aurora", aac.Artist);
+        Assert.True(aac.HasCover);
+        Assert.True(File.Exists(DestFile(Target, "Mina/Trains (2020)/02 - PCM.m4a")));
+        Assert.Equal(File.ReadAllBytes(Cd), File.ReadAllBytes(DestFile(Target, "Aurora/Snow (2020)/02 - CD.flac")));
+        Assert.Equal(File.ReadAllBytes(Mp3), File.ReadAllBytes(DestFile(Target, "Mina/Trains (2020)/01 - Lossy.mp3")));
+        using (var f = TagLib.File.Create(hires)) Assert.True(f.Tag.Pictures[0].Data.Count > 0);
+
+        var manifest = _store.GetManifest(_preset.Id).Where(m => m.Kind == EntryKind.Track).ToList();
+        Assert.Equal(2, manifest.Count(m => m.OutCodec == "AAC"));
+        Assert.All(manifest.Where(m => m.OutCodec == "AAC"), m => Assert.Equal(0, m.OutBitDepth));
+
+        Assert.False(Plan().HasChanges);
+
+        // A different bit rate redoes the two converted songs and leaves the copies alone.
+        _preset.Profile.Rules = [.. RulesToAac(128)];
+        var plan = Plan();
+        Assert.Equal(2, plan.Count(PlanAction.Replace));
+        Assert.Equal(2, plan.Count(PlanAction.Unchanged));
+    }
+
+    [Fact]
+    public async Task Rules_can_convert_to_MP3_with_ID3v2_3_tags()
+    {
+        _preset.Profile.Rules =
+        [
+            new() { Source = RuleSource.WavOrAiff, When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Mp3, OutBitrate = 192 },
+        ];
+        var r = await Sync();
+        Assert.Equal(4, r.Added); // a song no rule fits is copied as it is
+
+        var mp3 = DestFile(Target, "Mina/Trains (2020)/02 - PCM.mp3");
+        Assert.Equal(AudioCodec.Mp3, TagReader.Read(mp3).Codec);
+        Assert.Equal("PCM", TagReader.Read(mp3).Title);
+        using var f = TagLib.File.Create(mp3);
+        Assert.Equal(3, ((TagLib.Id3v2.Tag)f.GetTag(TagLib.TagTypes.Id3v2)).Version);
+        Assert.True(File.Exists(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.flac"))); // untouched by any rule: copied
+    }
+
+    [Fact]
+    public async Task Rules_can_convert_to_ALAC_without_going_above_the_song()
+    {
+        _preset.Profile.Rules =
+        [
+            new() { Source = RuleSource.AnyLossless, When = RuleWhen.Any, Action = RuleAction.Convert, Format = OutputFormat.Alac, OutBitDepth = 24, OutSampleRate = 192000 },
+        ];
+        await Sync();
+        var alac = TagReader.Read(DestFile(Target, "Aurora/Snow (2020)/02 - CD.m4a"));
+        Assert.Equal(AudioCodec.Alac, alac.Codec);
+        Assert.Equal(44100, alac.SampleRate); // a CD-quality song stays CD quality (TagLib does not report ALAC bit depth)
+        var hi = TagReader.Read(DestFile(Target, "Aurora/Snow (2020)/01 - Hi Res.m4a"));
+        Assert.Equal(AudioCodec.Alac, hi.Codec); // (TagLib misreads the rate of hi-res ALAC; ffmpeg writes 96 kHz / 24-bit correctly)
+    }
 }
