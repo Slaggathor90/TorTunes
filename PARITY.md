@@ -114,8 +114,8 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 *Written 2026-12-06 when the shared logic layer was finished. "Shared" = the logic is in `TorTunes.Shared`/Core/Sync/Playback, so the Mac interface only needs the screens. Tick a line when the Mac has it.*
 
 **Pages and navigation** (sidebar order and visibility is user-chosen: `SidebarLayout`, shared)
-- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs  *(Mac: Albums, Artists, Genres, Songs, Recently Added, Recently Played, Most Played and Favorites (songs only) done)*
-- [ ] *(Mac: create, rename, delete, add, remove, duplicate prompt done; drag and reorder not yet)* Playlists (create, rename, delete, reorder songs; drop albums/artists/genres/songs on one; duplicate prompt: `PlaylistRules`)
+- [ ] Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs  *(Mac, checked 2026-12-12: all pages done; Favorites has Songs/Albums/Artists views)*
+- [ ] *(Mac, checked 2026-12-12: done incl. drag in and reorder)* Playlists (create, rename, delete, reorder songs; drop albums/artists/genres/songs on one; duplicate prompt: `PlaylistRules`)
 - [ ] Devices (one page per sync preset), Settings, Customize sidebar
 - [ ] Search box that filters the current page (`LibraryFilter`), sort and year-sort toggles
 
@@ -126,13 +126,13 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - [ ] Output device choice; Windows-only: exclusive mode (WASAPI)
 
 **Library**
-- [x] Add/remove library folders (nested folders rejected), scan, live refresh after edits  *(Mac: add and scan done, remove not yet)*
-- [ ] *(Mac: hearts on songs done; albums and artists not yet)* Hearts for songs, albums and artists (`FavoritesService`); favorites come back from the card
+- [x] Add/remove library folders (nested folders rejected), scan, live refresh after edits  *(Mac: add, remove and scan done)*
+- [ ] *(Mac, checked 2026-12-12: songs, albums and artists done)* Hearts for songs, albums and artists (`FavoritesService`); favorites come back from the card
 - [ ] Delete Album/Song with the "also move files to the trash" tick box and Undo (`DeleteOperations`; wording says Recycle Bin or Trash)
 - [ ] Restore kept-out songs in Settings
 
 **Tags**
-- [ ] *(Mac: songs and whole albums done; artist editor, featured artists not yet)* Tag editor (songs), Edit Artist Tags, Edit Album Tags (`TagOperations`: save, Undo, featured artists to title)
+- [ ] *(Mac, checked 2026-12-12: songs, albums, Edit Artist Tags and Move Featured Artist done; Look Up inside Edit Album Tags not yet)* Tag editor (songs), Edit Artist Tags, Edit Album Tags (`TagOperations`: save, Undo, featured artists to title)
 - [ ] Look Up Online, Find Cover Art, cover resize settings
 - [x] Import to Library (copy/move with tags, optionally move originals to the trash)  *(Mac, 2026-12-07; per-song tags and Look Up Online not in the sheet yet)*
 
@@ -172,3 +172,4 @@ Planned Mac order, so Windows can object: sidebar with Library pages, Songs tabl
 - 2026-12-11 Windows: `.DS_Store` files and `Windows screens/` (screenshots of Tor's library, public repo) are no longer in the repo; don't commit screenshots of the real library. **Mac, before the next pull:** if git refuses because of local `.DS_Store` changes, run `git checkout -- .DS_Store mac/.DS_Store "Windows screens/.DS_Store"` first. The pull also deletes the screenshots from the Mac; to keep a local copy for comparing looks, run `git restore --source=7da473f -- "Windows screens"` (the folder is now ignored).
 - 2026-12-11 Windows, answer on Look Up Online: Windows also saves in the background and "Saved" (with Undo) stays 10 s. One difference: Windows downloads the cover before the dialog closes, so a failed download can be shown in it. No change planned.
 - 2026-12-11 Mac: seen the Windows notes up to `29c2cbc` (narrower `._` cleanup, screenshots out of the repo, Look Up Online answer). No objections; all test projects that build on the Mac pass and `mac/check-sync.sh` is OK.
+- 2026-12-12 Mac: checked the feature list against the code and ticked what was already built (all pages, playlists incl. reorder, remove library folder, hearts on albums/artists, Edit Artist Tags, Customize sidebar). Output-device picker is skipped by Tor's decision (the Mac follows the system sound menu). Still open on the Mac: Look Up Online inside Edit Album Tags and per-song tags in the Import sheet.
