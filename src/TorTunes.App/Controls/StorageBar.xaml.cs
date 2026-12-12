@@ -20,9 +20,14 @@ public sealed partial class StorageBar : UserControl
     {
         long total = Math.Max(1, plan.TotalBytes);
         long other = plan.OtherBytes;
-        long kept = plan.KeptBytes;
-        long remove = plan.ToRemoveBytes;
-        long add = plan.ToAddBytes;
+        // Tag-only edits are made in place on the card's copy: the file stays where it is, so it belongs to "Music", not to
+        // both the added and the removed part (the plan counts it in both; free space still nets out the same).
+        var tagEdits = plan.Of(PlanAction.UpdateTags).ToList();
+        long tagNew = tagEdits.Sum(i => i.EstimatedSize);
+        long tagOld = tagEdits.Sum(i => i.ExistingSize);
+        long kept = plan.KeptBytes + tagOld;
+        long remove = plan.ToRemoveBytes - tagOld;
+        long add = plan.ToAddBytes - tagNew;
         long freeNow = Math.Max(0, plan.FreeBytes - add); // still free once the additions land (before freed space)
 
         Set(ColOther, other, total);
@@ -32,11 +37,13 @@ public sealed partial class StorageBar : UserControl
         Set(ColFree, freeNow, total);
 
         OtherText.Text = $"Other {Format.Bytes(other)}";
-        SyncedText.Text = $"Music {Format.Bytes(kept)}";
+        SyncedText.Text = tagEdits.Count > 0 && tagOld > 0
+            ? $"Music {Format.Bytes(kept)} · {tagEdits.Count} edits ({Format.Bytes(tagOld)})"
+            : $"Music {Format.Bytes(kept)}";
         // Updated songs (tag edits, re-conversions, repairs) are written again, so their old copy shows in the red part
         // and the new one in the green part. Say so, instead of calling everything "added" and "removed".
         long added = plan.Of(PlanAction.Add).Sum(i => i.EstimatedSize);
-        long updated = add - added;
+        long updated = add - added; // re-conversions and repairs (tag edits are counted in "Music" above)
         long deleted = plan.Of(PlanAction.Delete).Sum(i => i.ExistingSize);
         long replaced = remove - deleted;
         AddText.Text = Join(added > 0 ? $"To be added ~{Format.Bytes(added)}" : null,
