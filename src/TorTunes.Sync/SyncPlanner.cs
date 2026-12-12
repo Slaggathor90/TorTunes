@@ -11,7 +11,7 @@ public enum PlanAction
     Add,
     /// <summary>Audio or the file's profile outcome changed: re-copy or re-encode.</summary>
     Replace,
-    /// <summary>Only tags or art changed: rewrite tags on the copy, no re-conversion.</summary>
+    /// <summary>Only tags or art changed: edit the tags on the copy, no re-conversion.</summary>
     UpdateTags,
     /// <summary>Only the destination path changed (e.g. naming pattern).</summary>
     Move,
@@ -182,12 +182,12 @@ public static class SyncPlanner
             long existingSize = onDisk ?? 0;
             PlanAction action;
             string reason;
-            if (e.OutSize == ManifestEntry.EditingSize) { action = PlanAction.Repair; reason = "An earlier tag update was interrupted"; }
+            if (e.OutSize == ManifestEntry.EditingSize) { action = PlanAction.Repair; reason = "An earlier edit was interrupted"; }
             else if (onDisk == null) { action = PlanAction.Repair; reason = "Missing on destination"; }
             else if (onDisk != e.OutSize) { action = PlanAction.Repair; reason = "Size on destination doesn't match"; }
             else if (e.MasterAudioHash != t.AudioHash) { action = PlanAction.Replace; reason = "Audio changed"; }
             else if (e.ProfileHash != sig) { action = PlanAction.Replace; reason = "Profile change affects this file"; }
-            else if (e.MasterTagHash != t.TagHash) { action = PlanAction.UpdateTags; reason = "Tags or art changed"; }
+            else if (e.MasterTagHash != t.TagHash) { action = PlanAction.UpdateTags; reason = "Tags or art edited"; }
             else if (!PathUtil.RelComparer.Equals(e.DestPath, dest)) { action = PlanAction.Move; reason = "Destination name changed"; }
             else { action = PlanAction.Unchanged; reason = ""; }
 

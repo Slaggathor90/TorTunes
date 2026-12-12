@@ -22,7 +22,7 @@ public sealed record SyncResult(int Added, int Replaced, int TagUpdates, int Mov
 {
     public string Summary =>
         Cancelled ? $"Cancelled. {Done} files done{(Failed > 0 ? $", {Failed} failed" : "")}." :
-        $"{Added} added, {Replaced} replaced, {TagUpdates} tags updated, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
+        $"{Added} added, {Replaced} replaced, {TagUpdates} edits, {Moved} moved, {Repaired} repaired, {Deleted} deleted" +
         (Playlists > 0 ? $", {Playlists} playlist{(Playlists == 1 ? "" : "s")} updated" : "") +
         (Covers > 0 ? $", {Covers} cover{(Covers == 1 ? "" : "s")} updated" : "") +
         (FavoritesFromCard > 0 ? $", {FavoritesFromCard} favorite{(FavoritesFromCard == 1 ? "" : "s")} from TorTunes on your device" : "") +

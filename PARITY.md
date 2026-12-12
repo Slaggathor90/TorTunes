@@ -40,6 +40,7 @@ The Mac interface doesn't exist yet. Until it does, the Windows changes below ar
 
 - [ ] Search field has an always-visible clear (x) button when it has text — came in the "search clear button" commit — for Mac — SwiftUI `.searchable` already has one; check it shows when unfocused.
 - [ ] Storage bar: tag-only edits are counted once, inside "Music" (label "Music X · N edits (size)"), no longer also as "Updated" and "Old versions replaced" — came in the "storage bar counts edits once" commit — for Mac — same change in the Mac storage bar; the plan numbers (toAdd/toRemove) are unchanged, so subtract the tag edits (UpdateTags items) from both.
+- [ ] Wording: tag-only changes are called "edits" everywhere (sync preview section "Edits", log line "N edits", reasons "Tags or art edited") — came in the "call them edits" commit — for Mac — the host sends these strings, so only check any Swift text of your own.
 
 - [ ] Customize sidebar: choose which Library pages show and their order (Settings → Sidebar). Saved as `sidebar_library`, format `recent,-played,albums,…` — Windows `0582838`, `45a51f4` — for Mac — the Mac sidebar should offer the same; pages: Recently Added, Recently Played, Most Played, Favorites, Albums, Artists, Genres, Songs. Playlists and Devices are not part of it. Parsing and saving the layout is shared (`TorTunes.Shared.SidebarLayout`).
 - [ ] Drag albums, artists, genres and songs onto a playlist (sidebar row or an open playlist page) — Windows `36b1c18`, `1a545ef` — for Mac — drop highlight and "Add to <name>" caption.

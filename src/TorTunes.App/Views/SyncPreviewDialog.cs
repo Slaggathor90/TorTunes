@@ -49,7 +49,7 @@ public sealed partial class SyncPreviewDialog : ContentDialog
         Section("Add", "", plan.Of(PlanAction.Add), i => i.DestPath + Conv(i));
         Section("Update (audio or conversion changed)", "",
             plan.Items.Where(i => i.Action is PlanAction.Replace or PlanAction.Repair), i => $"{i.DestPath}  ·  {i.Reason}{Conv(i)}");
-        Section("Update tags only", "", plan.Of(PlanAction.UpdateTags),
+        Section("Edits", "", plan.Of(PlanAction.UpdateTags),
             i => i.PathChanged ? $"{i.Existing!.DestPath} → {i.DestPath}" : i.DestPath);
         Section("Rename", "", plan.Of(PlanAction.Move), i => $"{i.Existing!.DestPath} → {i.DestPath}");
         Section("Delete from the device", "", plan.Of(PlanAction.Delete), i => $"{i.DestPath}  ·  {i.Reason}");

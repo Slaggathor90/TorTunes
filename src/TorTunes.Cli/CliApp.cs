@@ -137,7 +137,7 @@ public static class CliApp
     private static void PrintPlan(SyncPlan plan, bool details)
     {
         Console.WriteLine($"Preset \"{plan.Preset.Name}\" → {plan.TargetDir}");
-        Console.WriteLine($"  Add {plan.Count(PlanAction.Add)}, replace {plan.Count(PlanAction.Replace)}, update tags {plan.Count(PlanAction.UpdateTags)}, " +
+        Console.WriteLine($"  Add {plan.Count(PlanAction.Add)}, replace {plan.Count(PlanAction.Replace)}, edits {plan.Count(PlanAction.UpdateTags)}, " +
                           $"move {plan.Count(PlanAction.Move)}, repair {plan.Count(PlanAction.Repair)}, delete {plan.Count(PlanAction.Delete)}, " +
                           $"unchanged {plan.Count(PlanAction.Unchanged)}");
         Console.WriteLine($"  Storage: other {Bytes(plan.OtherBytes)}, synced {Bytes(plan.SyncedBytes)}, to add ~{Bytes(plan.ToAddBytes)}, " +
