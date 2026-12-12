@@ -24,7 +24,7 @@ All share one wrapper: `{"format": 1, "writer": "<machine>", "saved": "<UTC>", "
 | `playlists.json` | `pl\|<playlist id>` | `{name, songs:[song ids in order]}` |
 | `favorites.json` | `<track\|album\|artist>\|<id>` | `{}`; `deleted` = un-hearted |
 | `removed.json` | same key as a song | `{root, rel}`; songs deleted from the library with the files kept; `deleted` = restored |
-| `presets.json` | `preset\|<preset id>` | the whole preset (name, what to include, conversion, covers, naming) **without its destination**; songs and playlists inside the selection are ids. Each computer keeps its own destination, so a preset new on a computer waits for one |
+| `presets.json` | `preset\|<preset id>` | the whole preset (name, what to include, conversion, covers, naming) **without its destination**; songs and playlists inside the selection are ids. Each computer keeps its own destination, so a preset new on a computer waits for one. Since 2026-12-12 a preset's `Profile` may hold `Rules` (the conversion rules, enums written as words; see `ConversionRule`); presets without it behave as before |
 | `plays.json` | `p\|<song id>\|<start ticks>` | `{counted: 0 or 1}` |
 
 Nothing on the disk contains a local database number or an absolute path.
