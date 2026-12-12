@@ -190,6 +190,9 @@ public static class PlayerFiles
         if (Enum.TryParse<Core.Models.AudioCodec>(e.OutCodec, ignoreCase: true, out var codec)) copy.Codec = codec;
         if (e.OutBitDepth > 0) copy.BitDepth = e.OutBitDepth;
         if (e.OutSampleRate > 0) copy.SampleRate = e.OutSampleRate;
+        // A song converted to MP3 or AAC has the bit rate the rule chose (the signature ends in "|192k"), not the master's.
+        if (e.Action == "converted" && copy.Codec is Core.Models.AudioCodec.Mp3 or Core.Models.AudioCodec.Aac)
+            copy.Bitrate = System.Text.RegularExpressions.Regex.Match(e.ProfileHash, @"\|(\d+)k$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
         return copy.FormatLabel;
     }
 

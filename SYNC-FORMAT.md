@@ -57,7 +57,7 @@ or favorites would be lost. Format: a prefix plus a GUID without dashes, e.g. `t
 ```
 - Only songs that are actually on the card for this preset are listed. Albums, artists and playlists only include those songs.
 - `artistId` is the album artist (Album Artist, falling back to Artist); `artist` is the song's own artist text for display.
-- `format` describes the **copy on the card** (after any conversion), e.g. "FLAC 16/44.1" or "MP3 320 kbps".
+- `format` describes the **copy on the card** (after any conversion), e.g. "FLAC 16/44.1", "ALAC 16/44.1", "MP3 320 kbps" or "AAC 192 kbps". Added 2026-12-12 (approved by Tor): conversion rules can also produce **ALAC** (`.m4a`), **MP3** (`.mp3`, ID3v2.3 tags) and **AAC** (`.m4a`) files, so the manifest's `OutCodec` can be `Alac`, `Mp3` or `Aac` as well as `Flac`. The player must be able to play these when a preset uses such a rule; the layout and every other field are unchanged, so `formatVersion` stays 1.
 - `cover` is omitted when the album has no cover. Genres are taken from albums (`album.genre`).
 - `waveform` is worked out by the desktop from the master audio and cached, so it isn't recalculated every sync. Empty string if not available.
 - `recentlyAdded`: the 50 most recently added albums, newest first. An album's `addedAt` is the latest time any of its songs was **first** copied to the card. Tag-only updates, re-converts, repairs and re-copies of songs already on the card don't change it. A song removed from the card and added again later counts as new.
