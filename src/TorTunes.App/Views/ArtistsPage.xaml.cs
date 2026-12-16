@@ -24,7 +24,7 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
         InitializeComponent();
         ArtistList.ItemsSource = _artists;
         AlbumList.ItemsSource = _shownAlbums;
-        ArtistList.ContextFlyout = TrackMenu.Build(() => (ArtistList.SelectedItem as Artist)?.Albums.SelectMany(a => a.Tracks).ToList() ?? []);
+        TrackMenu.Attach(ArtistList,() => (ArtistList.SelectedItem as Artist)?.Albums.SelectMany(a => a.Tracks).ToList() ?? []);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

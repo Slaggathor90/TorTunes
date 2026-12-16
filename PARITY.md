@@ -38,6 +38,7 @@ Format: `- [ ] <what changed> — came in <commit> — for <Windows|Mac> — <no
 
 The Mac interface doesn't exist yet. Until it does, the Windows changes below are the starting list for it, and the feature inventory from step 0 of `MAC-PLAN.md` replaces this seed.
 
+- [ ] Right-clicking a row that is not selected (song, genre, artist) selects it and opens the menu for that row, never for the previously clicked one — came in the "right-click acts on the clicked row" commit — for Mac — check the genre and artist lists and the multi-selection song lists: a `.contextMenu` must be built from the clicked row, not from the current selection.
 - [ ] Search field has an always-visible clear (x) button when it has text — came in the "search clear button" commit — for Mac — SwiftUI `.searchable` already has one; check it shows when unfocused.
 - [ ] Storage bar: tag-only edits are counted once, inside "Music" (label "Music X · N edits (size)"), no longer also as "Updated" and "Old versions replaced" — came in the "storage bar counts edits once" commit — for Mac — same change in the Mac storage bar; the plan numbers (toAdd/toRemove) are unchanged, so subtract the tag edits (UpdateTags items) from both.
 - [ ] Wording: tag-only changes are called "edits" everywhere (sync preview section "Edits", log line "N edits", reasons "Tags or art edited") — came in the "call them edits" commit — for Mac — the host sends these strings, so only check any Swift text of your own.

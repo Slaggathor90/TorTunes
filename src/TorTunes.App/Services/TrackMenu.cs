@@ -1,4 +1,7 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using TorTunes.Core.Models;
 
 namespace TorTunes.App.Services;
@@ -39,21 +42,30 @@ public static class TrackMenu
     }
 
     /// <summary>
-    /// Gives a track list Explorer-style right-click: right-clicking a row that isn't selected selects just that row,
-    /// then the menu opens for the selection.
+    /// Gives a list (songs, genres, artists…) Explorer-style right-click: right-clicking a row that isn't selected
+    /// selects just that row, then the menu opens for the selection. Also covers Shift+F10 and the menu key.
+    /// Don't set a list's ContextFlyout instead: it leaves the old selection, so the menu acts on the wrong row.
     /// </summary>
     public static void Attach(ListViewBase list, Func<IReadOnlyList<Track>> selection, Action<IReadOnlyList<Track>>? play = null)
     {
         var menu = Build(selection, play);
-        list.RightTapped += (_, e) =>
+        list.ContextRequested += (_, e) =>
         {
-            if ((e.OriginalSource as Microsoft.UI.Xaml.FrameworkElement)?.DataContext is Track t && !list.SelectedItems.Contains(t))
+            var element = e.OriginalSource as DependencyObject;
+            while (element != null && element is not SelectorItem) element = VisualTreeHelper.GetParent(element);
+            var row = element as SelectorItem;
+            if (row != null && list.ItemFromContainer(row) is { } item && !list.SelectedItems.Contains(item))
             {
-                list.SelectedItems.Clear();
-                list.SelectedItems.Add(t);
+                if (list.SelectionMode == ListViewSelectionMode.Single) list.SelectedItem = item;
+                else
+                {
+                    list.SelectedItems.Clear();
+                    list.SelectedItems.Add(item);
+                }
             }
             if (selection().Count == 0) return;
-            menu.ShowAt(list, e.GetPosition(list));
+            if (e.TryGetPosition(list, out var at)) menu.ShowAt(list, at);
+            else menu.ShowAt(row ?? (FrameworkElement)list);
             e.Handled = true;
         };
     }

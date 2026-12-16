@@ -25,7 +25,7 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
         InitializeComponent();
         GenreList.ItemsSource = _genres;
         AlbumList.ItemsSource = _shownAlbums;
-        GenreList.ContextFlyout = TrackMenu.Build(SelectedTracks);
+        TrackMenu.Attach(GenreList, SelectedTracks);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

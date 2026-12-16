@@ -132,14 +132,4 @@ public sealed partial class PlayHistoryPage : Page, ITrackSelectionSource
             e.Handled = true;
         }
     }
-
-    /// <summary>Right-clicking a row that isn't selected selects it first (runs before the song menu opens).</summary>
-    private void List_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs e)
-    {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is HistoryRow r && !List.SelectedItems.Contains(r))
-        {
-            List.SelectedItems.Clear();
-            List.SelectedItems.Add(r);
-        }
-    }
 }
