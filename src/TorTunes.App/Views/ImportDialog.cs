@@ -311,7 +311,7 @@ public sealed partial class ImportDialog : ContentDialog
                 {
                     cts.Token.ThrowIfCancellationRequested();
                     ((IProgress<(int, int)>)progress).Report((i, files.Count));
-                    try { list.Add(TagReader.Read(files[i], hashAudio: false)); } // hashed afterwards, in the background
+                    try { list.Add(BackgroundWork.Run(() => TagReader.Read(files[i], hashAudio: false))); } // hashed afterwards, in the background
                     catch (Exception ex) { bad.Add($"{files[i]} — {ex.Message}"); }
                 }
                 return (list, bad);
@@ -358,12 +358,12 @@ public sealed partial class ImportDialog : ContentDialog
             var byDrive = tracks.GroupBy(t => Path.GetPathRoot(t.Path) ?? "", StringComparer.OrdinalIgnoreCase);
             await Task.WhenAll(byDrive.Select(drive => Task.Run(() =>
             {
-                var parallel = DriveKind.ReadParallelism(drive.First().Path);
+                var parallel = Math.Max(1, DriveKind.ReadParallelism(drive.First().Path) / 2); // gently: playback comes first
                 // Disk order: a spinning disk reads folder by folder, file by file, with the least head movement.
                 var files = drive.OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
                 Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, t =>
                 {
-                    try { t.AudioHash = AudioHasher.Compute(t.Path); }
+                    try { t.AudioHash = BackgroundWork.Run(() => AudioHasher.Compute(t.Path)); }
                     catch (Exception) { /* no hash: the duplicate check falls back to the tags */ }
                     Interlocked.Increment(ref _hashed);
                 });

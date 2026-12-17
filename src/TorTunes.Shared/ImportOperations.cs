@@ -161,7 +161,7 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
     private Task PrepareCoversAsync(ImportPlan plan)
     {
         var options = tags.CoverOptionsFromSettings();
-        return Task.Run(() =>
+        return Task.Run(() => BackgroundWork.Run(() =>
         {
             var prepared = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
             foreach (var c in plan.ToImport.Select(i => i.Changes).OfType<TagChanges>())
@@ -171,6 +171,6 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
                     prepared[c.Cover] = ready = TagEditService.PrepareCover(c.Cover, options);
                 c.Cover = ready;
             }
-        });
+        }));
     }
 }

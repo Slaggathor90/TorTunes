@@ -90,8 +90,9 @@ public sealed class LibraryScanner(LibraryDb db)
         var errors = new ConcurrentBag<(string, string)>();
         int processed = 0;
         progress?.Report(new ScanProgress(0, toRead.Count, null));
-        Parallel.ForEach(toRead, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, path =>
+        Parallel.ForEach(toRead, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, path =>
         {
+            using var _bg = BackgroundWork.Enter(); // playback comes first
             try
             {
                 var t = TagReader.Read(path);

@@ -33,6 +33,12 @@ public sealed class AudioEngine : IDisposable
     private const int Channels = 2;
     private const int FrameBytes = Channels * sizeof(float);
 
+    /// <summary>Audio rendered ahead of what is heard (shared output). Long enough that a busy computer cannot starve it.</summary>
+    private const float OutputBufferSeconds = 0.8f;
+
+    /// <summary>Per file, read ahead from disk by BASS on its own thread (about 6 s of a 24/192 FLAC).</summary>
+    private const int FileReadAheadBytes = 8 << 20;
+
     private static readonly Lock InitLock = new();
     private static bool _pluginsLoaded;
     private static int _sharedDevice; // the BASS device shared output uses ("Default"), once initialized
@@ -120,6 +126,7 @@ public sealed class AudioEngine : IDisposable
             {
                 throw new PlaybackException($"Could not start audio output ({Bass.LastError}).");
             }
+            Bass.AsyncFileBufferLength = FileReadAheadBytes;
             if (!_pluginsLoaded)
             {
                 LoadPlugins();
@@ -235,7 +242,7 @@ public sealed class AudioEngine : IDisposable
         _rate = rate;
         if (_mode == OutputMode.Shared)
         {
-            Bass.ChannelSetAttribute(_stream, ChannelAttribute.Buffer, 0.3);
+            Bass.ChannelSetAttribute(_stream, ChannelAttribute.Buffer, OutputBufferSeconds);
             Bass.ChannelSetAttribute(_stream, ChannelAttribute.Volume, _volume);
             Bass.ChannelSetSync(_stream, (SyncFlags)14 /* BASS_SYNC_DEV_FAIL */, 0, _deviceFailProc); // e.g. the device was unplugged
         }
@@ -390,10 +397,12 @@ public sealed class AudioEngine : IDisposable
     {
         Track? want;
         Slot? stale = null;
+        // Ask the queue outside _lock: the audio thread needs _lock every few milliseconds, and the queue is the UI's.
+        lock (_lock) { if (_current == null || !IsPlaying) return; }
+        want = NextTrackProvider?.Invoke();
         lock (_lock)
         {
             if (_current == null || !IsPlaying) return;
-            want = NextTrackProvider?.Invoke();
             if (_next != null && want != null && ReferenceEquals(_next.Track, want)) return;
             stale = _next;
             _next = null;
@@ -416,9 +425,10 @@ public sealed class AudioEngine : IDisposable
         var slot = Open(want);
         if (slot == null) return;
         bool used = false;
+        var stillWanted = ReferenceEquals(NextTrackProvider?.Invoke(), want); // outside _lock, as above
         lock (_lock)
         {
-            if (_next == null && _current != null && ReferenceEquals(NextTrackProvider?.Invoke(), want))
+            if (_next == null && _current != null && stillWanted)
             {
                 _next = slot;
                 used = true;
@@ -442,6 +452,7 @@ public sealed class AudioEngine : IDisposable
     {
         int written = 0;
         Track? advancedTo = null;
+        if (!_control.IsHeldByCurrentThread) AudioThread.Prioritize(); // not the first fill, done by Play on the UI thread
         lock (_lock)
         {
             while (written < length)
@@ -486,6 +497,7 @@ public sealed class AudioEngine : IDisposable
 
     private int OnWasapiData(IntPtr buffer, int length, IntPtr user)
     {
+        AudioThread.Prioritize();
         int got = Bass.ChannelGetData(_stream, buffer, length);
         return got < 0 ? 0 : got;
     }
@@ -561,7 +573,7 @@ public sealed class AudioEngine : IDisposable
 
     private Slot? Open(Track track)
     {
-        int src = Bass.CreateStream(track.Path, 0, 0, BassFlags.Decode | BassFlags.Float | BassFlags.Prescan | BassFlags.Unicode);
+        int src = Bass.CreateStream(track.Path, 0, 0, BassFlags.Decode | BassFlags.Float | BassFlags.Prescan | BassFlags.AsyncFile | BassFlags.Unicode); // AsyncFile: the disk is read by its own thread, never by the audio thread
         if (src == 0) return null;
         var info = Bass.ChannelGetInfo(src);
         var len = Bass.ChannelGetLength(src, PositionFlags.Bytes);

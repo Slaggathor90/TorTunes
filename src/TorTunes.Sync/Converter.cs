@@ -58,7 +58,7 @@ public sealed class Converter(string ffmpegPath)
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start ffmpeg.");
         try
         {
-            p.PriorityClass = ProcessPriorityClass.BelowNormal; // keep playback and the UI smooth
+            p.PriorityClass = ProcessPriorityClass.Idle; // playback and the UI come first: ffmpeg only uses what is left over
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // already finished (a Mac says "No such process")
         var stderr = p.StandardError.ReadToEndAsync(ct);

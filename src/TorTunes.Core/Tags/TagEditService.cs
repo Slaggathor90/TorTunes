@@ -36,6 +36,7 @@ public sealed class TagEditService(LibraryScanner scanner)
     public Task<TagEditResult> ApplyEachAsync(IReadOnlyList<(Track Track, TagChanges Changes)> edits, CoverOptions? coverOptions = null,
         IProgress<int>? progress = null, CancellationToken ct = default) => Task.Run(() =>
     {
+        using var _bg = BackgroundWork.Enter(); // playback comes first
         edits = edits.Where(e => !e.Changes.IsEmpty).ToList();
         if (edits.Count == 0) return new TagEditResult(0, []);
         var o = coverOptions ?? new CoverOptions();
@@ -103,6 +104,7 @@ public sealed class TagEditService(LibraryScanner scanner)
     /// <summary>Restores the tags (and folder covers) from before the most recent edit batch.</summary>
     public Task<TagEditResult> UndoAsync() => Task.Run(() =>
     {
+        using var _bg = BackgroundWork.Enter();
         List<TagSnapshot>? snaps;
         List<(string Path, byte[]? Previous)>? covers;
         lock (_lock)

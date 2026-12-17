@@ -55,15 +55,15 @@ public sealed class LibraryImporter(Converter? converter)
                     {
                         if (converter == null) throw new InvalidOperationException("ffmpeg.exe is needed to convert. Install it with: winget install Gyan.FFmpeg");
                         await converter.ConvertAsync(item.Source.Path, tmp, item.Decision, ct);
-                        Converter.WriteTagsFromMaster(item.Source.Path, tmp, CoverMode.KeepAsIs, 0);
+                        BackgroundWork.Run(() => Converter.WriteTagsFromMaster(item.Source.Path, tmp, CoverMode.KeepAsIs, 0));
                     }
                     else
                     {
-                        CopyFile(item.Source.Path, tmp);
+                        BackgroundWork.Run(() => CopyFile(item.Source.Path, tmp!)); // lowest priority: playback comes first
                     }
 
                     // The tag clean-up goes into the copy, before it gets its name. The original is never written.
-                    if (item.Changes is { IsEmpty: false } changes) TagWriter.Apply(tmp, changes);
+                    if (item.Changes is { IsEmpty: false } changes) BackgroundWork.Run(() => TagWriter.Apply(tmp, changes));
 
                     // Someone may have created a file with that name since planning: never overwrite, pick a free name.
                     if (File.Exists(final))
@@ -130,7 +130,7 @@ public sealed class LibraryImporter(Converter? converter)
     /// <summary>A copy whose tags were edited: the audio itself must still match the original.</summary>
     private static bool SameAudio(Track source, string copy)
     {
-        try { return source.AudioHash.Length > 0 && AudioHasher.Compute(copy) == source.AudioHash; }
+        try { return source.AudioHash.Length > 0 && BackgroundWork.Run(() => AudioHasher.Compute(copy)) == source.AudioHash; }
         catch (Exception) { return false; }
     }
 
