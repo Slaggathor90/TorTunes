@@ -48,6 +48,8 @@ public sealed partial class ImportDialog : ContentDialog
     private readonly StackPanel _sourcePanel = new() { Spacing = 16 };
     private readonly TextBlock _sourceText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _sourceDetail = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly HyperlinkButton _showBad = new() { Padding = new Thickness(0), FontSize = 12, Visibility = Visibility.Collapsed };
+    private readonly ScrollViewer _badScroll = new() { MaxHeight = 110, Visibility = Visibility.Collapsed, Content = new TextBlock { FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } };
     private readonly HyperlinkButton _addMore = new() { Content = "Add more folders…", Padding = new Thickness(0), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
 
     // Step 2: tags
@@ -113,7 +115,8 @@ public sealed partial class ImportDialog : ContentDialog
         pickRow.Children.Add(filesBtn);
         pickRow.Children.Add(new TextBlock { Text = "or drop here", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(6, 0, 0, 0) });
         _sourcePanel.Children.Add(pickRow);
-        _sourcePanel.Children.Add(Stack(2, _sourceText, _sourceDetail, _addMore));
+        _showBad.Click += (_, _) => { _badScroll.Visibility = Vis(_badScroll.Visibility != Visibility.Visible); UpdateBadLink(); };
+        _sourcePanel.Children.Add(Stack(2, _sourceText, _sourceDetail, _addMore, _showBad, _badScroll));
 
         // ---- step 2: tags ----
         _tags.Note = "Source files are never modified. Right-click an album to leave it out.";
@@ -279,6 +282,8 @@ public sealed partial class ImportDialog : ContentDialog
         _picked = normalized.Where(p => !normalized.Any(other => other != p && Directory.Exists(other) && PathUtil.IsSameOrInside(p, other))).ToList();
         _addMore.Visibility = Visibility.Visible;
         _sources = [];
+        _showBad.Visibility = Visibility.Collapsed;
+        _badScroll.Visibility = Visibility.Collapsed;
         _tags.Load([]);
         _plan = null;
         IsPrimaryButtonEnabled = false;
@@ -293,21 +298,21 @@ public sealed partial class ImportDialog : ContentDialog
         _sourceDetail.Text = _picked.Count == 1 ? _picked[0] : SourceNames(_picked);
         var progress = new Progress<(int Done, int Total)>(p => _sourceText.Text = $"Reading {p.Done} of {p.Total}…");
         List<Track> tracks;
-        int unreadable;
+        List<string> unreadableFiles;
         try
         {
             var picked = _picked;
-            (tracks, unreadable) = await Task.Run(() =>
+            (tracks, unreadableFiles) = await Task.Run(() =>
             {
                 var files = ImportPlanner.FindAudio(picked);
                 var list = new List<Track>();
-                int bad = 0;
+                var bad = new List<string>();
                 for (int i = 0; i < files.Count; i++)
                 {
                     cts.Token.ThrowIfCancellationRequested();
                     ((IProgress<(int, int)>)progress).Report((i, files.Count));
                     try { list.Add(TagReader.Read(files[i], hashAudio: false)); } // hashed afterwards, in the background
-                    catch (Exception) { bad++; }
+                    catch (Exception ex) { bad.Add($"{files[i]} — {ex.Message}"); }
                 }
                 return (list, bad);
             }, cts.Token);
@@ -316,6 +321,11 @@ public sealed partial class ImportDialog : ContentDialog
         catch (OperationCanceledException) { return; }
 
         _sources = tracks;
+        var unreadable = unreadableFiles.Count;
+        ((TextBlock)_badScroll.Content).Text = string.Join("\n", unreadableFiles);
+        _badScroll.Visibility = Visibility.Collapsed;
+        _showBad.Visibility = Vis(unreadable > 0);
+        UpdateBadLink();
         if (_sources.Count == 0)
         {
             _sourceText.Text = unreadable > 0 ? $"None of the {unreadable} music files could be read." : "No music files found.";
@@ -327,6 +337,12 @@ public sealed partial class ImportDialog : ContentDialog
         _tags.Load(_sources);
         if (_step == Step.Source) IsPrimaryButtonEnabled = true;
         _hashing = HashSourcesAsync(_sources, cts.Token);
+    }
+
+    private void UpdateBadLink()
+    {
+        var n = ((TextBlock)_badScroll.Content).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        _showBad.Content = _badScroll.Visibility == Visibility.Visible ? "Hide unreadable files" : $"Show the {n} unreadable {(n == 1 ? "file" : "files")}";
     }
 
     /// <summary>
@@ -484,11 +500,6 @@ public sealed partial class ImportDialog : ContentDialog
     private bool BuildRequest()
     {
         if (_plan is not { } plan) return false;
-        if (ImportRunner.IsRunning)
-        {
-            ShowError("Another import is still running. Wait for it to finish.");
-            return false;
-        }
         string? ffmpeg = null;
         if (plan.NeedsFfmpeg && (ffmpeg = FfmpegLocator.Find()) == null)
         {

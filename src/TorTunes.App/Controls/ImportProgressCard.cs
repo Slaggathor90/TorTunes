@@ -20,6 +20,7 @@ public sealed partial class ImportProgressCard : UserControl, IImportProgress
     private readonly HyperlinkButton _details = new() { Content = "Show failures", Padding = new Thickness(0), FontSize = 12, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _autoHide = new() { Interval = TimeSpan.FromSeconds(8) };
     private Action? _stop;
+    private int _queued;
     private IReadOnlyList<string> _failures = [];
 
     public ImportProgressCard()
@@ -70,6 +71,7 @@ public sealed partial class ImportProgressCard : UserControl, IImportProgress
         _autoHide.Stop();
         _stop = stop;
         _failures = [];
+        _queued = 0;
         _title.Text = "Importing";
         _detail.Text = $"0 of {total}";
         _bar.Visibility = Visibility.Visible;
@@ -91,6 +93,12 @@ public sealed partial class ImportProgressCard : UserControl, IImportProgress
         if (p.Remaining is { } left) text += $" · {SyncEta.Describe(left)}";
         _detail.Text = text;
         ToolTipService.SetToolTip(this, p.CurrentFile?.Replace('/', '\\'));
+    }
+
+    public void Queued(int count)
+    {
+        _queued = count;
+        if (_stop != null) _title.Text = count > 0 ? $"Importing · {count} queued" : "Importing";
     }
 
     /// <summary>A step without a count (adding to the library, recycling originals).</summary>

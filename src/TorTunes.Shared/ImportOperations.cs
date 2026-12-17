@@ -16,6 +16,9 @@ public interface IImportProgress
     void Report(ImportProgress progress);
     void Status(string text);
     void Finish(string title, string message, IReadOnlyList<string> failures);
+
+    /// <summary>How many more imports are waiting behind the running one (0 when none).</summary>
+    void Queued(int count) { }
 }
 
 /// <summary>
@@ -26,28 +29,88 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
 {
     private CancellationTokenSource? _cts;
     private Task? _current;
+    private readonly object _gate = new();
+    private readonly Queue<(ImportRequest Request, IImportProgress Card, TaskCompletionSource Done)> _queue = new();
+    private readonly List<(string Title, string Message, IReadOnlyList<string> Failures)> _finished = []; // earlier imports of this batch
 
     public bool IsRunning { get; private set; }
 
-    /// <summary>Stops the running import after the file it's on and waits for that (used when the app closes).</summary>
+    /// <summary>Stops the running import after the file it's on, drops the ones waiting, and waits (used when the app closes).</summary>
     public async Task StopAsync()
     {
+        CancelQueue();
         _cts?.Cancel();
         if (_current is { } t) await t;
     }
 
+    private void CancelQueue()
+    {
+        lock (_gate)
+            while (_queue.Count > 0) _queue.Dequeue().Done.TrySetResult();
+    }
+
+    /// <summary>Runs the import now, or queues it behind the one running. The task ends when this import is done.</summary>
     public Task RunAsync(ImportRequest request, IImportProgress card)
     {
-        if (IsRunning) return Task.CompletedTask;
-        IsRunning = true; // set here, not in the task, so a second call right behind this one is refused
-        return _current = RunCoreAsync(request, card);
+        lock (_gate)
+        {
+            if (IsRunning)
+            {
+                var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _queue.Enqueue((request, card, done));
+                card.Queued(_queue.Count);
+                return done.Task;
+            }
+            IsRunning = true; // set here, not in the task, so a second call right behind this one is queued
+            return _current = DrainAsync(request, card);
+        }
+    }
+
+    private async Task DrainAsync(ImportRequest request, IImportProgress card)
+    {
+        var next = (Request: request, Card: card, Done: (TaskCompletionSource?)null);
+        try
+        {
+            while (true)
+            {
+                try { await RunCoreAsync(next.Request, next.Card); }
+                finally { next.Done?.TrySetResult(); }
+                lock (_gate)
+                {
+                    if (_queue.Count == 0) return;
+                    var q = _queue.Dequeue();
+                    next = (q.Request, q.Card, q.Done);
+                }
+            }
+        }
+        finally
+        {
+            lock (_gate) IsRunning = false;
+        }
+    }
+
+    /// <summary>Reports an import's result. With more waiting it's kept, and shown together with the last one's.</summary>
+    private void Finish(IImportProgress card, string title, string message, IReadOnlyList<string> failures)
+    {
+        List<(string Title, string Message, IReadOnlyList<string> Failures)>? all = null;
+        lock (_gate)
+        {
+            if (_queue.Count > 0) { _finished.Add((title, message, failures)); return; }
+            if (_finished.Count > 0) { all = [.. _finished, (title, message, failures)]; _finished.Clear(); }
+        }
+        if (all == null) { card.Finish(title, message, failures); return; }
+        var worst = all.Any(f => f.Title == "Import failed") ? "Import failed"
+            : all.Any(f => f.Title == "Import stopped") ? "Import stopped"
+            : all.Any(f => f.Title == "Import finished with errors") ? "Import finished with errors" : "Import complete";
+        card.Finish(worst, string.Join(" ", all.Select(f => f.Message)), all.SelectMany(f => f.Failures).ToList());
     }
 
     private async Task RunCoreAsync(ImportRequest request, IImportProgress card)
     {
         using var cts = _cts = new CancellationTokenSource();
         var plan = request.Plan;
-        card.Start(plan.ToImport.Count(), cts.Cancel);
+        card.Start(plan.ToImport.Count(), () => { CancelQueue(); cts.Cancel(); });
+        lock (_gate) card.Queued(_queue.Count);
         try
         {
             var progress = new Progress<ImportProgress>(card.Report);
@@ -77,16 +140,15 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
             if (result.Failed.Count > 0) message += $" {result.Failed.Count} failed.";
 
             var failures = result.Failed.Select(f => $"{Path.GetFileName(f.Item.Source.Path)}: {f.Error}").ToList();
-            card.Finish(Title(result.Cancelled, result.Failed.Count), message, failures);
+            Finish(card, Title(result.Cancelled, result.Failed.Count), message, failures);
         }
         catch (Exception ex)
         {
             ErrorLog.Log(ex);
-            card.Finish("Import failed", ex.Message, []);
+            Finish(card, "Import failed", ex.Message, []);
         }
         finally
         {
-            IsRunning = false;
             _cts = null;
         }
     }
