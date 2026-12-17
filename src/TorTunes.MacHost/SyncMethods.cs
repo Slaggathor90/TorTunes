@@ -226,9 +226,17 @@ public static class SyncMethods
             return new
             {
                 connected = true, summary = "", next = SyncSummary.NextLine(plan), nextDetail = SyncSummary.NextDetail(plan),
-                storage = (object?)new { total = plan.TotalBytes, free = plan.FreeBytes, other = plan.OtherBytes, kept = plan.KeptBytes, toAdd = plan.ToAddBytes, toRemove = plan.ToRemoveBytes, projectedFree = plan.ProjectedFree, fits = plan.Fits },
+                storage = Storage(plan),
                 rows = rows.Select(Dto).ToList(),
             };
+            // Tag edits happen in place, so they count once, in "kept" (as the Windows storage bar does); free space nets out the same.
+            static object Storage(SyncPlan plan)
+            {
+                var edits = plan.Of(PlanAction.UpdateTags).ToList();
+                long newSize = edits.Sum(i => i.EstimatedSize), oldSize = edits.Sum(i => i.ExistingSize);
+                return new { total = plan.TotalBytes, free = plan.FreeBytes, other = plan.OtherBytes, kept = plan.KeptBytes + oldSize, toAdd = plan.ToAddBytes - newSize, toRemove = plan.ToRemoveBytes - oldSize,
+                             projectedFree = plan.ProjectedFree, fits = plan.Fits, edits = edits.Count, editBytes = oldSize };
+            }
             static object Dto(ContentRow r) => new { status = r.Status.ToString(), badge = r.Badge, title = r.Title, subtitle = r.Subtitle, size = r.Size, note = r.Note, trackId = r.Track?.Id };
         });
 

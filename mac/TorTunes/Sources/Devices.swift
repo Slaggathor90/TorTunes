@@ -116,7 +116,7 @@ struct TreeRow: Decodable, Identifiable, Sendable {
     var id: String { "\(index)|\(kind)|\(key)" }
 }
 struct TreeReply: Decodable, Sendable { let rows: [TreeRow]; let summary: String }
-struct StorageInfo: Decodable, Sendable { let total: Int, free: Int, other: Int, kept: Int, toAdd: Int, toRemove: Int, projectedFree: Int, fits: Bool }
+struct StorageInfo: Decodable, Sendable { let total: Int, free: Int, other: Int, kept: Int, toAdd: Int, toRemove: Int, projectedFree: Int, fits: Bool, edits: Int?, editBytes: Int? }
 struct ContentItem: Decodable, Identifiable, Sendable {
     let status: String, badge: String, title: String, subtitle: String, size: String, note: String
     let trackId: Int?
@@ -377,6 +377,7 @@ private struct StorageBar: View {
                 .background(RoundedRectangle(cornerRadius: 4).fill(.quaternary)).clipShape(RoundedRectangle(cornerRadius: 4))
             }
             .frame(height: 10)
+            if let n = info.edits, n > 0, let eb = info.editBytes, eb > 0 { Text("Music \(bytes(info.kept)) · \(n) \(n == 1 ? "edit" : "edits") (\(bytes(eb)))").font(.caption).foregroundStyle(.secondary) }
             Text("\(bytes(info.free)) free now" + (info.toAdd > 0 || info.toRemove > 0 ? ", \(bytes(info.projectedFree)) after the sync" : "") + (info.fits ? "" : " · the songs don't fit on this device"))
                 .font(.caption).foregroundStyle(info.fits ? Color.secondary : Color.red)
         }
