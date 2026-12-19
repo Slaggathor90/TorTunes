@@ -8,6 +8,7 @@ struct TorTunesApp: App {
         WindowGroup {
             ContentView()
                 .environment(library)
+                .onOpenURL { url in Task { await library.openLibraryFile(url.path) } } // double-clicked library file
                 .task {
                     await library.start()
                     if CommandLine.arguments.contains("--check") { await library.check() } // mac/check-app.sh
@@ -18,7 +19,10 @@ struct TorTunesApp: App {
                 }
         }
         .commands {
-            CommandGroup(replacing: .newItem) {} // one library window: no "New Window"
+            CommandGroup(replacing: .newItem) { // one library window: no "New Window"; the File menu opens libraries instead
+                Button("New Library…") { Task { await library.newLibraryPanel() } }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Open Library…") { Task { await library.openLibraryPanel() } }.keyboardShortcut("o", modifiers: .command)
+            }
             CommandMenu("Playback") {
                 Button(library.player.playing ? "Pause" : "Play") { library.playPause() }.keyboardShortcut(.space, modifiers: [])
                 Button("Next") { library.next() }.keyboardShortcut(.rightArrow, modifiers: .command)

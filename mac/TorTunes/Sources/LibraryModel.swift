@@ -178,6 +178,12 @@ final class LibraryModel {
     private var coverKeyShown: String?
     var problem: String? // the screens clear it when the person closes the message
     private(set) var engineStarts = 0
+    /// Non-nil while TorTunes has no library to show: the New / Open / Locate screen (LibraryChooserView).
+    var libraryChoice: LibraryState?
+    /// The library that is open (its name and file), for Settings.
+    private(set) var currentLibrary: LibraryState?
+    private var eventsStarted = false
+    private var restartingEngine = false
 
     let host = HostConnection()
     let importer: ImportModel
@@ -201,7 +207,12 @@ final class LibraryModel {
         engineStarts = 1
         do {
             try await host.start()
-            Task { for await event in host.events { handle(event) } }
+            if !eventsStarted { eventsStarted = true; Task { for await event in host.events { handle(event) } } }
+            if let state = try? await host.call("library.current", as: LibraryState.self) {
+                if state.state != "open" { libraryChoice = state; return } // the start screen asks; choosing restarts the engine
+                currentLibrary = state
+            }
+            libraryChoice = nil
             await loadUISettings()
             await loadPlaylists()
             await loadDevices()
@@ -209,6 +220,34 @@ final class LibraryModel {
             if let first = sidebar.first(where: { $0.tag == page }) ?? sidebar.first { page = first.tag }
             await reload()
         } catch { problem = error.localizedDescription }
+    }
+
+    /// Opening or making a library switches to it: the helper remembers the choice and ends itself, and `handle` starts it again.
+    /// Returns an error text, or nil when the switch began.
+    func switchLibrary(_ method: String, _ params: [String: any Sendable]) async -> String? {
+        do {
+            let answer = try await host.call(method, params, as: LibraryAnswer.self)
+            if !answer.ok { return answer.error }
+            restartingEngine = true
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    /// File → Open Library… (also the start screen's Open and Locate).
+    func openLibraryPanel(report: @escaping (String) -> Void = { _ in }) async {
+        guard let file = LibraryPanels.libraryFile() else { return }
+        await openLibraryFile(file, report: report)
+    }
+
+    /// A library file chosen in a panel, or double-clicked in Finder.
+    func openLibraryFile(_ file: String, report: @escaping (String) -> Void = { _ in }) async {
+        if let error = await switchLibrary("library.open", ["file": file]) { report(error); if libraryChoice == nil { problem = error } }
+    }
+
+    /// File → New Library…: asks for the music folder.
+    func newLibraryPanel(report: @escaping (String) -> Void = { _ in }) async {
+        guard let folder = LibraryPanels.musicFolder() else { return }
+        if let error = await switchLibrary("library.new", ["folder": folder]) { report(error); if libraryChoice == nil { problem = error } }
     }
 
     private func handle(_ event: HostEvent) {
@@ -237,6 +276,7 @@ final class LibraryModel {
         case "player.error":
             if let message = event.data["message"] as? String { problem = message }
         case "host.stopped":
+            if restartingEngine { restartingEngine = false; engineStarts = 0; Task { await start() }; break } // a library was chosen: start again, which opens it
             problem = HostError.stopped.localizedDescription
         default: break
         }

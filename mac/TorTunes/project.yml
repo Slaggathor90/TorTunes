@@ -27,6 +27,18 @@ targets:
         CFBundleDisplayName: TorTunes
         LSMinimumSystemVersion: "15.0"
         NSHumanReadableCopyright: "Free and open source. Not for sale."
+        # Double-clicking a library file opens it in TorTunes.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: TorTunes Library
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.tortunes.library]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.tortunes.library
+            UTTypeDescription: TorTunes Library
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [tortuneslibrary]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tortunes.TorTunes

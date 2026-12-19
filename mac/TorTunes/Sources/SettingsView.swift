@@ -71,17 +71,24 @@ struct SettingsView: View {
 
     @ViewBuilder private func content(_ info: SettingsInfo) -> some View {
         let host = library.host
-        section("Library folders") {
+        section("Library") {
+            if let current = library.currentLibrary {
+                Text(current.name).font(.headline)
+                Text(current.file).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            HStack {
+                Button("Open Library…") { Task { await library.openLibraryPanel() } }
+                Button("New Library…") { Task { await library.newLibraryPanel() } }
+            }
+            Text("Your music files are the masters. TorTunes looks for new files when the library opens and when you press Rescan.").font(.callout).foregroundStyle(.secondary)
             if info.roots.isEmpty { Text("No folders yet.").foregroundStyle(.secondary) }
             ForEach(info.roots) { root in
                 HStack {
                     Image(systemName: "folder"); Text(root.path).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Remove") { removing = root }
                 }
             }
             HStack {
-                Button("Add Folder…") { addFolder() }
                 Button("Rescan") { Task { await model.run(host, "library.rescan") } }
                 Button("Full Rescan") { Task { await model.run(host, "library.rescan", ["force": true]) } }
             }
@@ -92,14 +99,8 @@ struct SettingsView: View {
                 }
             }
         }
-        section("Library disk") {
-            Toggle("Keep playlists, favorites and play history on the library disk", isOn: Binding(get: { info.home.enabled }, set: { on in
-                Task {
-                    model.homeStatus = on ? "Saving a backup of the database, then syncing…" : ""
-                    if let a = try? await host.call("home.set", ["enabled": on], as: HomeAnswer.self) { model.homeStatus = a.status }
-                    await model.load(host)
-                }
-            }))
+        section("Saved with the library") {
+            Text("Your playlists, hearts and history are saved in a .tortunes folder next to your library file, so another computer that opens the library sees the same. Your music files are never touched.").font(.callout).foregroundStyle(.secondary)
             if !model.homeStatus.isEmpty { Text(model.homeStatus).font(.callout).foregroundStyle(.secondary) }
         }
         section("Sidebar") {

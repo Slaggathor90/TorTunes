@@ -58,6 +58,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullScreen = false }
         .toolbar(fullScreen && library.showNowPlaying ? .hidden : .automatic, for: .windowToolbar)
         .tint(Color.amberFill) // the app's accent is amber (DESIGN.md), not the system blue
+        .overlay { if let choice = library.libraryChoice { LibraryChooserView(state: choice) } } // no library to show yet: New / Open / Locate
         .frame(minWidth: 800, minHeight: 500)
         .sheet(isPresented: $importer.showing) { ImportSheet() }
         .sheet(isPresented: $tagEditor.showing) { TagEditorSheet() }
