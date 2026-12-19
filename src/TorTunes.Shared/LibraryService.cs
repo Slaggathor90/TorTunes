@@ -18,7 +18,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public RootRepository Roots { get; }
     public TrackRepository Tracks { get; }
     public LibraryScanner Scanner { get; }
-    public LibraryWatcher Watcher { get; }
     public Core.Tags.TagEditService Tags { get; }
     public PlaylistRepository Playlists { get; }
     public PlayHistoryRepository History { get; }
@@ -115,7 +114,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Roots = new RootRepository(Db);
         Tracks = new TrackRepository(Db);
         Scanner = new LibraryScanner(Db);
-        Watcher = new LibraryWatcher(Db, Scanner);
         Tags = new Core.Tags.TagEditService(Scanner);
         Playlists = new PlaylistRepository(Db);
         History = new PlayHistoryRepository(Db);
@@ -127,14 +125,12 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Playlists.Changed += (_, _) => RequestHomeSync();
         PlaysChanged += (_, _) => RequestHomeSync();
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
-        Scanner.RootsMoved += (_, _) => _ui.TryEnqueue(Watcher.Restart); // watch the folders at their new paths
     }
 
     public async Task StartAsync()
     {
         await Task.Run(Home.Prepare); // the disk's ids first, so new songs get them
         await ReloadAsync();
-        Watcher.Restart();
         await RescanAsync();
         await SyncHomeAsync();
     }
@@ -187,7 +183,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public LibraryRoot AddRoot(string path)
     {
         var root = Roots.Add(path);
-        Watcher.Restart();
         _ = RescanAsync();
         return root;
     }
@@ -196,7 +191,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public async Task<LibraryRoot> AddRootAndScanAsync(string path, IProgress<ScanProgress>? progress, CancellationToken ct)
     {
         var root = Roots.Add(path);
-        Watcher.Restart();
         await Scanner.ScanRootAsync(root, progress, ct);
         await ReloadAsync();
         return root;
@@ -212,7 +206,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     public void RemoveRoot(long id)
     {
         Roots.Remove(id);
-        Watcher.Restart();
         _ = ReloadAsync();
     }
 
@@ -229,7 +222,6 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     {
         _scanCts?.Cancel();
         _homeDebounce?.Cancel();
-        Watcher.Dispose();
         try { if (Home.Enabled) Home.SyncAll(); } catch (Exception ex) { ErrorLog.Log(ex); } // last save on the way out
     }
 }

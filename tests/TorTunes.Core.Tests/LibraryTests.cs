@@ -160,33 +160,6 @@ public class LibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task Watcher_picks_up_new_and_deleted_files()
-    {
-        var lib = MakeLibrary();
-        _roots.Add(lib);
-        await _scanner.ScanAllAsync();
-        using var watcher = new LibraryWatcher(_db, _scanner, TimeSpan.FromMilliseconds(200));
-        watcher.Restart();
-
-        var tmp = TestAudio.Make(_dir.Sub("staging", "new.flac"), "flac", title: "New");
-        File.Move(tmp, Path.Combine(lib, "Artist B", "Single", "02.flac"));
-        File.Delete(Path.Combine(lib, "Artist A", "Album 1", "01.flac"));
-
-        await WaitUntil(() => _tracks.GetAll().Any(t => t.Title == "New") && _tracks.Count() == 3);
-        Assert.DoesNotContain(_tracks.GetAll(), t => t.Title == "One");
-    }
-
-    private static async Task WaitUntil(Func<bool> cond, int timeoutMs = 10000)
-    {
-        var start = Environment.TickCount64;
-        while (!cond())
-        {
-            if (Environment.TickCount64 - start > timeoutMs) Assert.Fail("Timed out waiting for condition");
-            await Task.Delay(100);
-        }
-    }
-
-    [Fact]
     public void Date_added_comes_from_the_file_and_survives_later_updates()
     {
         var lib = MakeLibrary();
