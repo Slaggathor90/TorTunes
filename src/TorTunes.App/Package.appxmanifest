@@ -32,6 +32,17 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+      <Extensions>
+        <!-- Double-clicking a library file opens it in TorTunes. -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="tortuneslibrary">
+            <uap:DisplayName>TorTunes Library</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.tortuneslibrary</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

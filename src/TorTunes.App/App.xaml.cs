@@ -48,7 +48,34 @@ public partial class App : Application
         catch { /* nothing more we can do */ }
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    /// <summary>The library file TorTunes was opened with (double-clicked, or given on the command line), if any.</summary>
+    private static string? ActivatedLibraryFile()
+    {
+        try
+        {
+            var a = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+            if (a.Kind == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.File
+                && a.Data is Windows.ApplicationModel.Activation.IFileActivatedEventArgs f && f.Files.FirstOrDefault()?.Path is { Length: > 0 } p)
+                return p;
+        }
+        catch (Exception ex) { LogError(ex); }
+        return Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(Core.Home.LibraryFile.Extension, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Starts TorTunes again (after Open Library chose another library: the next start opens the one chosen last).
+    /// Saves what is open first.
+    /// </summary>
+    public static void Restart()
+    {
+        try { Sync.Dispose(); Player.Dispose(); Library.Dispose(); }
+        catch (Exception ex) { LogError(ex); }
+        try { Microsoft.Windows.AppLifecycle.AppInstance.Restart(""); }
+        catch (Exception ex) { LogError(ex); }
+        Current.Exit(); // only reached if the restart didn't happen: the library is chosen, so opening TorTunes again gets it
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var ui = new WinUiDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         ErrorLog.Handler = LogError;
@@ -56,9 +83,15 @@ public partial class App : Application
         // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
         // Which library: the file that was double-clicked, else the one open last time (an older library gets its file now).
-        // Nothing remembered yet: the New/Open chooser (next step); until then a bare database.
-        var file = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(Core.Home.LibraryFile.Extension, StringComparison.OrdinalIgnoreCase));
-        var start = Core.Home.LibraryOpener.Start(Core.Home.LibraryRegistry.ForThisComputer(), file);
+        // Nothing remembered, or the remembered one can't be found: the chooser asks (New, Open, Locate).
+        var registry = Core.Home.LibraryRegistry.ForThisComputer();
+        var start = Core.Home.LibraryOpener.Start(registry, ActivatedLibraryFile());
+        if (start.Kind != Core.Home.StartKind.Open)
+        {
+            var chosen = await Services.LibraryChooser.ShowAsync(registry, start);
+            if (chosen == null) { Exit(); return; }
+            start = new Core.Home.StartResult(Core.Home.StartKind.Open, chosen);
+        }
         Library = new LibraryService(ui, start.Location);
         Settings = new AppSettings(Library.Db);
         Favorites = new FavoritesService(ui, Library.Db);

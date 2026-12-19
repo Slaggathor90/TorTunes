@@ -19,6 +19,7 @@ public sealed partial class SettingsPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         _loading = true;
+        ShowLibrary();
         LoadRoots();
         LoadRemoved();
 
@@ -70,20 +71,33 @@ public sealed partial class SettingsPage : Page
         NoRoots.Visibility = roots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void AddRoot_Click(object sender, RoutedEventArgs e)
+    private void ShowLibrary()
     {
-        await FolderActions.AddLibraryFolderAsync(XamlRoot);
-        LoadRoots();
+        var loc = App.Library.Location;
+        LibraryNameText.Text = loc?.Info.Name ?? "No library file";
+        LibraryFileText.Text = loc?.FilePath ?? "";
     }
 
-    private async void RemoveRoot_Click(object sender, RoutedEventArgs e)
+    private void LibraryProblem(string text)
     {
-        var id = (long)((Button)sender).Tag;
-        if (!await FolderActions.ConfirmAsync(XamlRoot, "Remove library folder?",
-                "Its songs disappear from TorTunes. The files on disk are not touched.", "Remove"))
-            return;
-        App.Library.RemoveRoot(id);
-        LoadRoots();
+        LibraryMessage.Text = text;
+        LibraryMessage.Visibility = Visibility.Visible;
+    }
+
+    private async void OpenLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var file = await LibraryPicker.PickLibraryFileAsync(WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        if (file == null) return;
+        if (LibraryPicker.SwitchTo(file) is { } error) LibraryProblem(error);
+    }
+
+    private async void NewLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = await LibraryPicker.PickMusicFolderAsync(WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        if (folder == null) return;
+        var r = Core.Home.LibraryOpener.CreateIn(Core.Home.LibraryRegistry.ForThisComputer(), folder);
+        if (r.Location == null) { LibraryProblem(r.Error); return; }
+        if (LibraryPicker.SwitchTo(r.Location.FilePath) is { } error) LibraryProblem(error);
     }
 
     private void Rescan_Click(object sender, RoutedEventArgs e) => App.Run(App.Library.RescanAsync());
