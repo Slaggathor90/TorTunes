@@ -54,6 +54,7 @@ public static class CoverDrop
             App.MainWindow.ShowError("That file isn't a readable image.");
             return;
         }
+        Core.Breadcrumbs.Note($"cover: applying to {tracks.Count} songs");
         await TagActions.ApplyAsync(tracks, new TagChanges { Cover = image });
     }
 }

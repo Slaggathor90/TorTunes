@@ -167,9 +167,14 @@ public sealed partial class CoverSearchDialog : ContentDialog
         if (twin != null && twin.Order < order) return;
 
         var bmp = new BitmapImage();
-        using (var ms = new MemoryStream(bytes))
+        try
+        {
+            using var ms = new MemoryStream(bytes);
             await bmp.SetSourceAsync(ms.AsRandomAccessStream());
+        }
+        catch (Exception ex) { App.LogError(ex); return; } // a picture Windows can't read: skip it
         if (ct.IsCancellationRequested) return;
+        Core.Breadcrumbs.Note($"cover search: showing {r.DisplayTitle}");
         var info = string.Join(" · ", new[] { r.Year > 0 ? r.Year.ToString() : "", r.Country, r.Format }.Where(s => s.Length > 0));
         var choice = new CoverChoice
         {

@@ -397,9 +397,16 @@ public sealed partial class TagEditorPanel : UserControl
             ArtInfo.Text = "That file isn't a readable image.";
             return;
         }
+        Core.Breadcrumbs.Note($"cover: new image {w}x{h}, {bytes.Length} bytes");
+        try { await ShowImage(bytes); }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            ArtInfo.Text = "TorTunes can't show that image, so it wasn't used.";
+            return;
+        }
         _newCover = bytes;
         _removeCover = false;
-        await ShowImage(bytes);
         RemoveArtButton.IsEnabled = true;
         var resize = App.Settings.ResizeCoverOnEmbed && Math.Max(w, h) > App.Settings.CoverMaxPx;
         ArtInfo.Text = $"{w} × {h} · {Format.Bytes(bytes.Length)}" + (resize ? $"\nWill be resized to {App.Settings.CoverMaxPx} px" : "");
@@ -421,9 +428,11 @@ public sealed partial class TagEditorPanel : UserControl
         var def = e.GetDeferral();
         try
         {
+            Core.Breadcrumbs.Note("cover: image dropped on the tag editor");
             var bytes = await CoverDrop.ReadImageAsync(e.DataView);
             if (bytes != null) await SetNewCover(bytes);
         }
+        catch (Exception ex) { App.LogError(ex); ArtInfo.Text = "That image couldn't be used."; }
         finally { def.Complete(); }
     }
 
@@ -432,8 +441,13 @@ public sealed partial class TagEditorPanel : UserControl
         var picker = new Windows.Storage.Pickers.FileOpenPicker();
         foreach (var ext in new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp" }) picker.FileTypeFilter.Add(ext);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
-        var file = await picker.PickSingleFileAsync();
-        if (file != null) await SetNewCover(await File.ReadAllBytesAsync(file.Path));
+        try
+        {
+            Core.Breadcrumbs.Note("cover: choosing an image file");
+            var file = await picker.PickSingleFileAsync();
+            if (file != null) { Core.Breadcrumbs.Note($"cover: chose {file.Path}"); await SetNewCover(await File.ReadAllBytesAsync(file.Path)); }
+        }
+        catch (Exception ex) { App.LogError(ex); ArtInfo.Text = "That image couldn't be used."; }
     }
 
     private void RemoveArt_Click(object sender, RoutedEventArgs e)
