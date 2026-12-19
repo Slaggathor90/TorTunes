@@ -40,6 +40,7 @@ LibraryMethods.IsFavorite = favorites.IsFavorite;
 LibraryMethods.IsArtistFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Artist, a.Albums[0].Tracks[0].ArtistUid);
 LibraryMethods.IsAlbumFavorite = a => favorites.IsFavorite(TorTunes.Core.Data.FavoriteType.Album, a.Tracks[0].AlbumUid);
 SettingsMethods.Register(bridge, library);
+LibraryFileMethods.Register(bridge, TorTunes.Core.Home.LibraryRegistry.ForThisComputer(), start, () => Environment.Exit(0));
 favorites.Changed += (_, _) =>
 {
     library.RequestHomeSync();
