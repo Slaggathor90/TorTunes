@@ -39,6 +39,7 @@ public sealed class LibraryImporter(Converter? converter)
             for (int n = 0; n < items.Count; n++)
             {
                 var item = items[n];
+                Core.Breadcrumbs.Note($"import {n + 1}/{items.Count}: {item.DestRelPath}");
                 progress?.Report(new ImportProgress(n, items.Count, item.DestRelPath, eta.Remaining, eta.BytesPerSecond));
                 if (ct.IsCancellationRequested) { cancelled = true; break; }
                 string? tmp = null;

@@ -194,6 +194,7 @@ public partial class PlayerService : ObservableObject, IDisposable
     private void OnTrackChanged()
     {
         var t = Controller.CurrentTrack;
+        Core.Breadcrumbs.Note($"now playing: {t?.Path}");
         _plays.TrackStarted(t, DateTime.UtcNow, Controller.State == PlayerState.Playing);
         if (t != null && _library.AllTracks.FirstOrDefault(x => x.Id == t.Id) is { } fresh) t = fresh;
         CurrentTrack = t;

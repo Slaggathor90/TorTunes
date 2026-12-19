@@ -30,6 +30,7 @@ public partial class App : Application
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
+            Core.Breadcrumbs.Note($"unhandled UI error: {e.Exception?.GetType().Name}: {e.Exception?.Message}");
             LogError(e.Exception);
             e.Handled = true;
         };
@@ -68,7 +69,7 @@ public partial class App : Application
     /// </summary>
     public static void Restart()
     {
-        try { Sync.Dispose(); Player.Dispose(); Library.Dispose(); }
+        try { Sync.Dispose(); Player.Dispose(); Library.Dispose(); Core.Breadcrumbs.CleanExit(); }
         catch (Exception ex) { LogError(ex); }
         try { Microsoft.Windows.AppLifecycle.AppInstance.Restart(""); }
         catch (Exception ex) { LogError(ex); }
@@ -79,6 +80,13 @@ public partial class App : Application
     {
         var ui = new WinUiDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         ErrorLog.Handler = LogError;
+        // What the app was doing is kept on disk; if the last session died without a clean exit, its trail goes in errors.log.
+        var version = Windows.ApplicationModel.Package.Current.Id.Version;
+        if (Core.Breadcrumbs.Start(DataFolder, $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}") is { } trail)
+        {
+            try { File.AppendAllText(Path.Combine(DataFolder, "errors.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] The last session ended without closing normally. Its last steps:\n{trail}\n\n"); }
+            catch { }
+        }
         TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(DataFolder, "ffmpeg"); // where "Get ffmpeg" will put its copy
         // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
@@ -89,7 +97,7 @@ public partial class App : Application
         if (start.Kind != Core.Home.StartKind.Open)
         {
             var chosen = await Services.LibraryChooser.ShowAsync(registry, start);
-            if (chosen == null) { Exit(); return; }
+            if (chosen == null) { Core.Breadcrumbs.CleanExit(); Exit(); return; }
             start = new Core.Home.StartResult(Core.Home.StartKind.Open, chosen);
         }
         Library = new LibraryService(ui, start.Location);
@@ -118,7 +126,7 @@ public partial class App : Application
         Player.SourceProvider = () => MainWindow.CurrentPlaySource();
         Notices.Target = MainWindow;
         Sync.Notices = Notices;
-        MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); };
+        MainWindow.Closed += (_, _) => { Sync.Dispose(); Player.Dispose(); Library.Dispose(); Core.Breadcrumbs.CleanExit(); };
         MainWindow.Activate();
         Run(Library.StartAsync());
     }

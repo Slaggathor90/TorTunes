@@ -161,6 +161,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         _scanCts?.Cancel();
         var cts = _scanCts = new CancellationTokenSource();
         IsScanning = true;
+        Core.Breadcrumbs.Note(force ? "scan starts (full)" : "scan starts");
         var progress = new Progress<ScanProgress>(p =>
         {
             if (p.Total > 0) Status = $"Scanning… {p.Processed:N0} of {p.Total:N0}";
@@ -169,6 +170,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         {
             var r = await Scanner.ScanAllAsync(progress, cts.Token, force);
             await ReloadAsync();
+            Core.Breadcrumbs.Note($"scan ended, {r.Errors.Count} unreadable files");
             if (r.Errors.Count > 0) Status = $"{AllTracks.Count:N0} songs · {r.Errors.Count} files could not be read";
         }
         catch (OperationCanceledException) { }

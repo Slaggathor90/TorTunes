@@ -92,6 +92,7 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
     /// <summary>Reports an import's result. With more waiting it's kept, and shown together with the last one's.</summary>
     private void Finish(IImportProgress card, string title, string message, IReadOnlyList<string> failures)
     {
+        Core.Breadcrumbs.Note($"import ended: {title}");
         List<(string Title, string Message, IReadOnlyList<string> Failures)>? all = null;
         lock (_gate)
         {
@@ -109,6 +110,7 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
     {
         using var cts = _cts = new CancellationTokenSource();
         var plan = request.Plan;
+        Core.Breadcrumbs.Note($"import starts: {plan.ToImport.Count()} songs into {plan.LibraryRoot}");
         card.Start(plan.ToImport.Count(), () => { CancelQueue(); cts.Cancel(); });
         lock (_gate) card.Queued(_queue.Count);
         try
@@ -117,6 +119,7 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
             await PrepareCoversAsync(plan);
             var result = await new LibraryImporter(request.Ffmpeg != null ? new Converter(request.Ffmpeg) : null).RunAsync(plan, progress, cts.Token);
 
+            Core.Breadcrumbs.Note($"import: copying done ({result.Imported.Count} ok, {result.Failed.Count} failed), adding to the library");
             card.Status("Adding to the library…");
             // Importing a song deleted earlier (files kept) to the same place lets it back in.
             library.Removed.Restore(result.Imported.Select(f => f.Path));
@@ -126,6 +129,7 @@ public sealed class ImportOperations(LibraryService library, TagOperations tags,
             var message = $"{n} {(n == 1 ? "song" : "songs")} added to {plan.LibraryRoot}.";
             if (request.RecycleOriginals && n > 0)
             {
+                Core.Breadcrumbs.Note("import: moving originals to the recycle bin");
                 card.Status($"Moving originals to the {trash.Name}…");
                 var roots = library.Roots.GetAll().Select(r => r.Path).ToList();
                 var originals = LibraryImporter.DeletableOriginals(result, roots);
