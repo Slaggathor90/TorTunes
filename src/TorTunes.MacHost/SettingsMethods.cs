@@ -79,13 +79,11 @@ public static class SettingsMethods
             return null;
         });
 
-        // The Library disk switch. Turning it on first backs up the database (shared HomeCoordinator.Enable).
-        bridge.Add("home.set", async args =>
+        // The Library disk switch is gone (a library always keeps its data on its disk). Older app builds may still call this: it just syncs.
+        bridge.Add("home.set", async _ =>
         {
-            if (!Bool(args, "enabled")) { library.Home.Enabled = false; return new { status = "Off. What is already on the disk stays there." }; }
-            var backup = await Task.Run(library.Home.Enable);
             await library.SyncHomeAsync();
-            return new { status = library.HomeStatus + "  Backup of the database before switching on: " + backup };
+            return new { status = library.HomeStatus };
         });
 
         bridge.Add("ffmpeg.get", async _ =>

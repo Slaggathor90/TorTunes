@@ -23,7 +23,7 @@ public class HomeCoordinatorTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
-    public async Task Nothing_is_written_to_the_disk_until_it_is_switched_on()
+    public async Task Nothing_is_written_to_the_disk_without_a_library()
     {
         await _scanner.ScanAllAsync();
         var home = new HomeCoordinator(_db);
@@ -32,7 +32,7 @@ public class HomeCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public async Task Switching_on_backs_up_the_database_first_and_then_writes_everything_without_touching_the_music()
+    public async Task Syncing_writes_everything_without_touching_the_music()
     {
         await _scanner.ScanAllAsync();
         var song = Path.Combine(_lib, "01.flac");
@@ -40,9 +40,7 @@ public class HomeCoordinatorTests : IDisposable
         var playlists = new PlaylistRepository(_db);
         playlists.Create("Mine", new TrackRepository(_db).GetAll().Select(t => t.Id));
 
-        var home = new HomeCoordinator(_db);
-        var backup = home.Enable();
-        Assert.True(File.Exists(backup));
+        var home = new HomeCoordinator(_db) { Enabled = true };
         var report = home.SyncAll();
 
         Assert.True(report.Ran);
@@ -52,16 +50,13 @@ public class HomeCoordinatorTests : IDisposable
         Assert.True(File.Exists(Path.Combine(HomeFile.FolderOf(_lib), "playlists.json")));
         Assert.Equal(before, (File.GetLastWriteTimeUtc(song), new FileInfo(song).Length));
         Assert.Single(playlists.GetAll()); // local data untouched
-        // the backup is a usable database with the playlist in it
-        Assert.Single(new PlaylistRepository(new LibraryDb(backup)).GetAll());
     }
 
     [Fact]
     public async Task A_second_run_changes_nothing_and_writing_to_the_disk_does_not_look_like_a_library_change()
     {
         await _scanner.ScanAllAsync();
-        var home = new HomeCoordinator(_db);
-        home.Enable();
+        var home = new HomeCoordinator(_db) { Enabled = true };
         home.SyncAll();
         var ids = File.ReadAllText(Path.Combine(HomeFile.FolderOf(_lib), "ids.json"));
         var again = home.SyncAll();

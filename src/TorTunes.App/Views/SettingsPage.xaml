@@ -66,9 +66,8 @@
             <TextBlock Text="Library disk" Style="{StaticResource Section}" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="10">
-                    <ToggleSwitch x:Name="HomeToggle" Header="Keep playlists, favorites and play history on the library disk" Toggled="Home_Toggled" />
                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                               Text="Saved in a .tortunes folder inside your library folder, so another computer using the same disk sees the same playlists, hearts and history. Your music files are never touched." />
+                               Text="Your playlists, hearts and history are saved in a .tortunes folder next to your library file, so another computer that opens the library sees the same. Your music files are never touched." />
                     <TextBlock x:Name="HomeStatusText" Style="{StaticResource Hint}" />
                 </StackPanel>
             </Border>

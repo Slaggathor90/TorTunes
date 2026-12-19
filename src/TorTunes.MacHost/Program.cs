@@ -21,7 +21,10 @@ TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(
 
 var bridge = new Bridge(Console.In, bridgeOut);
 var ui = new HostDispatcher();
-using var library = new LibraryService(ui);
+// Which library: `--library <file>` from the app, else the one open last time. Nothing remembered: the app asks (New/Open) and restarts us.
+var libraryFileArg = args.SkipWhile(a => a != "--library").Skip(1).FirstOrDefault();
+var start = TorTunes.Core.Home.LibraryOpener.Start(TorTunes.Core.Home.LibraryRegistry.ForThisComputer(), libraryFileArg);
+using var library = new LibraryService(ui, start.Location);
 var (albums, songs) = LibraryMethods.Register(bridge, library);
 
 // No sound (BASS missing, no output device) must not stop the library from working: playback methods then answer with the reason.

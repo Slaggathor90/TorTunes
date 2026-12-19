@@ -55,7 +55,11 @@ public partial class App : Application
         TorTunes.Core.Audio.FfmpegLocator.DownloadedFolder = Path.Combine(DataFolder, "ffmpeg"); // where "Get ffmpeg" will put its copy
         // Library folders are remembered by disk, so they follow the disk if its drive letter changes.
         Core.Library.Volumes.Locator = new Sync.WindowsVolumeLocator();
-        Library = new LibraryService(ui);
+        // Which library: the file that was double-clicked, else the one open last time (an older library gets its file now).
+        // Nothing remembered yet: the New/Open chooser (next step); until then a bare database.
+        var file = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.EndsWith(Core.Home.LibraryFile.Extension, StringComparison.OrdinalIgnoreCase));
+        var start = Core.Home.LibraryOpener.Start(Core.Home.LibraryRegistry.ForThisComputer(), file);
+        Library = new LibraryService(ui, start.Location);
         Settings = new AppSettings(Library.Db);
         Favorites = new FavoritesService(ui, Library.Db);
         Covers = new Core.Library.CoverCache(Core.Library.CoverCache.DefaultFolder);

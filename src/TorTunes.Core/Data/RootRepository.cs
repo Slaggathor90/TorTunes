@@ -48,6 +48,31 @@ public sealed class RootRepository(LibraryDb db)
         return new LibraryRoot { Id = id, Path = norm, VolumeId = volumeId, VolumePath = volumePath };
     }
 
+    /// <summary>
+    /// Makes the library's music folder (where its library file is) this database's library folder. A new database gets it
+    /// added. A database whose folder was somewhere else (a backup disk, another drive letter, a network share) has that
+    /// folder and all its songs moved to the new path; the songs keep their ids. Returns null when this database has several
+    /// folders and none of them is that one (nothing is changed then).
+    /// </summary>
+    public LibraryRoot? SetLibraryFolder(string path)
+    {
+        var norm = PathUtil.Normalize(path);
+        var key = PathUtil.Key(norm);
+        using var c = db.Open();
+        var all = GetAll(c);
+        if (all.Count == 0) return Add(path);
+        var same = all.FirstOrDefault(r => PathUtil.Key(r.Path) == key);
+        if (same == null)
+        {
+            if (all.Count > 1) return null;
+            Move(c, all[0].Id, norm);
+            same = all[0];
+        }
+        var (volumeId, volumePath) = Locate(norm);
+        c.Execute("UPDATE roots SET volume_id = @volumeId, volume_path = @volumePath WHERE id = @Id", new { volumeId, volumePath, same.Id });
+        return c.QuerySingle<LibraryRoot>($"SELECT {Columns} FROM roots WHERE id = @Id", new { same.Id });
+    }
+
     /// <summary>Removes the root and all its tracks from the DB. Files on disk are untouched.</summary>
     public void Remove(long rootId)
     {

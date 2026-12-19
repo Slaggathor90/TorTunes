@@ -100,10 +100,18 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
 
     public event EventHandler? Changed;
 
-    public LibraryService(IUiDispatcher ui)
+    /// <summary>The library that is open (its file, music folder and this computer's database). Null for a bare database (tests, CLI).</summary>
+    public Core.Home.LibraryLocation? Location { get; }
+
+    /// <summary>A bare database with no library file (tests, the CLI). The app uses the other constructor.</summary>
+    public LibraryService(IUiDispatcher ui) : this(ui, null) { }
+
+    /// <summary>Opens the library at <paramref name="location"/>: this computer's database for it, with its one folder pointed at where the library file is now.</summary>
+    public LibraryService(IUiDispatcher ui, Core.Home.LibraryLocation? location)
     {
         _ui = ui;
-        Db = new LibraryDb(LibraryDb.DefaultPath);
+        Location = location;
+        Db = new LibraryDb(location?.DbPath ?? LibraryDb.DefaultPath);
         Roots = new RootRepository(Db);
         Tracks = new TrackRepository(Db);
         Scanner = new LibraryScanner(Db);
@@ -112,7 +120,10 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         Playlists = new PlaylistRepository(Db);
         History = new PlayHistoryRepository(Db);
         Removed = new RemovedPathsRepository(Db);
-        Home = new Core.Home.HomeCoordinator(Db);
+        Home = new Core.Home.HomeCoordinator(Db) { Enabled = location != null };
+        // The library file's folder is the library's folder, wherever it is now (another drive letter, a backup disk, a network share).
+        if (location != null && Roots.SetLibraryFolder(location.Folder) == null)
+            HomeStatus = "This library's database has other folders; the library file's folder isn't one of them.";
         Playlists.Changed += (_, _) => RequestHomeSync();
         PlaysChanged += (_, _) => RequestHomeSync();
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();

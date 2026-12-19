@@ -17,7 +17,6 @@ public sealed record HomeReport(bool Ran, string Message, int Took, int Wrote, i
 /// </summary>
 public sealed class HomeCoordinator(LibraryDb db)
 {
-    public const string EnabledKey = "home_sync";
     private readonly RootRepository _roots = new(db);
     private readonly FavoritesRepository _favorites = new(db);
     private readonly Lock _lock = new();
@@ -25,27 +24,8 @@ public sealed class HomeCoordinator(LibraryDb db)
     /// <summary>More kinds of data from projects that sit on top of Core (sync presets).</summary>
     public Func<IReadOnlyList<IHomeDomain>>? ExtraDomains { get; set; }
 
-    public bool Enabled
-    {
-        get => db.GetSetting(EnabledKey) == "on";
-        set => db.SetSetting(EnabledKey, value ? "on" : "off");
-    }
-
-    /// <summary>
-    /// Turns the library-disk files on. First saves a copy of the database next to it (library.db.before-disk-sync.bak,
-    /// never overwritten) so the switch can always be undone. Returns the copy's path.
-    /// </summary>
-    public string Enable()
-    {
-        var backup = db.FilePath + ".before-disk-sync.bak";
-        if (!File.Exists(backup))
-        {
-            using var c = db.Open();
-            Dapper.SqlMapper.Execute(c, "VACUUM INTO @path", new { path = backup });
-        }
-        Enabled = true;
-        return backup;
-    }
+    /// <summary>On for every opened library (it has a library file). Off only for a bare database with no library (tests, the CLI).</summary>
+    public bool Enabled { get; set; }
 
     /// <summary>The library folder whose .tortunes holds the files: the first one by its place on its disk (the same on every computer).</summary>
     public LibraryRoot? HomeRoot() => _roots.GetAll()

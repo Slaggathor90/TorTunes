@@ -65,6 +65,11 @@ public sealed class LibraryScanner(LibraryDb db)
             .Where(TagReader.IsSupported)
             .ToList();
 
+        // A folder that is there but shows no songs at all while we know many (a network share that dropped, a disk still
+        // waking up) is not a library that was emptied: keep everything until files show up again.
+        if (onDisk.Count == 0 && known.Count > 0)
+            return new ScanResult(0, 0, 0, 0, [(root.Path, "No songs found in the folder (is the disk or network drive ready?); its songs were kept.")]);
+
         var seen = new HashSet<string>();
         var toRead = new List<string>();
         var removed = _removed.Keys();
@@ -118,7 +123,7 @@ public sealed class LibraryScanner(LibraryDb db)
         _tracks.DeleteByPaths(gone);
         var fresh = results.Where(t => !known.ContainsKey(PathUtil.Key(t.Path))).ToList();
         CarryOver(fresh);
-        AdoptDiskIds(fresh, [root]);
+        AdoptDiskIds(fresh, _roots.GetAll());
         _tracks.Upsert(results.ToList());
 
         if (results.Count > 0 || gone.Count > 0) LibraryChanged?.Invoke(this, EventArgs.Empty);
