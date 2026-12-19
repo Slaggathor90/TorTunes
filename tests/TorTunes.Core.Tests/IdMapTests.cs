@@ -89,6 +89,45 @@ public class IdMapTests : IDisposable
     }
 
     [Fact]
+    public async Task The_same_library_copied_somewhere_else_keeps_its_ids()
+    {
+        var pc = await Connect("pc");
+        pc.SyncIds("pc");
+        // The library (with its .tortunes folder) now lives on another disk, deeper in the folder tree.
+        var moved = _dir.Sub("Backup", "Old", "Deep", "Music");
+        foreach (var f in Directory.EnumerateFiles(_lib, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(moved, Path.GetRelativePath(_lib, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        var db = new LibraryDb(_dir.Sub("elsewhere", "library.db"));
+        var roots = new[] { new RootRepository(db).Add(moved) };
+        IdMapDomain.LoadHints(db, roots);
+        await new LibraryScanner(db).ScanAllAsync();
+        Assert.Equal(pc.Tracks().Select(t => t.Uid), new TrackRepository(db).GetAll().OrderBy(t => t.RelPath, StringComparer.Ordinal).Select(t => t.Uid));
+    }
+
+    [Fact]
+    public void Song_keys_do_not_depend_on_where_the_library_is_on_its_disk()
+    {
+        var onD = new LibraryRoot { Id = 1, Path = "D:/Music", VolumePath = "Music" };
+        var onF = new LibraryRoot { Id = 1, Path = "F:/Backup/Music", VolumePath = "Backup/Music" };
+        Assert.Equal(HomeKeys.Track(HomeKeys.BaseOf(onD, onD), "A/1.flac"), HomeKeys.Track(HomeKeys.BaseOf(onF, onF), "A/1.flac"));
+        Assert.Equal("t|A/1.FLAC", HomeKeys.Track("", "A\\1.flac"));
+    }
+
+    [Fact]
+    public void Ids_written_by_older_versions_under_the_disk_path_are_still_found()
+    {
+        var db = new LibraryDb(_dir.Sub("legacy", "library.db"));
+        var uid = Guid.NewGuid().ToString("N");
+        db.Hints.Load([new HomeItem(HomeKeys.Track("Music", "A/1.flac"), 1, false, $"{{\"uid\":\"{uid}\",\"hash\":\"\",\"added\":5}}")]);
+        Assert.Equal(uid, db.Hints.ForTrack("", "Music", "A/1.flac", "")?.Uid);
+        Assert.Null(db.Hints.ForTrack("", "Other", "A/1.flac", ""));
+    }
+
+    [Fact]
     public async Task Paths_that_differ_only_in_unicode_form_or_case_are_the_same_key()
     {
         var bs = ((char)92).ToString(); var ring = ((char)0x30A).ToString();

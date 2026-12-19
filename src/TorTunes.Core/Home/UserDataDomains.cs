@@ -117,8 +117,11 @@ public sealed class RemovedDomain(LibraryDb db, IReadOnlyList<Models.LibraryRoot
             var root = roots.FirstOrDefault(r => PathUtil.IsSameOrInside(path, r.Path));
             if (root == null) continue; // not inside a library folder here
             var rel = PathUtil.Relative(root.Path, path).Replace((char)92, '/');
-            var v = new JsonObject { ["root"] = root.VolumePath, ["rel"] = rel };
-            items.Add(new HomeItem(HomeKeys.Track(root.VolumePath, rel), ticks, deleted != 0, v.ToJsonString()));
+            var b = HomeKeys.BaseOf(root, HomeKeys.HomeOf(roots));
+            // The library folder's songs are named by their path inside it; "root" is only written for older folders.
+            var v = new JsonObject { ["rel"] = rel };
+            if (b.Length > 0) v["root"] = b;
+            items.Add(new HomeItem(HomeKeys.Track(b, rel), ticks, deleted != 0, v.ToJsonString()));
         }
         return items;
     }
@@ -136,12 +139,19 @@ public sealed class RemovedDomain(LibraryDb db, IReadOnlyList<Models.LibraryRoot
                 rootPath = v["root"]?.GetValue<string>(); rel = v["rel"]?.GetValue<string>();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { continue; }
-            if (rootPath == null || rel == null) continue;
-            var root = roots.FirstOrDefault(r => HomeKeys.Track(r.VolumePath, "") == HomeKeys.Track(rootPath, ""));
+            if (rel == null) continue;
+            // No "root": the library folder. Otherwise (older files) the folder's disk path, which also finds the library folder.
+            var root = string.IsNullOrEmpty(rootPath)
+                ? HomeKeys.HomeOf(roots)
+                : roots.FirstOrDefault(r => HomeKeys.Track(r.VolumePath, "") == HomeKeys.Track(rootPath, ""));
             if (root == null) continue;
             var path = PathUtil.Normalize(Path.Combine(root.Path, PathUtil.FromRelative(rel)));
+            var key = PathUtil.Key(path);
+            // The same song can be on the disk under its old and its new name; the newer change wins.
+            var have = c.ExecuteScalar<long?>("SELECT removed_ticks FROM removed_paths WHERE path_key = @key", new { key }, tx);
+            if (have >= i.ChangedTicks) continue;
             c.Execute("INSERT OR REPLACE INTO removed_paths(path_key, path, removed_ticks, deleted) VALUES (@key, @path, @t, @d)",
-                new { key = PathUtil.Key(path), path, t = i.ChangedTicks, d = i.Deleted ? 1 : 0 }, tx);
+                new { key, path, t = i.ChangedTicks, d = i.Deleted ? 1 : 0 }, tx);
         }
         tx.Commit();
     }

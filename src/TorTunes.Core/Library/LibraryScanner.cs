@@ -208,8 +208,9 @@ public sealed class LibraryScanner(LibraryDb db)
     private void AdoptDiskIds(IEnumerable<Track> newTracks, IReadOnlyCollection<LibraryRoot> roots)
     {
         var byId = roots.ToDictionary(r => r.Id);
+        var home = Home.HomeKeys.HomeOf(roots);
         foreach (var t in newTracks.Where(t => t.Uid.Length == 0))
-            if (byId.TryGetValue(t.RootId, out var r) && db.Hints.ForTrack(r.VolumePath, t.RelPath, t.AudioHash) is { } h)
+            if (byId.TryGetValue(t.RootId, out var r) && db.Hints.ForTrack(Home.HomeKeys.BaseOf(r, home), r.VolumePath, t.RelPath, t.AudioHash) is { } h)
             {
                 t.Uid = h.Uid;
                 if (h.Added > 0) t.AddedTicks = h.Added;

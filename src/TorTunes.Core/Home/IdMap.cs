@@ -18,6 +18,17 @@ public static class HomeKeys
         return "t|" + s.Normalize(NormalizationForm.FormC).ToUpperInvariant();
     }
 
+    /// <summary>
+    /// The library folder whose ".tortunes" holds the files: the first one by its place on its disk (the same on every computer).
+    /// Its songs are named by their path inside it, so the library can sit anywhere (another drive letter, a network share).
+    /// </summary>
+    public static LibraryRoot? HomeOf(IEnumerable<LibraryRoot> roots) => roots
+        .OrderBy(r => r.VolumePath.Length == 0).ThenBy(r => r.VolumePath, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Path, StringComparer.OrdinalIgnoreCase)
+        .FirstOrDefault();
+
+    /// <summary>What goes in front of a song's path in its key: nothing for the library folder; other (older) folders keep their disk path.</summary>
+    public static string BaseOf(LibraryRoot root, LibraryRoot? home) => home != null && root.Id == home.Id ? "" : root.VolumePath;
+
     public static string Album(string key) => "al|" + key;
     public static string Artist(string key) => "ar|" + key;
 }
@@ -57,11 +68,15 @@ public sealed class IdHints
         _s = new Snapshot(byTrack, byHash, albums, artists);
     }
 
-    /// <summary>The id the disk has for this song (by path, else by identical audio), or null.</summary>
-    public (string Uid, long Added)? ForTrack(string rootVolumePath, string relPath, string audioHash)
+    /// <summary>
+    /// The id the disk has for this song (by path, else by identical audio), or null. Files written before 2026-12-19 named songs
+    /// by their path inside the disk (<paramref name="legacyBase"/>); those are still understood.
+    /// </summary>
+    public (string Uid, long Added)? ForTrack(string keyBase, string legacyBase, string relPath, string audioHash)
     {
         var s = _s;
-        if (s.ByTrack.TryGetValue(HomeKeys.Track(rootVolumePath, relPath), out var a)) return a;
+        if (s.ByTrack.TryGetValue(HomeKeys.Track(keyBase, relPath), out var a)) return a;
+        if (legacyBase != keyBase && s.ByTrack.TryGetValue(HomeKeys.Track(legacyBase, relPath), out var l)) return l;
         if (audioHash.Length > 0 && s.ByHash.TryGetValue(audioHash, out var b)) return b;
         return null;
     }
@@ -95,7 +110,8 @@ public sealed class IdMapDomain(LibraryDb db, IReadOnlyList<LibraryRoot> roots) 
 
     public IReadOnlyList<HomeItem> Export()
     {
-        var volumePath = roots.ToDictionary(r => r.Id, r => r.VolumePath);
+        var home = HomeKeys.HomeOf(roots);
+        var volumePath = roots.ToDictionary(r => r.Id, r => HomeKeys.BaseOf(r, home));
         using var c = db.Open();
         var items = new List<HomeItem>();
         foreach (var r in c.Query<Row>("SELECT root_id AS RootId, rel_path AS RelPath, uid AS Uid, audio_hash AS AudioHash, added_ticks AS AddedTicks FROM tracks WHERE uid <> ''"))
@@ -115,12 +131,19 @@ public sealed class IdMapDomain(LibraryDb db, IReadOnlyList<LibraryRoot> roots) 
     /// </summary>
     public void Import(IReadOnlyList<HomeItem> newer)
     {
-        var volumePath = roots.ToDictionary(r => r.Id, r => r.VolumePath);
+        var home = HomeKeys.HomeOf(roots);
+        var keyBase = roots.ToDictionary(r => r.Id, r => HomeKeys.BaseOf(r, home));
+        var legacyBase = roots.ToDictionary(r => r.Id, r => r.VolumePath);
         using var c = db.Open();
         using var tx = c.BeginTransaction();
-        var local = c.Query<(long Id, long RootId, string RelPath, string Uid)>("SELECT id, root_id, rel_path, uid FROM tracks", transaction: tx)
-            .Where(t => volumePath.ContainsKey(t.RootId))
-            .ToDictionary(t => HomeKeys.Track(volumePath[t.RootId], t.RelPath));
+        // Each local song under its new key, and under its old disk-path key (files written by older versions).
+        var local = new Dictionary<string, (long Id, long RootId, string RelPath, string Uid)>();
+        foreach (var t in c.Query<(long Id, long RootId, string RelPath, string Uid)>("SELECT id, root_id, rel_path, uid FROM tracks", transaction: tx)
+                     .Where(t => keyBase.ContainsKey(t.RootId)))
+        {
+            local[HomeKeys.Track(legacyBase[t.RootId], t.RelPath)] = t;
+            local[HomeKeys.Track(keyBase[t.RootId], t.RelPath)] = t;
+        }
         foreach (var i in newer.Where(i => !i.Deleted))
         {
             string? uid;
