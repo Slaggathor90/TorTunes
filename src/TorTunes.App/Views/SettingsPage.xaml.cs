@@ -92,24 +92,7 @@ public sealed partial class SettingsPage : Page
 
     private async void NewLibrary_Click(object sender, RoutedEventArgs e)
     {
-        var text = new StackPanel { Spacing = 10, MaxWidth = 420 };
-        foreach (var line in new[]
-        {
-            "TorTunes will put its library files at the top level of this folder.",
-            "The folder is scanned for new files when the library opens, and whenever you press Rescan in Settings.",
-            "You can also use Import to library to organise your music and move the files into the folder at the same time.",
-        })
-            text.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap });
-        var ask = new ContentDialog
-        {
-            Title = "Where is your music folder?",
-            Content = text,
-            PrimaryButtonText = "Choose folder…",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot,
-        };
-        if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
+        if (!await LibraryPicker.ConfirmNewLibraryAsync(XamlRoot)) return;
 
         var folder = await LibraryPicker.PickMusicFolderAsync(WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
         if (folder == null) return;

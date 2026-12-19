@@ -7,6 +7,29 @@ namespace TorTunes.App.Services;
 /// <summary>Picking a library, and switching to another one.</summary>
 public static class LibraryPicker
 {
+    /// <summary>The note shown before the folder picker when making a new library. True if the person chose to go on.</summary>
+    public static async Task<bool> ConfirmNewLibraryAsync(XamlRoot root)
+    {
+        var text = new StackPanel { Spacing = 10, MaxWidth = 420 };
+        foreach (var line in new[]
+        {
+            "TorTunes will put its library files at the top level of this folder.",
+            "The folder is scanned for new files when the library opens, and whenever you press Rescan in Settings.",
+            "You can also use Import to library to organise your music and move the files into the folder at the same time.",
+        })
+            text.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap });
+        var ask = new ContentDialog
+        {
+            Title = "Where is your music folder?",
+            Content = text,
+            PrimaryButtonText = "Choose folder…",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root,
+        };
+        return await ask.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     /// <summary>"Where's your music folder?" Returns the folder, or null if cancelled.</summary>
     public static async Task<string?> PickMusicFolderAsync(nint hwnd)
     {
@@ -127,6 +150,7 @@ public sealed class LibraryChooser : Window
 
     private async Task NewLibrary()
     {
+        if (!await LibraryPicker.ConfirmNewLibraryAsync(Content.XamlRoot)) return;
         var folder = await LibraryPicker.PickMusicFolderAsync(WinRT.Interop.WindowNative.GetWindowHandle(this));
         if (folder == null) return;
         var r = LibraryOpener.CreateIn(_registry, folder);
