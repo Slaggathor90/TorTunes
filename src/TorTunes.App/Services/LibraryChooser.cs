@@ -51,6 +51,7 @@ public sealed class LibraryChooser : Window
     private readonly StackPanel _buttons = new() { Spacing = 8 };
     private KnownLibrary? _missing;
     private bool _finished;
+    private readonly Microsoft.UI.Xaml.DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(3) };
 
     private LibraryChooser(LibraryRegistry registry, StartResult start)
     {
@@ -70,7 +71,10 @@ public sealed class LibraryChooser : Window
             },
         };
         Show(start);
-        Closed += (_, _) => { _finished = true; _done.TrySetResult(null); };
+        // Waiting for a missing library: look only at that one remembered file, so plugging the disk in (or a network drive
+        // connecting) carries on by itself. No other disk is read.
+        _watch.Tick += (_, _) => { if (_missing != null && !_finished && File.Exists(_missing.FilePath)) _ = Retry(); };
+        Closed += (_, _) => { _finished = true; _watch.Stop(); _done.TrySetResult(null); };
     }
 
     /// <summary>Shows the window and waits. Null means the person closed it without choosing.</summary>
@@ -84,11 +88,12 @@ public sealed class LibraryChooser : Window
     private void Show(StartResult start)
     {
         _missing = start.Kind == StartKind.NotFound ? start.Missing : null;
+        if (_missing != null) _watch.Start(); else _watch.Stop();
         _buttons.Children.Clear();
         if (_missing != null)
         {
             _message.Text = $"TorTunes can't find your library \"{_missing.Name}\" at\n{_missing.FilePath}\n\nIs the disk or network drive connected? If it has moved (for example to a backup disk), point TorTunes to the library file. Your songs, playlists and hearts come with it.";
-            AddButton("Try again", Retry, accent: true);
+            AddButton("Try again", () => Retry(manual: true), accent: true);
             AddButton("Locate library file…", () => OpenExisting(), accent: false);
             AddButton("New library…", NewLibrary, accent: false);
         }
@@ -112,11 +117,11 @@ public sealed class LibraryChooser : Window
         _buttons.Children.Add(b);
     }
 
-    private Task Retry()
+    private Task Retry(bool manual = false)
     {
         var s = LibraryOpener.Start(_registry);
         if (s.Kind == StartKind.Open) Finish(s.Location);
-        else { Show(s); _message.Text = "Still not found.\n\n" + _message.Text; }
+        else if (!_finished) { Show(s); if (manual) _message.Text = "Still not found.\n\n" + _message.Text; }
         return Task.CompletedTask;
     }
 
