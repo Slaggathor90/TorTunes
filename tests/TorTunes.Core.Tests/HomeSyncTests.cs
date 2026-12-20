@@ -38,6 +38,25 @@ public class HomeSyncTests : IDisposable
         Assert.Equal(HomeOutcome.Unchanged, HomeSync.Sync(_dir, "pc", pc));
     }
 
+    /// <summary>A domain that skips some items on import (e.g. plays of songs this computer doesn't have).</summary>
+    private sealed class Skipping : IHomeDomain
+    {
+        public Dictionary<string, HomeItem> Items = [];
+        public string FileName => "f.json";
+        public IReadOnlyList<HomeItem> Export() => Items.Values.ToList();
+        public void Import(IReadOnlyList<HomeItem> newer) { foreach (var i in newer.Where(i => i.Key != "skip")) Items[i.Key] = i; }
+    }
+
+    [Fact]
+    public void Items_the_import_skips_do_not_count_as_taken_so_every_pass_is_not_a_change()
+    {
+        var pc = new Fake(); pc.Put("skip", 1); pc.Put("ok", 2);
+        HomeSync.Sync(_dir, "pc", pc);
+        var mac = new Skipping();
+        Assert.Equal(HomeOutcome.Took, HomeSync.Sync(_dir, "mac", mac));
+        Assert.Equal(HomeOutcome.Unchanged, HomeSync.Sync(_dir, "mac", mac));
+    }
+
     [Fact]
     public void Both_changed_different_items_keeps_both()
     {
