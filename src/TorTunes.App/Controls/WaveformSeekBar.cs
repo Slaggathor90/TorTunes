@@ -97,6 +97,8 @@ public sealed partial class WaveformSeekBar : UserControl
     public async void ShowTrack(Track? t)
     {
         if (ReferenceEquals(t, _track)) return;
+        // The same song as a fresh copy (library reloads swap the objects): keep the wave as it is.
+        if (t != null && _track != null && t.Id == _track.Id && t.AudioHash == _track.AudioHash) { _track = t; return; }
         _track = t;
         _loadCts?.Cancel();
         SetLevels(Waveform.Levels([], Bars), animate: false);

@@ -47,14 +47,22 @@ public static class HomeSync
         var forLocal = onDisk.Values.Where(d => !local.TryGetValue(d.Key, out var l) || Beats(d, l, domain.DiskWinsTies, diskSide: true)).ToList();
         var forDisk = local.Values.Where(l => !onDisk.TryGetValue(l.Key, out var d) || Beats(l, d, domain.DiskWinsTies, diskSide: false)).ToList();
 
-        if (forLocal.Count > 0) domain.Import(forLocal);
+        bool took = false;
+        if (forLocal.Count > 0)
+        {
+            domain.Import(forLocal);
+            // Items the import had to skip (a song or folder this computer doesn't have) don't count as taken,
+            // or every pass would look like a change and trigger a reload.
+            var after = domain.Export().ToDictionary(i => i.Key);
+            took = forLocal.Any(d => after.TryGetValue(d.Key, out var l) && !Beats(d, l, domain.DiskWinsTies, diskSide: true));
+        }
         if (forDisk.Count > 0 || (disk.State == HomeReadState.Missing && local.Count > 0))
         {
             var merged = new Dictionary<string, HomeItem>(onDisk);
             foreach (var i in forDisk) merged[i.Key] = i;
             HomeFile.Write(path, writer, merged.Values);
         }
-        return (forLocal.Count > 0, forDisk.Count > 0) switch
+        return (took, forDisk.Count > 0) switch
         {
             (true, true) => HomeOutcome.Both, (true, false) => HomeOutcome.Took, (false, true) => HomeOutcome.Wrote, _ => HomeOutcome.Unchanged,
         };

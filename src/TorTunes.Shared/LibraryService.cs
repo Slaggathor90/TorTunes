@@ -33,6 +33,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
     [ObservableProperty] public partial string HomeStatus { get; set; } = "";
 
     private CancellationTokenSource? _homeDebounce;
+    private bool _pulling; // true while screens refresh after changes came in from the disk (UI thread only)
 
     /// <summary>Something that lives on the library disk changed here: save it there shortly (changes arrive in bursts).</summary>
     public void RequestHomeSync()
@@ -56,7 +57,13 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
             if (r.ChangedLocal)
             {
                 await ReloadAsync();
-                _ui.TryEnqueue(() => HomeChanged?.Invoke(this, EventArgs.Empty));
+                // Refreshing the screens after a pull must not queue another save to the disk (that was a loop).
+                _ui.TryEnqueue(() =>
+                {
+                    _pulling = true;
+                    try { HomeChanged?.Invoke(this, EventArgs.Empty); }
+                    finally { _pulling = false; }
+                });
             }
         }
         catch (Exception ex) { ErrorLog.Log(ex); }
@@ -122,7 +129,7 @@ public sealed partial class LibraryService : ObservableObject, IDisposable
         // The library file's folder is the library's folder, wherever it is now (another drive letter, a backup disk, a network share).
         if (location != null && Roots.SetLibraryFolder(location.Folder) == null)
             HomeStatus = "This library's database has other folders; the library file's folder isn't one of them.";
-        Playlists.Changed += (_, _) => RequestHomeSync();
+        Playlists.Changed += (_, _) => { if (!_pulling) RequestHomeSync(); };
         PlaysChanged += (_, _) => RequestHomeSync();
         Scanner.LibraryChanged += (_, _) => _ = ReloadAsync();
     }
