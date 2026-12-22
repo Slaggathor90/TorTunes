@@ -34,6 +34,7 @@ git log --oneline <commit>..HEAD -- src/TorTunes.Core src/TorTunes.Sync src/TorT
 
 ## Open items
 
+- [ ] **Text fields must behave like text fields (rule for both apps)** — for Mac — Windows bug: double-clicking in the search box (inside the title bar) maximized/restored the window instead of selecting a word; fixed by marking the search box as a non-caption area. Rule: in every text field, double-click selects a word, triple-click the line, and nothing in the window chrome (full screen, zoom, drag) may react. On Mac check the toolbar search field and any custom text field placed in the title bar/toolbar, and that no `performDrag`/window-drag gesture sits behind a text field.
 Format: `- [ ] <what changed> — came in <commit> — for <Windows|Mac> — <notes>`
 
 The Mac interface doesn't exist yet. Until it does, the Windows changes below are the starting list for it, and the feature inventory from step 0 of `MAC-PLAN.md` replaces this seed.

@@ -32,7 +32,7 @@
                 <Image Source="Assets/icon256.png" Width="16" Height="16" />
                 <TextBlock Text="TorTunes" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
             </StackPanel>
-            <Grid Grid.Column="1" Width="360" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid x:Name="SearchHost" Grid.Column="1" Width="360" HorizontalAlignment="Center" VerticalAlignment="Center">
             <AutoSuggestBox x:Name="SearchBox"
                             PlaceholderText="Search (Ctrl+F)" QueryIcon="Find" TextChanged="SearchBox_TextChanged" />
             <!-- Always-visible clear button (the built-in one only shows while the box has focus). -->

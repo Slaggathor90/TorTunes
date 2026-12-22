@@ -25,12 +25,32 @@ public sealed partial class MainWindow : Window, IAppNotices
     public string SearchText { get; private set; } = "";
     public event EventHandler? SearchChanged;
 
+    /// <summary>Tells Windows the search box is not part of the title bar's caption area (no drag, no double-click maximize).</summary>
+    private void UpdateTitleBarPassthrough()
+    {
+        try
+        {
+            if (SearchHost.XamlRoot == null || SearchHost.ActualWidth <= 0) return;
+            var scale = SearchHost.XamlRoot.RasterizationScale;
+            var b = SearchHost.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, SearchHost.ActualWidth, SearchHost.ActualHeight));
+            var rect = new Windows.Graphics.RectInt32((int)(b.X * scale), (int)(b.Y * scale), (int)Math.Ceiling(b.Width * scale), (int)Math.Ceiling(b.Height * scale));
+            Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+                .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, new[] { rect });
+        }
+        catch (Exception) { }
+    }
+
     public MainWindow()
     {
         App.MainWindow = this;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        // The search box sits inside the title bar's drag area, where a double-click maximizes/restores the window.
+        // Cut it out as a normal clickable area so double-click selects a word like in any text field.
+        SearchHost.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        SearchHost.Loaded += (_, _) => UpdateTitleBarPassthrough();
         InitImmersive();
         // Media keys on any keyboard, and Windows' media panel (best effort: the app works without it).
         try { _mediaKeys = new MediaKeys(WinRT.Interop.WindowNative.GetWindowHandle(this), DispatcherQueue); }
