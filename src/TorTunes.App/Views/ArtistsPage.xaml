@@ -20,7 +20,10 @@
             </Grid.RowDefinitions>
             <Grid Margin="8,0,0,12">
                 <TextBlock Text="Artists" Style="{StaticResource TitleTextBlockStyle}" />
-                <controls:SortButton x:Name="SortToggle" Page="artists" HorizontalAlignment="Right" VerticalAlignment="Center" Changed="Sort_Changed" />
+                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <controls:RandomButton x:Name="RandomToggle" Kind="artist" Click="Random_Click" />
+                    <controls:SortButton x:Name="SortToggle" Page="artists" Changed="Sort_Changed" />
+                </StackPanel>
             </Grid>
             <ListView x:Name="ArtistList" Grid.Row="1" SelectionMode="Single" CanDragItems="True" DragItemsStarting="Drag_ItemsStarting" SelectionChanged="ArtistList_SelectionChanged"
                       DoubleTapped="ArtistList_DoubleTapped">

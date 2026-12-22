@@ -48,6 +48,16 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
 
     private void Sort_Changed(object? sender, EventArgs e) => Reload();
 
+    /// <summary>Random genre (never "No Genre" unless it is the only one): selects it, scrolls the list to it, shows its albums from the top.</summary>
+    private void Random_Click(object sender, RoutedEventArgs e)
+    {
+        var key = RandomPickers.Genres.Pick(_genres.Select(g => g.Name).ToList(), (GenreList.SelectedItem as Genre)?.Name, avoid: Grouping.NoGenre);
+        var genre = _genres.FirstOrDefault(g => g.Name == key);
+        if (genre == null) return;
+        GenreList.SelectedItem = genre;
+        GenreList.ScrollIntoView(genre);
+    }
+
     private void Reload()
     {
         var query = App.MainWindow.SearchText;
@@ -72,6 +82,7 @@ public sealed partial class GenresPage : Page, IPlaySourcePage
         try
         {
             LiveList.Update(_genres, genres, g => g.Name);
+            RandomToggle.IsEnabled = genres.Count > 0;
             var sel = genres.FirstOrDefault(g => string.Equals(g.Name, _selectedName, StringComparison.CurrentCultureIgnoreCase)) ?? genres.FirstOrDefault();
             if (!ReferenceEquals(GenreList.SelectedItem, sel)) GenreList.SelectedItem = sel;
             // Same genre as before (e.g. after a tag edit): keep the scroll position; a different one starts at the top.

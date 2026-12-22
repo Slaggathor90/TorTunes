@@ -49,6 +49,16 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
 
     private void Sort_Changed(object? sender, EventArgs e) => Reload();
 
+    /// <summary>Random artist: selects it, scrolls the list to it and shows its albums from the top. Never plays anything.</summary>
+    private void Random_Click(object sender, RoutedEventArgs e)
+    {
+        var key = RandomPickers.Artists.Pick(_artists.Select(a => a.Name).ToList(), (ArtistList.SelectedItem as Artist)?.Name);
+        var artist = _artists.FirstOrDefault(a => a.Name == key);
+        if (artist == null) return;
+        ArtistList.SelectedItem = artist;
+        ArtistList.ScrollIntoView(artist);
+    }
+
     private void Reload()
     {
         var query = App.MainWindow.SearchText;
@@ -62,6 +72,7 @@ public sealed partial class ArtistsPage : Page, IPlaySourcePage
         try
         {
             LiveList.Update(_artists, artists, a => a.Name);
+            RandomToggle.IsEnabled = artists.Count > 0;
             var sel = artists.FirstOrDefault(a => string.Equals(a.Name, _selectedName, StringComparison.CurrentCultureIgnoreCase)) ?? artists.FirstOrDefault();
             if (!ReferenceEquals(ArtistList.SelectedItem, sel)) ArtistList.SelectedItem = sel;
             // Same artist as before (e.g. after a tag edit): keep the scroll position; a different one starts at the top.

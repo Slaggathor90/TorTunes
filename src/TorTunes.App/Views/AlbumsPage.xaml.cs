@@ -156,6 +156,7 @@ public sealed partial class AlbumsPage : Page
         _allAlbums = all;
         _albums = SortToggle.Apply(PageRules.MatchingAlbums(all, query));
         CountText.Text = _albums.Count == 0 ? "" : $"{_albums.Count:N0}";
+        RandomToggle.IsEnabled = _albums.Count > 0;
         EmptyText.Text = tracks.Count == 0 ? "Add a music folder in Settings to see your albums." : "No albums match your search.";
         EmptyText.Visibility = _albums.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowView();
@@ -166,6 +167,23 @@ public sealed partial class AlbumsPage : Page
         Reload();
         if (_expandedKey != null) ScrollToExpanded();
     }
+
+    /// <summary>Random album: opens it in place (or shows it big in the gallery) and scrolls to it. Never plays anything.</summary>
+    private void Random_Click(object sender, RoutedEventArgs e)
+    {
+        var key = RandomPickers.Albums.Pick(_albums.Select(a => a.Key).ToList(), _expandedKey);
+        if (key == null) return;
+        _expandedKey = key;
+        switch (_view)
+        {
+            case "gallery": ShowGallery(); break;
+            case "grid": Layout(); break;
+        }
+        ScrollToExpanded();
+    }
+
+    /// <summary>Narrow header: only the dice, no words.</summary>
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e) => RandomToggle.ShowText = e.NewSize.Width >= 900;
 
     /// <summary>Shows the grid of covers, the list of albums with their songs, or the gallery (remembered between runs).</summary>
     private void ShowView()
